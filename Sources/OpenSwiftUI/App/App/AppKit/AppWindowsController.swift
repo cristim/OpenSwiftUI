@@ -32,7 +32,6 @@ final class AppWindowsController {
     private let graph: AppGraph
     private var entries: [Entry] = []
     private var nextKey = 0
-    private var cascadePoint: NSPoint = .zero
 
     init(graph: AppGraph) {
         self.graph = graph
@@ -85,24 +84,31 @@ final class AppWindowsController {
     /// Shows a new window for a scene. The caller holds the update lock.
     func present(_ item: SceneList.Item, value: AnyHashable? = nil) {
         let presentedValue = PresentedWindowValue(value)
+        let sizingOptions: NSHostingSizingOptions = _SemanticFeature_v4.isEnabled ? .minSize : .standardBounds
+        let maximumFrameLength: CGFloat? = sizingOptions.contains(.maxSize) ? nil : .infinity
         let rootView = item.value.view
-            .frame(width: 500, height: 300)
             .environment(\.presentedWindowValue, presentedValue)
             .rootEnvironment(sceneID: item.id)
+            .frame(maxWidth: maximumFrameLength, maxHeight: maximumFrameLength)
         let hostingController = NSHostingController(rootView: rootView)
+        hostingController.sizingOptions = sizingOptions
+        hostingController.host.frame.size = item.defaultSize ?? WindowSizeConstants.defaultProposedSize.fixingUnspecifiedDimensions()
         /* OpenSwiftUI Addition Begin */
         if let rendererConfiguration = graph.rendererConfiguration {
             hostingController._rendererConfiguration = rendererConfiguration
         }
         /* OpenSwiftUI Addition End */
         hostingController.host.inheritedEnvironment = item.environment
-        let windowController = WindowController(hostingController)
+        let windowController = WindowController(hostingController, item: item)
         guard let window = windowController.window else {
             preconditionFailure("loadWindow() made no window")
         }
         // The window controller owns the window.
         window.isReleasedWhenClosed = false
-        cascadePoint = window.cascadeTopLeft(from: cascadePoint)
+        // Only further windows of a scene cascade, so that the first keeps the scene's position.
+        if let previous = entries.last(where: { $0.sceneID == item.id })?.windowController.window {
+            window.cascadeTopLeft(from: previous.cascadeTopLeft(from: .zero))
+        }
         let key = nextKey
         nextKey += 1
         let closeObserver = NotificationCenter.default.addObserver(
@@ -142,8 +148,9 @@ final class AppWindowsController {
 
 // FIXME
 final class WindowController<Content>: NSWindowController where Content: View {
-    init(_ hostingVC: NSHostingController<Content>) {
+    init(_ hostingVC: NSHostingController<Content>, item: SceneList.Item) {
         self.hostingVC = hostingVC
+        self.item = item
         super.init(window: nil)
     }
 
@@ -156,10 +163,41 @@ final class WindowController<Content>: NSWindowController where Content: View {
 
     let hostingVC: NSHostingController<Content>
 
+    let item: SceneList.Item
+
     override func loadWindow() {
         window = NSWindow(contentViewController: hostingVC)
-        window?.center()
     }
+
+    override func windowDidLoad() {
+        super.windowDidLoad()
+        sizeAndPlaceWindow()
+    }
+
+    private func sizeAndPlaceWindow() {
+        guard let window else {
+            return
+        }
+        let proposal = item.defaultSize.map { _ProposedSize($0) } ?? WindowSizeConstants.defaultProposedSize
+        window.setContentSize(hostingVC.host.sizeThatFits(proposal))
+        placeWindow(window)
+    }
+
+    private func placeWindow(_ window: NSWindow) {
+        guard let visibleFrame = NSScreen.main?.visibleFrame else {
+            return
+        }
+        let position = item.defaultPosition ?? .center
+        let frame = window.frame
+        window.setFrameOrigin(CGPoint(
+            x: visibleFrame.minX + (visibleFrame.width - frame.width) * position.x,
+            y: visibleFrame.maxY - frame.height - (visibleFrame.height - frame.height) * position.y
+        ))
+    }
+}
+
+enum WindowSizeConstants {
+    static let defaultProposedSize = _ProposedSize(width: 900, height: 450)
 }
 
 // MARK: - RootEnvironmentModifier [FIXME]
