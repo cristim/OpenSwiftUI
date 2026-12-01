@@ -15,7 +15,8 @@
 // The C source only needs this QuartzCore function. Importing the framework
 // umbrella also pulls Objective-C layer declarations into this translation unit.
 extern CFTimeInterval CACurrentMediaTime(void);
-extern void CVDisplayLinkSetPaused(CVDisplayLinkRef displayLink, bool paused);
+// Darling's CoreVideo declares it too, returning CVReturn.
+extern CVReturn CVDisplayLinkSetPaused(CVDisplayLinkRef displayLink, Boolean paused);
 static void remove_link(DisplayLinkRef displayLink);
 
 typedef struct DisplayLinkManager {
