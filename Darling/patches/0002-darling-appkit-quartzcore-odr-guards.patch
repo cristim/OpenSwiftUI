@@ -67,20 +67,6 @@
  #pragma mark NSTextAlignment
  typedef NS_ENUM(NSInteger, NSTextAlignment) {
      NSTextAlignmentLeft      = 0,    // Visually left aligned
---- a/Sources/OpenSwiftUI_SPI/Shims/QuartzCore/CAFilterPrivate.h
-+++ b/Sources/OpenSwiftUI_SPI/Shims/QuartzCore/CAFilterPrivate.h
-@@ -10,6 +10,11 @@
- #if __has_include(<QuartzCore/CoreAnimation.h>)
- 
- #import <QuartzCore/CoreAnimation.h>
-+// Darling's QuartzCore declares CAFilter publicly, but its umbrella header does not include it.
-+// The import has to sit outside OPENSWIFTUI_ASSUME_NONNULL_BEGIN: clang rejects an include inside one.
-+#if __has_include(<QuartzCore/CAFilter.h>)
-+#import <QuartzCore/CAFilter.h>
-+#endif
- 
- OPENSWIFTUI_ASSUME_NONNULL_BEGIN
- 
 --- a/Sources/OpenSwiftUI_SPI/Shims/QuartzCore/CALayerPrivate.h
 +++ b/Sources/OpenSwiftUI_SPI/Shims/QuartzCore/CALayerPrivate.h
 @@ -47,7 +47,11 @@
@@ -89,7 +75,7 @@
  
 +// Darling's QuartzCore declares kCAContentsFormatAutomatic publicly, with its own Swift name; a second
 +// declaration with a different one is a hard error.
-+#if !__has_include(<QuartzCore/CAFilter.h>)
++#if !OPENSWIFTUI_DARLING
  CA_EXTERN CALayerContentsFormat _Nonnull const kCAContentsFormatAutomatic OPENSWIFTUI_SWIFT_NAME(automatic);
 +#endif
  CA_EXTERN CALayerContentsFormat _Nonnull const kCAContentsFormatA8 OPENSWIFTUI_SWIFT_NAME(A8);
