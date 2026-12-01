@@ -54,3 +54,10 @@ package func _darlingLogRuntimeIssuesOSLog() -> OSLog {
 # An @_alwaysEmitIntoClient opaque-result function leaves its descriptor undefined in a merged module that also references it
 # from other files ("illegal text reloc" at link), so emit it normally.
 edit('OpenSwiftUICore/Animation/Transition/TransitionTraitKey.swift', [('    @available(OpenSwiftUI_v5_0, *)\n    @_alwaysEmitIntoClient\n    nonisolated public func transition<T>', '    @available(OpenSwiftUI_v5_0, *)\n    nonisolated public func transition<T>')])
+# The AppKit TextField was written for an SDK that imported NSTextField.stringValue as a method pair; Darling's AppKit has the property.
+edit('OpenSwiftUI/View/Control/TextField/TextField.swift', [
+    ('if view.stringValue() != text {\n            view.setStringValue(text)\n        }', 'if view.stringValue != text {\n            view.stringValue = text\n        }'),
+    ('text.wrappedValue = field.stringValue() ?? ""', 'text.wrappedValue = field.stringValue'),
+])
+# NSView.layer is nonnull in Darling's AppKit (CALayer? on macOS).
+edit('OpenSwiftUI/Render/DisplayList/DisplayListViewDrawing.swift', [('        layer?.setNeedsDisplay()\n        needsDisplay = true', '        layer.setNeedsDisplay()\n        needsDisplay = true')])
