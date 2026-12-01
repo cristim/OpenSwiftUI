@@ -172,6 +172,7 @@ private struct Switch: NSViewRepresentable {
     func makeNSView(context: Context) -> PlatformSwitch {
         let view = PlatformSwitch()
         view.target = context.coordinator
+        view.action = #selector(PlatformSwitchCoordinator.isOnChanged(_:))
         return view
     }
 
