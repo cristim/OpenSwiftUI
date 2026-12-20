@@ -1,5 +1,5 @@
 {
-  "originHash" : "caf188f2a395d2f7d1b4460b42823cf2843cacca2fee1d664e55e75cd582da46",
+  "originHash" : "baa9d73a9a30e9cf8367ffea2c8151f6ed08ebfb5fe1056d2f5c10994c2e31fc",
   "pins" : [
     {
       "identity" : "darwinprivateframeworks",
@@ -7,7 +7,7 @@
       "location" : "https://github.com/OpenSwiftUIProject/DarwinPrivateFrameworks.git",
       "state" : {
         "branch" : "main",
-        "revision" : "545d843801b80bc5e7a59f902c84a0a786da24d0"
+        "revision" : "bc86728a45d2d6dc04bea9ad248971b24c36f019"
       }
     },
     {
@@ -16,7 +16,7 @@
       "location" : "https://github.com/OpenSwiftUIProject/OpenAttributeGraph",
       "state" : {
         "branch" : "main",
-        "revision" : "b5d71c9e750ce92dbaad44adaae09a08cc689ee9"
+        "revision" : "46f2e1b832fa9626bd88f62ba34ba0b799b5206c"
       }
     },
     {
@@ -25,7 +25,7 @@
       "location" : "https://github.com/OpenSwiftUIProject/OpenCoreGraphics",
       "state" : {
         "branch" : "main",
-        "revision" : "df5ab4c4dcd0afc8fde978f6a0ad5228bb8aee17"
+        "revision" : "3440823f9b2580dcd3795373214521efc37628b8"
       }
     },
     {
@@ -34,7 +34,7 @@
       "location" : "https://github.com/OpenSwiftUIProject/OpenObservation",
       "state" : {
         "branch" : "main",
-        "revision" : "51c52f318eb3278b1eaa8b724f50d1af9f9f8bae"
+        "revision" : "b030e44d6471cf1d760137e5da6805cf57aa885b"
       }
     },
     {
@@ -43,7 +43,7 @@
       "location" : "https://github.com/OpenSwiftUIProject/OpenRenderBox",
       "state" : {
         "branch" : "main",
-        "revision" : "ec856ea3d709de2624fe1324c0ef004a7f492394"
+        "revision" : "0bb9980ad7aab62231913c659d1909a95e50c5b4"
       }
     },
     {

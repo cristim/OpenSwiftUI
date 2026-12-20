@@ -37,10 +37,87 @@ final class PreviewMacroTests: XCTestCase {
 
                 static func makePreview() throws -> DeveloperToolsSupport::Preview {
                     DeveloperToolsSupport::Preview("HostingVC") {
-                        OpenSwiftUI::Group {
+                        func __b_buildView(@OpenSwiftUI::ViewBuilder body: () -> any OpenSwiftUI::View) -> any OpenSwiftUI::View {
+                            body()
+                        }
+                        return __b_buildView {
                             ContentView()
                         }
-                        ._previewVC()
+                    }
+                }
+            }
+            """,
+            macros: previewMacros
+        )
+    }
+
+    func testPreviewExpansionPreservesSourceLineAfterAvailability() {
+        assertMacroExpansion(
+            """
+            @available(macOS 14.0, iOS 17.0, watchOS 10.0, tvOS 17.0, *)
+            #Preview {
+                CounterView()
+            }
+            """,
+            expandedSource:
+            """
+            @available(macOS 14.0, iOS 17.0, watchOS 10.0, tvOS 17.0, *) @available(iOS 17.0, macOS 14.0, tvOS 17.0, visionOS 1.0, watchOS 10.0, *)
+            struct __macro_local_15PreviewRegistryfMu_: DeveloperToolsSupport::PreviewRegistry {
+                static var fileID: Swift::String {
+                    "TestModule/test.swift"
+                }
+                static var line: Swift::Int {
+                    2
+                }
+                static var column: Swift::Int {
+                    1
+                }
+
+                static func makePreview() throws -> DeveloperToolsSupport::Preview {
+                    DeveloperToolsSupport::Preview {
+                        func __b_buildView(@OpenSwiftUI::ViewBuilder body: () -> any OpenSwiftUI::View) -> any OpenSwiftUI::View {
+                            body()
+                        }
+                        return __b_buildView {
+                            CounterView()
+                        }
+                    }
+                }
+            }
+            """,
+            macros: previewMacros
+        )
+    }
+
+    func testPreviewExpansionPreservesSourceColumnAfterAvailability() {
+        assertMacroExpansion(
+            """
+            @available(macOS 14.0, *) #Preview {
+                ContentView()
+            }
+            """,
+            expandedSource:
+            """
+            @available(macOS 14.0, *) @available(iOS 17.0, macOS 14.0, tvOS 17.0, visionOS 1.0, watchOS 10.0, *)
+            struct __macro_local_15PreviewRegistryfMu_: DeveloperToolsSupport::PreviewRegistry {
+                static var fileID: Swift::String {
+                    "TestModule/test.swift"
+                }
+                static var line: Swift::Int {
+                    1
+                }
+                static var column: Swift::Int {
+                    27
+                }
+
+                static func makePreview() throws -> DeveloperToolsSupport::Preview {
+                    DeveloperToolsSupport::Preview {
+                        func __b_buildView(@OpenSwiftUI::ViewBuilder body: () -> any OpenSwiftUI::View) -> any OpenSwiftUI::View {
+                            body()
+                        }
+                        return __b_buildView {
+                            ContentView()
+                        }
                     }
                 }
             }
@@ -75,13 +152,15 @@ final class PreviewMacroTests: XCTestCase {
 
                 static func makePreview() throws -> DeveloperToolsSupport::Preview {
                     DeveloperToolsSupport::Preview {
-                        OpenSwiftUI::Group {
+                        func __b_buildView(@OpenSwiftUI::ViewBuilder body: () -> any OpenSwiftUI::View) -> any OpenSwiftUI::View {
+                            body()
+                        }
+                        return __b_buildView {
                             Text("Primary")
                             if showsSecondary {
                                 Text("Secondary")
                             }
                         }
-                        ._previewVC()
                     }
                 }
             }
@@ -121,10 +200,12 @@ final class PreviewMacroTests: XCTestCase {
                         traits: .sizeThatFitsLayout,
                         .fixedLayout(width: 320, height: 200)
                     ) {
-                        OpenSwiftUI::Group {
+                        func __b_buildView(@OpenSwiftUI::ViewBuilder body: () -> any OpenSwiftUI::View) -> any OpenSwiftUI::View {
+                            body()
+                        }
+                        return __b_buildView {
                             ContentView()
                         }
-                        ._previewVC()
                     }
                 }
             }
@@ -156,10 +237,12 @@ final class PreviewMacroTests: XCTestCase {
 
                 static func makePreview() throws -> DeveloperToolsSupport::Preview {
                     DeveloperToolsSupport::Preview("Explicit", body: {
-                        OpenSwiftUI::Group {
+                        func __b_buildView(@OpenSwiftUI::ViewBuilder body: () -> any OpenSwiftUI::View) -> any OpenSwiftUI::View {
+                            body()
+                        }
+                        return __b_buildView {
                             ContentView()
                         }
-                        ._previewVC()
                     })
                 }
             }
@@ -192,10 +275,7 @@ final class PreviewMacroTests: XCTestCase {
                 }
 
                 static func makePreview() throws -> DeveloperToolsSupport::Preview {
-                    DeveloperToolsSupport::Preview("Expression", body: {
-                        OpenSwiftUI::AnyView((previewBody)())
-                            ._previewVC()
-                    })
+                    DeveloperToolsSupport::Preview("Expression", body: previewBody)
                 }
             }
             """,
@@ -225,9 +305,11 @@ final class PreviewMacroTests: XCTestCase {
 
                 static func makePreview() throws -> DeveloperToolsSupport::Preview {
                     DeveloperToolsSupport::Preview {
-                        OpenSwiftUI::Group {
+                        func __b_buildView(@OpenSwiftUI::ViewBuilder body: () -> any OpenSwiftUI::View) -> any OpenSwiftUI::View {
+                            body()
                         }
-                        ._previewVC()
+                        return __b_buildView {
+                        }
                     }
                 }
             }

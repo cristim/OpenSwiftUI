@@ -11,6 +11,18 @@
 
 #import <objc/runtime.h>
 
+@implementation UIFocusSystem (OpenSwiftUI_SPI)
+- (void)_focusEnvironmentWillDisappear_openswiftui_safe_wrapper:(id<UIFocusEnvironment>)environment {
+    OPENSWIFTUI_SAFE_WRAPPER_IMP(void, @"_focusEnvironmentWillDisappear:", , id<UIFocusEnvironment>);
+    func(self, selector, environment);
+}
+
+- (void)_focusEnvironmentDidAppear_openswiftui_safe_wrapper:(id<UIFocusEnvironment>)environment {
+    OPENSWIFTUI_SAFE_WRAPPER_IMP(void, @"_focusEnvironmentDidAppear:", , id<UIFocusEnvironment>);
+    func(self, selector, environment);
+}
+@end
+
 @implementation UIApplication (OpenSwiftUI_SPI)
 - (void)_performBlockAfterCATransactionCommits_openswiftui_safe_wrapper:(void (^)(void))block {
     OPENSWIFTUI_SAFE_WRAPPER_IMP(void, @"_performBlockAfterCATransactionCommits:", block(),void (^)(void));
@@ -44,6 +56,16 @@
 @end
 
 @implementation UIView (OpenSwiftUI_SPI)
+- (void)_noteTraitsDidChangeRecursively_openswiftui_safe_wrapper {
+    OPENSWIFTUI_SAFE_WRAPPER_IMP(void, @"_noteTraitsDidChangeRecursively", );
+    func(self, selector);
+}
+
+- (UIResponder *)firstResponder_openswiftui_safe_wrapper {
+    OPENSWIFTUI_SAFE_WRAPPER_IMP(UIResponder *, @"firstResponder", nil);
+    return func(self, selector);
+}
+
 - (BOOL)_shouldAnimatePropertyWithKey_openswiftui_safe_wrapper:(NSString *)key {
     OPENSWIFTUI_SAFE_WRAPPER_IMP(BOOL, @"_shouldAnimatePropertyWithKey:", NO, NSString *);
     return func(self, selector, key);
@@ -76,13 +98,27 @@
 @end
 
 @implementation UIViewController (OpenSwiftUI_SPI)
+- (void)_noWarn_setOverrideTraitCollection_openswiftui_safe_wrapper:(UITraitCollection *)traits forChild:(UIViewController *)child {
+    OPENSWIFTUI_SAFE_WRAPPER_IMP(void, @"_noWarn_setOverrideTraitCollection:forChild:", , UITraitCollection *, UIViewController *);
+    func(self, selector, traits, child);
+}
+
++ (UIViewController *)viewControllerForView_openswiftui_safe_wrapper:(UIView *)view {
+    OPENSWIFTUI_SAFE_WRAPPER_IMP(UIViewController *, @"viewControllerForView:", nil, UIView *);
+    return func(self, selector, view);
+}
+
+- (BOOL)_shouldIgnoreChildFocusRegions_openswiftui_safe_wrapper {
+    OPENSWIFTUI_SAFE_WRAPPER_IMP(BOOL, @"_shouldIgnoreChildFocusRegions", NO);
+    return func(self, selector);
+}
+
 - (BOOL)_canShowWhileLocked_openswiftui_safe_wrapper {
     OPENSWIFTUI_SAFE_WRAPPER_IMP(BOOL, @"_canShowWhileLocked", NO);
     return func(self, selector);
 }
 @end
 
-#if !OPENSWIFTUI_TARGET_OS_VISION || OPENSWIFTUI_INTERNAL_XR_SDK
 @implementation UIScreen (OpenSwiftUI_SPI)
 - (CGRect)_referenceBounds_openswiftui_safe_wrapper {
     OPENSWIFTUI_SAFE_WRAPPER_IMP(CGRect, @"_referenceBounds", CGRectZero);
@@ -93,7 +129,6 @@
     return func(self, selector);
 }
 @end
-#endif
 
 @implementation UIWindow (OpenSwiftUI_SPI)
 - (UIWindowScene *) _windowHostingScene_openswiftui_safe_wrapper {
@@ -103,6 +138,11 @@
 @end
 
 @implementation UIWindowScene (OpenSwiftUI_SPI)
+- (NSObject *)_focusSystemSceneComponent_openswiftui_safe_wrapper {
+    OPENSWIFTUI_SAFE_WRAPPER_IMP(NSObject *, @"_focusSystemSceneComponent", nil);
+    return func(self, selector);
+}
+
 - (UIUserInterfaceStyle) _systemUserInterfaceStyle_openswiftui_safe_wrapper {
     OPENSWIFTUI_SAFE_WRAPPER_IMP(UIUserInterfaceStyle, @"_systemUserInterfaceStyle", UIUserInterfaceStyleUnspecified);
     return func(self, selector);

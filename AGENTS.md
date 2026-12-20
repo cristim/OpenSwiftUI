@@ -13,6 +13,11 @@ This project is in active development and contains multiple Swift packages with 
 
 ## Verification Scope
 
+- After changing `Package.swift`, delete `Package.resolved` and run
+  `swift package resolve` in the same checkout to regenerate the lockfile and
+  its `originHash`. Use the normal remote dependency configuration, review the
+  diff for unintended dependency changes, and include the regenerated lockfile
+  with the manifest change. Do not edit or copy the hash manually.
 - The commands below are references, not a checklist to run after every edit.
 - Use source inspection and `git diff --check` for small Swift-only edits and
   implementation audits. Do not run package, Xcode, Tuist, XCFramework, or DocC
@@ -100,6 +105,43 @@ For CI fixes, inspect the failing job and prepare local changes first. Present
 the diff and validation results before committing or pushing, unless the user
 has already explicitly authorized those actions for the fix. A request to
 investigate or fix CI alone does not authorize a commit or push.
+
+## Snapshot Test CI
+
+UI tests under `Example/Tests/OpenSwiftUIUITests` and interaction tests under
+`Example/Tests/OpenSwiftUIInteractionTests` compare OpenSwiftUI output against
+SwiftUI reference images that live only in the CI reference store. A new or
+changed case has no reference until CI records one, so verification fails until
+`update` runs.
+
+After a PR that adds or changes such a case is created or updated, ask the user
+to trigger the matching snapshot workflow with the `openswiftui-renderer-iag`
+configuration and `update`. Leave the platform unset so both iOS and macOS run.
+Present the exact comment; post it only when the user approves.
+
+- UI tests: `/uitest osui-iag update [only-testing=<identifier>]`
+- Interaction tests: `/interactiontest osui-iag update [only-testing=<identifier>]`
+
+Each command accepts one `only-testing` identifier. Add it when the change
+touches only one suite, using the suite identifier such as
+`OpenSwiftUIUITests/<Suite>`, or the full test identifier
+`OpenSwiftUIUITests/<Suite>/<test>()` for a single case. Omit the filter when
+the cases span several suites, so one comment covers the whole change. See
+[Docs/CI/UITest.md](Docs/CI/UITest.md) for the command grammar and
+configuration aliases.
+
+## Release Version Lifecycle
+
+- `VERSION.txt` contains the next release planned for the current branch.
+- After tagging a release from `main` and cutting its `release/<major>.<minor>`
+  branch, bump `main` to the next minor with patch zero, for example
+  `0.25.0` to `0.26.0`.
+- On a maintenance branch, bump to the next patch after pushing the release
+  tag, for example `release/0.25` from `0.25.1` to `0.25.2`. A new maintenance
+  branch cut from `0.25.0` starts development at `0.25.1`.
+- Use a separate version-bump commit. Keep the release tag and its version
+  unchanged. Follow [the release guide](Docs/Release.md#next-release-version)
+  and clear the Tuist manifest cache before local project generation.
 
 ## Dependencies Setup
 

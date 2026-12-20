@@ -55,6 +55,9 @@ Options:
   --keep-derived-data     Reuse DerivedData from a previous build.
   --framework <name>      Build one framework. May be passed multiple times.
   --help                  Show this help.
+
+The Swift module version for OpenSwiftUI and OpenSwiftUICore comes from
+VERSION.txt in the source checkout.
 USAGE
 }
 
@@ -121,15 +124,16 @@ if [ ${#FRAMEWORK_NAMES[@]} -eq 0 ] ||
     FRAMEWORK_NAMES=("${DEFAULT_FRAMEWORK_NAMES[@]}")
 fi
 
-# Default: macosx and iphonesimulator. Compute builds also include iphoneos.
+# Default: macOS, iOS Simulator, and visionOS device and simulator.
+# Compute builds also include iphoneos.
 # Note: iphoneos SDK support is blocked by an AG issue. See #835.
 if [ ${#SDKS[@]} -eq 0 ]; then
     if [ "${OPENSWIFTUI_OPENATTRIBUTESHIMS_COMPUTE:-0}" = "1" ]; then
-        SDKS=("macosx" "iphonesimulator" "iphoneos")
-        SDK_ARCHS=("" "" "")
+        SDKS=("macosx" "iphonesimulator" "iphoneos" "xros" "xrsimulator")
+        SDK_ARCHS=("" "" "" "" "")
     else
-        SDKS=("macosx" "iphonesimulator")
-        SDK_ARCHS=("" "")
+        SDKS=("macosx" "iphonesimulator" "xros" "xrsimulator")
+        SDK_ARCHS=("" "" "" "")
     fi
 fi
 
@@ -292,6 +296,8 @@ sdk_destination() {
         iphonesimulator) echo "generic/platform=iOS Simulator" ;;
         iphoneos) echo "generic/platform=iOS" ;;
         macosx) echo "generic/platform=macOS" ;;
+        xros) echo "generic/platform=visionOS" ;;
+        xrsimulator) echo "generic/platform=visionOS Simulator" ;;
         *) echo "generic/platform=$1" ;;
     esac
 }
@@ -419,17 +425,8 @@ compute_framework_search_path() {
     dirname "$(framework_path "$(compute_archive_path "$sdk")" "Compute")"
 }
 
-verify_compute_has_no_runtime_dependency() {
+verify_framework_runtime_dependencies() {
     local scheme="$1"
-
-    case "$scheme" in
-        OpenSwiftUI|OpenSwiftUICore) ;;
-        *) return ;;
-    esac
-
-    if ! compute_source_backend_enabled; then
-        return
-    fi
 
     local sdk
     for sdk in "${SDKS[@]}"; do
@@ -441,16 +438,20 @@ verify_compute_has_no_runtime_dependency() {
             binary="$framework/Versions/Current/$scheme"
         fi
 
-        local linked_libraries
-        if ! linked_libraries="$(otool -L "$binary")"; then
-            echo "Error: Could not inspect $scheme for $sdk at $binary." >&2
-            exit 1
-        fi
+        bash "$SCRIPT_DIR/CI/check_framework_dependencies.sh" "$binary"
 
-        if grep -Fq "@rpath/Compute.framework/" <<<"$linked_libraries"; then
-            echo "Error: $scheme for $sdk has an undistributed Compute.framework runtime dependency." >&2
-            echo "Build the Compute source backend statically or publish Compute as a separate binary target." >&2
-            exit 1
+        if compute_source_backend_enabled && [[ "$scheme" == OpenSwiftUI || "$scheme" == OpenSwiftUICore ]]; then
+            local linked_libraries
+            if ! linked_libraries="$(otool -L "$binary")"; then
+                echo "Error: Could not inspect $scheme for $sdk at $binary." >&2
+                exit 1
+            fi
+
+            if grep -Fq "@rpath/Compute.framework/" <<<"$linked_libraries"; then
+                echo "Error: $scheme for $sdk has an undistributed Compute.framework runtime dependency." >&2
+                echo "Build the Compute source backend statically or publish Compute as a separate binary target." >&2
+                exit 1
+            fi
         fi
     done
 }
@@ -570,7 +571,14 @@ build_framework() {
         ln -s Versions/Current/Modules "$framework/Modules"
     fi
 
+    case "$scheme" in
+        OpenSwiftUI|OpenSwiftUICore)
+            node "$SCRIPT_DIR/install_framework_headers.js" "$scheme" "$framework"
+            ;;
+    esac
+
     flatten_framework_resource_bundles "$scheme" "$framework"
+    node "$SCRIPT_DIR/normalize_swiftinterface.js" "$modules_path"
     strip_release_metadata "$modules_path"
 }
 
@@ -603,6 +611,8 @@ copy_debug_symbols() {
             iphonesimulator) local_dsym_dir=$(ls -d "$(xcframework_path "$scheme")"/ios-*simulator 2>/dev/null | head -1) ;;
             iphoneos) local_dsym_dir=$(ls -d "$(xcframework_path "$scheme")"/ios-arm64 2>/dev/null | head -1) ;;
             macosx) local_dsym_dir=$(ls -d "$(xcframework_path "$scheme")"/macos-* 2>/dev/null | head -1) ;;
+            xros) local_dsym_dir=$(ls -d "$(xcframework_path "$scheme")"/xros-arm64 2>/dev/null | head -1) ;;
+            xrsimulator) local_dsym_dir=$(ls -d "$(xcframework_path "$scheme")"/xros-*simulator 2>/dev/null | head -1) ;;
         esac
 
         if [ -n "$local_dsym_dir" ] && [ -d "$PROJECT_BUILD_DIR/$scheme-$sdk.xcarchive/dSYMs" ]; then
@@ -623,7 +633,7 @@ for scheme in "${FRAMEWORK_NAMES[@]}"; do
     for i in "${!SDKS[@]}"; do
         build_framework "${SDKS[$i]}" "$(sdk_destination "${SDKS[$i]}")" "$scheme" "${SDK_ARCHS[$i]}"
     done
-    verify_compute_has_no_runtime_dependency "$scheme"
+    verify_framework_runtime_dependencies "$scheme"
     create_xcframework "$scheme"
     copy_debug_symbols "$scheme"
     echo "Created $(xcframework_path "$scheme")"

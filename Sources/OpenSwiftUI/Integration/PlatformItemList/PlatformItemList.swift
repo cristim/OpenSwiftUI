@@ -12,6 +12,92 @@ import OpenAttributeGraphShims
 @_spi(Private)
 import OpenSwiftUICore
 
+extension View {
+    func platformItemToggleState(_ state: ToggleState) -> some View {
+        transformPlatformItemList(LayoutPlatformItemListFlags.self) { list in
+            for index in list.items.indices {
+                list.items[index].toggleState = state
+            }
+        }
+    }
+
+    func platformItemButtonRole(_ role: ButtonRole?) -> some View {
+        transformPlatformItemList(LayoutPlatformItemListFlags.self) { list in
+            for index in list.items.indices {
+                list.items[index].buttonRole = role
+            }
+        }
+    }
+
+    func platformItemLabel<Label, Flags>(_ label: Label, flags: Flags) -> some View where Label: View, Flags: PlatformItemListFlags {
+        PlatformItemLabelView(flags: flags, label: label, content: self)
+    }
+
+    func platformItemHierarchicalLevel(_ level: Int) -> some View {
+        transformPlatformItemList(LabelPlatformItemListFlags.self) { list in
+            for index in list.items.indices {
+                list.items[index].hierarchicalLevel = level
+            }
+        }
+    }
+
+    func transformPlatformItemList<Flags>(
+        _ flags: Flags.Type,
+        _ transform: @escaping (inout PlatformItemList) -> Void
+    ) -> some View where Flags: PlatformItemListFlags {
+        modifier(PlatformItemListTransformModifier<Flags>(transform: transform))
+    }
+}
+
+// MARK: - PlatformItemLabelView [WIP]
+
+private struct PlatformItemLabelView<Flags, Label, Content>: View where Flags: PlatformItemListFlags, Label: View, Content: View {
+    var flags: Flags
+
+    var label: Label
+
+    var content: Content
+
+    var body: some View {
+        content
+    }
+}
+
+// MARK: - PlatformItemListTransformModifier
+
+struct PlatformItemListTransformModifier<Flags>: PrimitiveViewModifier, MultiViewModifier where Flags: PlatformItemListFlags {
+    var transform: (inout PlatformItemList) -> Void
+
+    nonisolated static func _makeView(
+        modifier: _GraphValue<Self>,
+        inputs: _ViewInputs,
+        body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
+    ) -> _ViewOutputs {
+        var outputs = body(_Graph(), inputs)
+        if inputs.platformItemListFlags.contains(Flags.flags),
+           inputs.preferences.requiresPlatformItemList {
+            outputs.preferences.platformItemList = Attribute(
+                Transform(
+                    modifier: modifier.value,
+                    list: .init(outputs.preferences.platformItemList)
+                )
+            )
+        }
+        return outputs
+    }
+
+    private struct Transform: Rule {
+        @Attribute var modifier: PlatformItemListTransformModifier
+        @OptionalAttribute var list: PlatformItemList?
+
+        var value: PlatformItemList {
+            var list = list ?? .init(items: [])
+            modifier.transform(&list)
+            return list
+        }
+    }
+}
+
 // FIXME
 package struct PlatformItemList {
     var items: [Item]
@@ -69,11 +155,37 @@ package struct PlatformItemList {
             self.systemItem = systemItem
         }
 
-        struct SelectionBehavior {}
+        struct SelectionBehavior {
+            var isMomentary: Bool = true
+            var isContainerSelection: Bool = false
+            var yieldsToContainerSelection: Bool = false
+            var isPickerOption: Bool = false
+            var visualStyle: VisualStyle = .plain
+            var onSelect: (() -> Void)?
+            var onDeselect: (() -> Void)?
+            #if os(macOS)
+            var onActivate: ((NSEvent?) -> Bool)?
+            #else
+            var onActivate: ((Void?) -> Bool)?
+            #endif
+            #if canImport(ObjectiveC)
+            var platformSelector: Selector?
+            #endif
+            var springLoadingBehavior: SpringLoadingBehavior = .automatic
+
+            enum VisualStyle: Hashable {
+                case plain
+                case checkmark
+                case selected
+            }
+        }
 
         struct SecondaryNavigationBehavior {}
 
-        struct Accessibility {}
+        struct Accessibility {
+            var properties: AccessibilityProperties
+            var environment: EnvironmentValues
+        }
 
         struct ImageColorResolver {
             var shapeStyle: AnyShapeStyle
@@ -170,6 +282,19 @@ extension _ViewInputs {
         case nil:
             break
         }
+    }
+}
+
+extension _ViewOutputs {
+    mutating func transformPlatformItemList(
+        inputs: _ViewInputs,
+        transform: @autoclosure () -> Attribute<(inout PlatformItemList) -> Void>
+    ) {
+        preferences.makePreferenceTransformer(
+            inputs: inputs.preferences,
+            key: PlatformItemList.Key.self,
+            transform: transform()
+        )
     }
 }
 

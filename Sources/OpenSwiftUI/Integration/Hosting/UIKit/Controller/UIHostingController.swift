@@ -1,5 +1,4 @@
 #if os(iOS) || os(visionOS)
-public import UIKit
 
 @available(macOS, unavailable)
 @available(watchOS, unavailable)
@@ -48,6 +47,18 @@ open class UIHostingController<Content>: UIViewController where Content : View {
     open override func loadView() {
         view = host
     }
+
+    open override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        host.viewControllerDidAppear(transitionCoordinator: transitionCoordinator, animated: animated)
+        // TODO: Notify the remaining controller bridges.
+    }
+
+    open override func viewWillDisappear(_ animated: Bool) {
+        super.viewWillDisappear(animated)
+        host.viewControllerWillDisappear(transitionCoordinator: transitionCoordinator, animated: animated)
+        // TODO: Notify the remaining controller bridges.
+    }
     
     public var rootView: Content {
         get { host.rootView }
@@ -77,7 +88,9 @@ open class UIHostingController<Content>: UIViewController where Content : View {
         host.forEachIdentifiedView(body: body)
     }
     
-    @available(*, deprecated, message: "Use UIHostingController/safeAreaRegions or _UIHostingView/safeAreaRegions")
+    @available(iOS, deprecated: 16.4, message: "Use UIHostingController/safeAreaRegions or _UIHostingView/safeAreaRegions")
+    @available(tvOS, deprecated: 16.4, message: "Use UIHostingController/safeAreaRegions or _UIHostingView/safeAreaRegions")
+    @available(watchOS, deprecated: 9.4, message: "Use UIHostingController/safeAreaRegions or _UIHostingView/safeAreaRegions")
     public var _disableSafeArea: Swift.Bool {
         get {
             host.explicitSafeAreaInsets == .zero

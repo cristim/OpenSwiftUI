@@ -9,6 +9,9 @@ on:
       version:
         required: true
         type: string
+      release-theme:
+        default: ''
+        type: string
       artifact-id:
         required: true
         type: string
@@ -16,6 +19,8 @@ on:
       BINARY_REPO_PAT:
         required: true
       COPILOT_GITHUB_TOKEN:
+        required: false
+      INTERFACE_COVERAGE_PAT:
         required: false
 
 permissions:
@@ -70,6 +75,7 @@ jobs:
     uses: ./.github/workflows/release_notes.yml
     with:
       tag-name: ${{ inputs.version }}
+      release-theme: ${{ inputs['release-theme'] }}
       ref: ${{ inputs.ref }}
     secrets:
       COPILOT_GITHUB_TOKEN: ${{ secrets.COPILOT_GITHUB_TOKEN }}
@@ -101,6 +107,17 @@ jobs:
         with:
           ref: ${{ inputs.ref }}
           persist-credentials: false
+      - name: Read the pinned OpenObservation revision
+        id: observation
+        run: |
+          revision=$(bash Scripts/CI/get_revision.sh openobservation)
+          echo "revision=$revision" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          repository: OpenSwiftUIProject/OpenObservation
+          ref: ${{ steps.observation.outputs.revision }}
+          path: observation-repo
+          persist-credentials: false
       - uses: actions/checkout@v4
         with:
           repository: OpenSwiftUIProject/OpenSwiftUI-spm
@@ -112,4 +129,23 @@ jobs:
         env:
           RELEASE_MANIFEST: ${{ needs.assets.outputs.manifest }}
           VERSION: ${{ inputs.version }}
-        run: bash Scripts/CI/update_binary_package.sh "$PWD" "$PWD/binary-repo"
+        run: bash Scripts/CI/update_binary_package.sh "$PWD" "$PWD/binary-repo" "$PWD/observation-repo"
+
+  coverage:
+    name: Request interface coverage
+    needs: publish
+    runs-on: ubuntu-latest
+    steps:
+      # InterfaceCoverage compares the published XCFrameworks with the SDK
+      # baselines, deploys its site, and adds a coverage table to these notes.
+      - name: Dispatch the coverage update
+        env:
+          GH_TOKEN: ${{ secrets.INTERFACE_COVERAGE_PAT }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          if [[ -z "$GH_TOKEN" ]]; then
+            echo "::notice::INTERFACE_COVERAGE_PAT is not set. Skipping the coverage update."
+            exit 0
+          fi
+          gh api repos/OpenSwiftUIProject/InterfaceCoverage/dispatches \
+            -f event_type=openswiftui-release -f "client_payload[version]=$VERSION"

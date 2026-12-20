@@ -9,13 +9,42 @@
 #if canImport(UIKit)
 
 public import OpenSwiftUICore
-public import UIKit
 import COpenSwiftUI
+
+// MARK: - UIRectEdge Conversions
+
+extension UIRectEdge {
+    init(_ edges: Edge.Set, layoutDirection: LayoutDirection) {
+        let isRightToLeft = layoutDirection == .rightToLeft
+        switch edges {
+        case .trailing: self = isRightToLeft ? .left : .right
+        case .leading: self = isRightToLeft ? .right : .left
+        case .top: self = .top
+        case .bottom: self = .bottom
+        case .vertical: self = [.top, .bottom]
+        case .horizontal: self = [.left, .right]
+        case .all: self = .all
+        default:
+            self = []
+            for edge in Edge.allCases where edges.contains(edge) {
+                switch edge {
+                case .top: insert(.top)
+                case .leading: insert(isRightToLeft ? .right : .left)
+                case .bottom: insert(.bottom)
+                case .trailing: insert(isRightToLeft ? .left : .right)
+                }
+            }
+        }
+    }
+}
 
 // MARK: - UIColor Conversions
 
 @available(OpenSwiftUI_v1_0, *)
-@available(*, deprecated, message: "Use Color(uiColor:) when converting a UIColor, or create a standard Color directly")
+@available(iOS, deprecated: 100000.0, message: "Use Color(uiColor:) when converting a UIColor, or create a standard Color directly")
+@available(tvOS, deprecated: 100000.0, message: "Use Color(uiColor:) when converting a UIColor, or create a standard Color directly")
+@available(watchOS, deprecated: 100000.0, message: "Use Color(uiColor:) when converting a UIColor, or create a standard Color directly")
+@available(visionOS, deprecated: 100000.0, message: "Use Color(uiColor:) when converting a UIColor, or create a standard Color directly")
 @available(macOS, unavailable)
 extension Color {
     /// Creates a color from a UIKit color.

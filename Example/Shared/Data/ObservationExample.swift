@@ -10,31 +10,61 @@ import Observation
 import SwiftUI
 #endif
 
-@Observable
-private class Model {
+struct ObservationExample: View {
+    var body: some View {
+        VStack {
+            ObservationColorExample()
+            Divider()
+            ObservationCounterExample()
+        }
+    }
+}
+
+#if OPENSWIFTUI
+@OpenObservation::Observable
+#else
+@Observation::Observable
+#endif
+private class ColorModel {
     var showRed = false
 }
 
-struct ObservationExample: View {
-    @State private var model = Model()
-
-    private var showRed: Bool {
-        get { model.showRed }
-        nonmutating set { model.showRed = newValue }
-    }
+struct ObservationColorExample: View {
+    @State private var model = ColorModel()
 
     var body: some View {
         VStack {
-            Color(platformColor: showRed ? .red : .blue)
-                .frame(width: showRed ? 200 : 400, height: showRed ? 200 : 400)
-        }
-        .animation(.spring, value: showRed)
-        .onTapGesture {
-            showRed.toggle()
+            Color(model.showRed ? .red : .blue)
+            Button("Toggle") {
+                model.showRed.toggle()
+            }
         }
     }
 }
 
 #Preview {
-    ObservationExample()
+    ObservationColorExample()
+}
+
+#if OPENSWIFTUI
+@OpenObservation::Observable
+#else
+@Observation::Observable
+#endif
+private final class CounterModel {
+    var count = 0
+}
+
+struct ObservationCounterExample: View {
+    @State private var model = CounterModel()
+
+    var body: some View {
+        Button("Tap to increase: \(model.count)") {
+            model.count += 1
+        }
+    }
+}
+
+#Preview {
+    ObservationCounterExample()
 }

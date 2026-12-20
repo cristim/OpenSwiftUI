@@ -1,5 +1,5 @@
 name: Run UI Tests
-description: Execute UI tests and collect artifacts if failure
+description: Execute hosted snapshot tests and collect failure artifacts
 
 inputs:
   xcode-version:
@@ -32,10 +32,24 @@ inputs:
     required: false
     default: 'false'
 
+  test-suite:
+    description: 'Hosted test suite (UITests or InteractionTests)'
+    default: UITests
+  record-if-missing:
+    description: 'Record a baseline when the test suite has no reference images'
+    default: 'true'
+  mode:
+    description: 'test records references when needed and then verifies with OpenSwiftUI; record only records SwiftUI references'
+    required: false
+    default: test
+
 outputs:
   test-result:
-    description: 'Test execution result (success or failure)'
+    description: 'OpenSwiftUI test execution result (success, failure, or skipped in record mode)'
     value: ${{ steps.uitest.outcome }}
+  record-result:
+    description: 'SwiftUI reference recording result (success, failure, or skipped)'
+    value: ${{ steps.record-baseline.outcome }}
 
 runs:
   using: composite
@@ -56,10 +70,11 @@ runs:
       run: Scripts/CI/darwin_setup_build.sh
       shell: bash
 
-    - name: Disable LookInside & LookIn servers
+    - name: Configure test environment
       shell: bash
       run: |
         {
+          echo "TUIST_MISE_ENVIRONMENT=${{ inputs.compute == 'true' && 'compute' || '' }}"
           echo "OPENSWIFTUI_EXAMPLE_LOOKINSIDE_SERVER=0"
           echo "OPENSWIFTUI_EXAMPLE_LOOKIN_SERVER=0"
         } >> "$GITHUB_ENV"
@@ -70,105 +85,85 @@ runs:
         source Scripts/Tuist/common.sh
         tuist_ci_setup
 
-    - name: Generate Example project
-      shell: bash
-      run: |
-        cd Example
-        if [[ "${{ inputs.compute }}" == "true" ]]; then
-          ./setup.sh --compute
-        else
-          ./setup.sh
-        fi
-
     - name: Resolve snapshot reference directory
       id: reference
       shell: bash
+      env:
+        SNAPSHOT_REFERENCE_ROOT: ${{ inputs.reference-root }}
+        TEST_PLATFORM: ${{ inputs.platform }}
+        TEST_DESTINATION: ${{ inputs.destination }}
+        TEST_SUITE: ${{ inputs.test-suite }}
+        TEST_MODE: ${{ inputs.mode }}
+        UPDATE_REFERENCE: ${{ inputs.update-reference }}
+        RECORD_IF_MISSING: ${{ inputs.record-if-missing }}
       run: |
-        snapshot_reference_root="${{ inputs.reference-root }}"
-        case "${{ inputs.platform }}" in
+        set -euo pipefail
+        case "$TEST_SUITE" in
+          UITests|InteractionTests) ;;
+          *) echo "::error::Unsupported test suite: $TEST_SUITE"; exit 1 ;;
+        esac
+        case "$TEST_MODE" in
+          test|record) ;;
+          *) echo "::error::Unsupported test mode: $TEST_MODE"; exit 1 ;;
+        esac
+        case "$TEST_PLATFORM" in
           macos)
             snapshot_platform="macOS"
             snapshot_version="$(sw_vers -productVersion)"
             ;;
           ios)
             snapshot_platform="iOS_Simulator"
-            snapshot_version="$(sed -n 's/.*OS=\([^,]*\).*/\1/p' <<< "${{ inputs.destination }}")"
-            if [[ -z "$snapshot_version" ]]; then
-              echo "::error::Unable to resolve iOS simulator version from destination: ${{ inputs.destination }}"
-              exit 1
-            fi
-            IFS=. read -r major minor patch extra <<< "$snapshot_version"
-            patch="${patch:-0}"
-            snapshot_version="$major.$minor.$patch"
+            snapshot_version="$(sed -n 's/.*OS=\([^,]*\).*/\1/p' <<< "$TEST_DESTINATION")"
             ;;
-          *)
-            echo "::error::Unsupported UI test platform: ${{ inputs.platform }}"
-            exit 1
-            ;;
+          *) echo "::error::Unsupported test platform: $TEST_PLATFORM"; exit 1 ;;
         esac
-
-        snapshot_reference_platform_dir="$snapshot_reference_root/$snapshot_platform"
-        snapshot_reference_dir="$snapshot_reference_platform_dir/$snapshot_version"
-        needs_record="${{ inputs.update-reference }}"
-        if [[ "$needs_record" != "true" ]]; then
-          if [[ -d "$snapshot_reference_dir" ]] && find "$snapshot_reference_dir" -type f -print -quit | grep -q .; then
-            needs_record="false"
-          else
-            needs_record="true"
+        if [[ -z "$snapshot_version" ]]; then
+          echo "::error::Unable to resolve OS version from destination: $TEST_DESTINATION"
+          exit 1
+        fi
+        IFS=. read -r major minor patch _ <<< "$snapshot_version"
+        snapshot_version="$major.${minor:-0}.${patch:-0}"
+        snapshot_reference_platform_dir="$SNAPSHOT_REFERENCE_ROOT/$snapshot_platform"
+        snapshot_reference_dir="$snapshot_reference_platform_dir/$snapshot_version/OpenSwiftUI$TEST_SUITE"
+        needs_record="$UPDATE_REFERENCE"
+        if [[ "$needs_record" != "true" && "$RECORD_IF_MISSING" == "true" ]]; then
+          if [[ ! -d "$snapshot_reference_dir" ]] || ! find "$snapshot_reference_dir" -type f -name '*.png' -print -quit | grep -q .; then
+            needs_record=true
           fi
         fi
-
-        echo "root=$snapshot_reference_root" >> "$GITHUB_OUTPUT"
-        echo "platform-directory=$snapshot_reference_platform_dir" >> "$GITHUB_OUTPUT"
-        echo "directory=$snapshot_reference_dir" >> "$GITHUB_OUTPUT"
-        echo "lockfile=$snapshot_reference_platform_dir/.lock" >> "$GITHUB_OUTPUT"
-        echo "needs-record=$needs_record" >> "$GITHUB_OUTPUT"
+        {
+          echo "root=$SNAPSHOT_REFERENCE_ROOT"
+          echo "platform-directory=$snapshot_reference_platform_dir"
+          echo "directory=$snapshot_reference_dir"
+          echo "lockfile=$snapshot_reference_platform_dir/.lock"
+          echo "needs-record=$needs_record"
+        } >> "$GITHUB_OUTPUT"
         echo "Snapshot reference directory: $snapshot_reference_dir"
         echo "Record SwiftUI baseline: $needs_record"
 
-    - name: Use persistent snapshot reference directory
+    - name: Prepare isolated test directories
+      id: paths
       shell: bash
       run: |
-        cd Example
-        snapshot_reference_root="${{ steps.reference.outputs.root }}"
-        ruby -e '
-          value = ARGV.fetch(0)
-          paths = ARGV.drop(1)
-          paths.each do |path|
-            text = File.read(path)
-            environment_variable = [
-              "         <EnvironmentVariable",
-              "            key = \"SNAPSHOT_REFERENCE_DIR\"",
-              "            value = \"#{value}\"",
-              "            isEnabled = \"YES\">",
-              "         </EnvironmentVariable>",
-            ].join("\n")
-            updated = if text.include?("key = \"SNAPSHOT_REFERENCE_DIR\"")
-              text.gsub(/(key = "SNAPSHOT_REFERENCE_DIR"\n\s+value = ")[^"]+(")/) do
-                "#{$1}#{value}#{$2}"
-              end
-            else
-              text.sub(/(<EnvironmentVariables>\n)/) do
-                "#{$1}#{environment_variable}\n"
-              end
-            end
-            abort("EnvironmentVariables block not found in #{path}") if updated == text
-            File.write(path, updated)
-          end
-        ' \
-          "$snapshot_reference_root" \
-          Example.xcodeproj/xcshareddata/xcschemes/SUI_UITests.xcscheme \
-          Example.xcodeproj/xcshareddata/xcschemes/OSUI_UITests.xcscheme
+        test_root="$(mktemp -d "${RUNNER_TEMP:-/tmp}/snapshot-tests.XXXXXX")"
+        mkdir -p "$test_root/Artifacts" "$test_root/DerivedData"
+        {
+          echo "root=$test_root"
+          echo "artifacts=$test_root/Artifacts"
+          echo "derived-data-path=$test_root/DerivedData"
+        } >> "$GITHUB_OUTPUT"
 
-    - name: Prepare isolated build directory
-      id: build-directory
+    - name: Generate Example project for SwiftUI recording
+      id: generate-recording
+      if: steps.reference.outputs.needs-record == 'true'
       shell: bash
+      env:
+        OPENSWIFTUI_SWIFTUI_RENDERER: '0'
       run: |
-        build_root="${RUNNER_TEMP:-/tmp}/uitests-build-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT:-0}-${{ inputs.artifact-name }}"
-        derived_data_path="$build_root/DerivedData"
-        rm -rf "$derived_data_path"
-        mkdir -p "$derived_data_path"
-        echo "derived-data-path=$derived_data_path" >> "$GITHUB_OUTPUT"
+        set -euo pipefail
+        cd Example
+        mise exec -- tuist clean
+        ./setup.sh
 
     - name: Record baseline images with SwiftUI
       id: record-baseline
@@ -176,11 +171,26 @@ runs:
       continue-on-error: true
       shell: bash
       env:
+        # SUI baselines must not load OpenSwiftUI's renderer interposers.
+        OPENSWIFTUI_SWIFTUI_RENDERER: '0'
+        TEST_DESTINATION: ${{ inputs.destination }}
         UITEST_ONLY_TESTING: ${{ inputs.only-testing }}
+        TEST_RUNNER_SNAPSHOT_REFERENCE_DIR: ${{ steps.reference.outputs.root }}
       run: |
+        set -euo pipefail
         source Scripts/Tuist/common.sh
         cd Example
-        test_arguments=()
+        test_arguments=(-workspace Example.xcworkspace)
+        if [[ "${{ inputs.test-suite }}" == "InteractionTests" ]]; then
+          test_arguments+=(-parallel-testing-enabled NO)
+        elif [[ "${{ inputs.platform }}" == "macos" &&
+                "$UITEST_ONLY_TESTING" =~ ^[^/]+/[^/]+$ ]]; then
+          # FIXME:
+          # Xcode 26.6 can dispatch a macOS suite filter twice. Affected recording
+          # runs can terminate with SIGTRAP and leave xcresult without Info.plist.
+          # Swift Testing's .serialized trait does not prevent duplicate dispatch.
+          test_arguments+=(-parallel-testing-enabled NO)
+        fi
         if [[ -n "$UITEST_ONLY_TESTING" ]]; then
           test_arguments+=("-only-testing:$UITEST_ONLY_TESTING")
         fi
@@ -189,8 +199,10 @@ runs:
         lockfile="${{ steps.reference.outputs.lockfile }}"
         lock_nonce="$(uuidgen 2>/dev/null || printf '%s-%s-%s' "$$" "$RANDOM" "$RANDOM")"
         lock_owner="run=${GITHUB_RUN_ID} job=${GITHUB_JOB} attempt=${GITHUB_RUN_ATTEMPT} platform=${{ inputs.platform }} destination=${{ inputs.destination }} nonce=${lock_nonce}"
-        echo "lockfile=$lockfile" >> "$GITHUB_OUTPUT"
-        echo "lock-owner=$lock_owner" >> "$GITHUB_OUTPUT"
+        {
+          echo "lockfile=$lockfile"
+          echo "lock-owner=$lock_owner"
+        } >> "$GITHUB_OUTPUT"
         mkdir -p "$snapshot_reference_platform_dir"
 
         remove_current_lock() {
@@ -201,25 +213,36 @@ runs:
 
         remove_completed_run_lock() {
           if [[ ! -f "$lockfile" ]]; then
-            return
+            return 1
           fi
 
           local existing_lock existing_run existing_status
           existing_lock="$(cat "$lockfile" 2>/dev/null || true)"
           existing_run="$(sed -n 's/^run=\([^ ]*\).*/\1/p' <<< "$existing_lock")"
           if [[ -z "$existing_run" ]] || ! command -v gh >/dev/null 2>&1; then
-            return
+            return 1
           fi
 
           existing_status="$(gh run view "$existing_run" --repo "$GITHUB_REPOSITORY" --json status --jq .status 2>/dev/null || true)"
           if [[ "$existing_status" == "completed" ]] && [[ "$(cat "$lockfile" 2>/dev/null || true)" == "$existing_lock" ]]; then
             echo "::notice::Removing stale snapshot reference lock from completed run $existing_run."
             rm -f "$lockfile"
+            return 0
           fi
+          return 1
         }
 
         acquire_lock() {
-          ( set -o noclobber; printf '%s\n' "$lock_owner" > "$lockfile" ) 2>/dev/null
+          # Create the lock with O_CREAT|O_EXCL so the host file system decides.
+          # Bash noclobber checks stat() first, which a Tart guest answers from a
+          # stale virtiofs name cache after another runner removed the lock. A
+          # failed exclusive create also refreshes that cache entry for the reads below.
+          perl -e '
+            use Fcntl;
+            sysopen(my $lock, $ARGV[0], O_WRONLY | O_CREAT | O_EXCL) or exit 1;
+            print $lock "$ARGV[1]\n";
+            close $lock or exit 1;
+          ' "$lockfile" "$lock_owner"
         }
 
         # Baseline images are shared by every configuration for a platform, so
@@ -229,13 +252,15 @@ runs:
         lock_wait_started=$SECONDS
         next_lock_notice_at=0
         while true; do
-          remove_completed_run_lock
           if acquire_lock; then
             break
           fi
+          if remove_completed_run_lock; then
+            continue
+          fi
 
           lock_wait_elapsed=$((SECONDS - lock_wait_started))
-          existing_lock="$(cat "$lockfile" 2>/dev/null || echo "another UI test run")"
+          existing_lock="$(cat "$lockfile" 2>/dev/null || echo "another snapshot test run")"
           if (( lock_wait_elapsed >= lock_wait_timeout_seconds )); then
             echo "::error::Timed out after ${lock_wait_timeout_seconds}s waiting for snapshot reference images locked by $existing_lock."
             exit 1
@@ -248,32 +273,45 @@ runs:
         done
         trap remove_current_lock EXIT INT TERM
 
-        set -o pipefail
+        test_destination="$TEST_DESTINATION"
+        if [[ "${{ inputs.platform }}" == "ios" ]]; then
+          test_destination="$(ruby ../Scripts/CI/test_simulator.rb create "${{ steps.paths.outputs.root }}/record-simulator.json" "$TEST_DESTINATION")"
+        fi
+        result_bundle="${{ steps.paths.outputs.artifacts }}/SUI_${{ inputs.test-suite }}.xcresult"
+        test_log="${{ steps.paths.outputs.artifacts }}/SUI_${{ inputs.test-suite }}.log"
         record_status=0
-        baseline_result_bundle="${RUNNER_TEMP:-/tmp}/swiftui-baseline-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT:-0}-${{ inputs.artifact-name }}.xcresult"
-        NSUnbufferedIO=YES tuist_xcodebuild "$baseline_result_bundle" test \
-          -workspace Example.xcworkspace \
-          -scheme SUI_UITests \
-          -destination "${{ inputs.destination }}" \
+        NSUnbufferedIO=YES tuist_xcodebuild "$result_bundle" test \
+          -scheme "SUI_${{ inputs.test-suite }}" \
+          -destination "$test_destination" \
           -skipMacroValidation \
           -skipPackagePluginValidation \
-          -derivedDataPath "${{ steps.build-directory.outputs.derived-data-path }}" \
+          -derivedDataPath "${{ steps.paths.outputs.derived-data-path }}" \
           "${test_arguments[@]}" \
-          2>&1 || record_status=$?
+          2>&1 | tee "$test_log" || record_status=$?
 
-        if [[ -n "$UITEST_ONLY_TESTING" ]]; then
-          bash ../Scripts/CI/check_uitest_selection.sh "$baseline_result_bundle" "$UITEST_ONLY_TESTING"
+        result_mode=verify
+        record_crashed=false
+        # Tuist reports xcodebuild test failures as exit status 1.
+        if [[ "$record_status" -eq 1 || "$record_status" -eq 65 ]]; then
+          result_mode=record
+        elif [[ "$record_status" -ne 0 ]]; then
+          # xcodebuild can crash while it finalizes the result bundle after the
+          # tests complete. Keep the recorded references; OpenSwiftUI
+          # verification reports any reference that is still missing.
+          echo "::warning::xcodebuild exited with status $record_status while recording SwiftUI references. Continuing with the recorded images." | tee -a "$test_log"
+          result_mode=record
+          record_crashed=true
         fi
-
-        if [[ "$record_status" -ne 0 ]]; then
-          echo "SwiftUI baseline recording exited with status $record_status; continuing if reference images were written."
+        if xcrun xcresulttool get test-results summary --path "$result_bundle" --compact >/dev/null 2>&1; then
+          bash ../Scripts/CI/check_uitest_selection.sh "$result_bundle" "${UITEST_ONLY_TESTING:-SUI_${{ inputs.test-suite }}}" "$result_mode" 2>&1 | tee -a "$test_log"
+        elif [[ "$record_crashed" == true ]]; then
+          echo "::warning::The SwiftUI recording result bundle at $result_bundle is unreadable; skipping the recording result check." | tee -a "$test_log"
+        else
+          echo "::error::Unable to read the SwiftUI recording result bundle at $result_bundle." | tee -a "$test_log"
+          exit 1
         fi
-
-        if [[ ! -d "$snapshot_reference_dir" ]] || ! find "$snapshot_reference_dir" -type f -print -quit | grep -q .; then
-          echo "::error::SwiftUI baseline did not create reference images in $snapshot_reference_dir."
-          if [[ "$record_status" -ne 0 ]]; then
-            exit "$record_status"
-          fi
+        if [[ "$result_mode" == record ]] && { [[ ! -d "$snapshot_reference_dir" ]] || ! find "$snapshot_reference_dir" -type f -name '*.png' -print -quit | grep -q .; }; then
+          echo "::error::SwiftUI did not record snapshot reference images in $snapshot_reference_dir." | tee -a "$test_log"
           exit 1
         fi
 
@@ -283,98 +321,114 @@ runs:
       run: |
         lockfile="${{ steps.record-baseline.outputs.lockfile }}"
         lock_owner="${{ steps.record-baseline.outputs.lock-owner }}"
-        baseline_result_bundle="${RUNNER_TEMP:-/tmp}/swiftui-baseline-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT:-0}-${{ inputs.artifact-name }}.xcresult"
         if [[ -n "$lockfile" ]] && [[ -f "$lockfile" ]] && [[ "$(cat "$lockfile" 2>/dev/null || true)" == "$lock_owner" ]]; then
           rm -f "$lockfile"
         fi
-        rm -rf "$baseline_result_bundle"
 
     - name: Fail if baseline recording failed
       if: steps.record-baseline.outcome == 'failure'
       shell: bash
       run: exit 1
 
-    - name: Run UI tests with OpenSwiftUI
+    - name: Generate Example project for OpenSwiftUI verification
+      id: generate-verification
+      if: inputs.mode != 'record'
+      shell: bash
+      run: |
+        set -euo pipefail
+        source Scripts/Tuist/common.sh
+        cd Example
+        tuist_mise exec -- tuist clean
+        if [[ "${{ inputs.compute }}" == "true" ]]; then
+          ./setup.sh --compute
+        else
+          ./setup.sh
+        fi
+
+    - name: Run tests with OpenSwiftUI
       id: uitest
+      if: inputs.mode != 'record'
       continue-on-error: true
       shell: bash
       env:
+        TEST_DESTINATION: ${{ inputs.destination }}
         UITEST_ONLY_TESTING: ${{ inputs.only-testing }}
+        TEST_RUNNER_SNAPSHOT_REFERENCE_DIR: ${{ steps.reference.outputs.root }}
       run: |
+        set -euo pipefail
         source Scripts/Tuist/common.sh
         cd Example
-        test_arguments=()
+        test_arguments=(-workspace Example.xcworkspace)
+        if [[ "${{ inputs.test-suite }}" == "InteractionTests" ]]; then
+          test_arguments+=(-parallel-testing-enabled NO)
+        fi
         if [[ -n "$UITEST_ONLY_TESTING" ]]; then
           test_arguments+=("-only-testing:$UITEST_ONLY_TESTING")
         fi
-        uitest_tmp="${RUNNER_TEMP:-/tmp}/uitests-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT:-0}-${{ inputs.artifact-name }}"
-        rm -rf "$uitest_tmp"
-        mkdir -p "$uitest_tmp/artifacts"
-        result_bundle="$uitest_tmp/${{ inputs.platform }}-uitest.xcresult"
-        test_log="$uitest_tmp/${{ inputs.platform }}-uitest.log"
-        echo "tmp_dir=$uitest_tmp" >> "$GITHUB_OUTPUT"
-        echo "result_bundle=$result_bundle" >> "$GITHUB_OUTPUT"
-        echo "test_log=$test_log" >> "$GITHUB_OUTPUT"
-        echo "artifact_dir=$uitest_tmp/artifacts" >> "$GITHUB_OUTPUT"
-        echo "xcresult_archive=$uitest_tmp/${{ inputs.artifact-name }}.xcresult.zip" >> "$GITHUB_OUTPUT"
-        set -o pipefail
+        test_destination="$TEST_DESTINATION"
+        if [[ "${{ inputs.platform }}" == "ios" ]]; then
+          test_destination="$(ruby ../Scripts/CI/test_simulator.rb create "${{ steps.paths.outputs.root }}/verify-simulator.json" "$TEST_DESTINATION")"
+        fi
+        result_bundle="${{ steps.paths.outputs.artifacts }}/OSUI_${{ inputs.test-suite }}.xcresult"
+        test_log="${{ steps.paths.outputs.artifacts }}/OSUI_${{ inputs.test-suite }}.log"
+        test_status=0
         NSUnbufferedIO=YES tuist_xcodebuild "$result_bundle" test \
-          -workspace Example.xcworkspace \
-          -scheme OSUI_UITests \
-          -destination "${{ inputs.destination }}" \
+          -scheme "OSUI_${{ inputs.test-suite }}" \
+          -destination "$test_destination" \
           -skipMacroValidation \
           -skipPackagePluginValidation \
-          -derivedDataPath "${{ steps.build-directory.outputs.derived-data-path }}" \
+          -derivedDataPath "${{ steps.paths.outputs.derived-data-path }}" \
           "${test_arguments[@]}" \
-          2>&1 | tee "$test_log"
-
-        if [[ -n "$UITEST_ONLY_TESTING" ]]; then
-          bash ../Scripts/CI/check_uitest_selection.sh "$result_bundle" "$UITEST_ONLY_TESTING" 2>&1 | tee -a "$test_log"
+          2>&1 | tee "$test_log" || test_status=$?
+        if [[ "$test_status" -ne 0 && ! -d "$result_bundle" ]]; then
+          exit "$test_status"
         fi
+        bash ../Scripts/CI/check_uitest_selection.sh "$result_bundle" "${UITEST_ONLY_TESTING:-OSUI_${{ inputs.test-suite }}}" 2>&1 | tee -a "$test_log"
+        exit "$test_status"
 
-    - name: Collect failed snapshots
-      if: steps.uitest.outcome == 'failure'
+    - name: Collect failure artifacts
+      if: always() && steps.paths.outputs.artifacts != '' && (steps.record-baseline.outcome == 'failure' || steps.uitest.outcome == 'failure')
       shell: bash
+      env:
+        TEST_ARTIFACTS: ${{ steps.paths.outputs.artifacts }}
       run: |
-        Scripts/CI/collect_uitest_failures.sh \
-          "${{ steps.uitest.outputs.test_log }}" \
-          "${{ steps.uitest.outputs.artifact_dir }}"
+        set -euo pipefail
+        for test_log in "$TEST_ARTIFACTS"/*.log; do
+          [[ -f "$test_log" ]] || continue
+          name="$(basename "$test_log" .log)"
+          Scripts/CI/collect_uitest_failures.sh "$test_log" "$TEST_ARTIFACTS/$name"
+        done
+        cd "$TEST_ARTIFACTS"
+        for result_bundle in *.xcresult; do
+          [[ -d "$result_bundle" ]] || continue
+          zip -r -q "$result_bundle.zip" "$result_bundle"
+          rm -rf "$result_bundle"
+        done
 
     - name: Upload test artifacts
-      if: steps.uitest.outcome == 'failure'
+      if: always() && steps.paths.outputs.artifacts != '' && (steps.record-baseline.outcome == 'failure' || steps.uitest.outcome == 'failure')
       uses: actions/upload-artifact@v4
       with:
         name: ${{ inputs.artifact-name }}
-        path: ${{ steps.uitest.outputs.artifact_dir }}
+        path: ${{ steps.paths.outputs.artifacts }}
         retention-days: 7
 
-    - name: Zip xcresult bundle
-      if: steps.uitest.outcome == 'failure'
+    - name: Clean up test simulators
+      id: simulator-cleanup
+      if: always() && steps.paths.outputs.root != '' && inputs.platform == 'ios'
       shell: bash
+      env:
+        TEST_ROOT: ${{ steps.paths.outputs.root }}
       run: |
-        uitest_tmp="${{ steps.uitest.outputs.tmp_dir }}"
-        result_bundle="${{ steps.uitest.outputs.result_bundle }}"
-        archive_bundle="$uitest_tmp/${{ inputs.artifact-name }}.xcresult"
-        archive_path="${{ steps.uitest.outputs.xcresult_archive }}"
-        rm -rf "$archive_bundle" "$archive_path"
-        mv "$result_bundle" "$archive_bundle"
-        cd "$uitest_tmp"
-        zip -r -q "$archive_path" "${{ inputs.artifact-name }}.xcresult"
+        cleanup_status=0
+        for phase in record verify; do
+          ruby Scripts/CI/test_simulator.rb cleanup "$TEST_ROOT/$phase-simulator.json" || cleanup_status=1
+        done
+        exit "$cleanup_status"
 
-    - name: Upload xcresult bundle
-      if: steps.uitest.outcome == 'failure'
-      uses: actions/upload-artifact@v7
-      with:
-        name: ${{ inputs.artifact-name }}.xcresult.zip
-        path: ${{ steps.uitest.outputs.xcresult_archive }}
-        archive: false
-        retention-days: 7
-
-    - name: Clean up isolated build directory
-      if: always()
+    - name: Clean up isolated test directories
+      if: always() && steps.paths.outputs.root != '' && steps.simulator-cleanup.outcome != 'failure'
       shell: bash
-      run: |
-        derived_data_path="${{ steps.build-directory.outputs.derived-data-path }}"
-        if [[ -n "$derived_data_path" ]]; then
-          rm -rf "$derived_data_path"
-        fi
+      env:
+        TEST_ROOT: ${{ steps.paths.outputs.root }}
+      run: rm -rf "$TEST_ROOT"

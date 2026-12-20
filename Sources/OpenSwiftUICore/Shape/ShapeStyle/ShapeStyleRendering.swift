@@ -8,6 +8,7 @@
 
 package import OpenAttributeGraphShims
 package import OpenCoreGraphicsShims
+import OpenRenderBoxShims
 
 extension ShapeStyle {
     package typealias RenderedShape = _ShapeStyle_RenderedShape
@@ -138,6 +139,7 @@ package struct _ShapeStyle_RenderedShape {
             opacity = 1.0
             layerNeedes = []
             item.value = .empty
+            item.frame = frame
         }
         guard opacity != .zero, !frame.isEmpty else {
             item.value = .empty
@@ -184,23 +186,25 @@ package struct _ShapeStyle_RenderedShape {
         opacity = opacity * style.opacity
         switch style.fill {
         case let .color(resolved):
-            var resolved  = resolved
+            var resolved = resolved
             if style.effects.isEmpty {
-                resolved.opacity =  opacity * resolved.opacity
+                resolved.opacity = opacity * resolved.opacity
                 opacity = 1.0
             }
             render(color: resolved)
+        case let .paint(paint):
+            render(paint: paint)
         default:
             _openSwiftUIUnimplementedFailure()
         }
-        // FIXME
+        // FIXME: Composite shadow layers with their opacity and blend mode.
         for effect in style.effects {
             guard case let .shadow(shadow) = effect.kind else {
                 continue
             }
+            _openSwiftUIUnimplementedWarning()
             addEffect(.filter(.shadow(shadow)))
         }
-        _openSwiftUIUnimplementedWarning()
     }
 
     private mutating func render(color: Color.Resolved) {
@@ -252,7 +256,35 @@ package struct _ShapeStyle_RenderedShape {
     }
 
     private mutating func render(paint: AnyResolvedPaint) {
-        _openSwiftUIUnimplementedFailure()
+        if case let .path(path, fillStyle) = shape {
+            item.value = .content(DisplayList.Content(
+                .shape(path, paint, fillStyle),
+                seed: contentSeed
+            ))
+            if let data = interpolatorData {
+                addEffect(.interpolatorLayer(data.group, serial: data.serial))
+                interpolatorData = nil
+            }
+        } else {
+            render(color: .white)
+            let frame = CGRect(origin: .zero, size: item.size)
+            let mask = DisplayList.Item(
+                item.value,
+                frame: frame,
+                identity: .none,
+                version: item.version
+            )
+            let fill = DisplayList.Item(
+                .content(DisplayList.Content(
+                    .shape(Path(frame), paint, FillStyle()),
+                    seed: contentSeed
+                )),
+                frame: frame,
+                identity: .none,
+                version: item.version
+            )
+            item.value = .effect(.mask(DisplayList(mask)), DisplayList(fill))
+        }
     }
 
     private mutating func renderVectorGlyph(
@@ -263,17 +295,161 @@ package struct _ShapeStyle_RenderedShape {
         styles: ShapeStyle.Pack,
         layers: inout ShapeStyle.RenderedLayers
     ) {
-        // TODO: RBSymbolAnimator/RBSymbolUpdate
-        // We use a plain implementation for now
-        _openSwiftUIUnimplementedWarning()
-        let style = styles[name, 0]
-        layers.beginLayer(
-            id: .styled(name, 0),
-            style: style,
-            shape: &self
+        #if canImport(Darwin)
+        func level(for style: ORBSymbolStyle) -> Int? {
+            switch style {
+            case .primary: 0
+            case .secondary: 1
+            case .tertiary: 2
+            case .quaternary: 3
+            case .quinary: 4
+            default: nil
+            }
+        }
+
+        let slice = styles[name]
+        var flags: ORBSymbolUpdateFlags
+        switch orientation {
+        case .up: flags = []
+        case .upMirrored: flags = [.flipX]
+        case .down: flags = [.flipX, .flipY]
+        case .downMirrored: flags = [.flipY]
+        case .left: flags = [.swapAxes]
+        case .leftMirrored: flags = [.swapAxes, .flipX]
+        case .right: flags = [.swapAxes, .flipX, .flipY]
+        case .rightMirrored: flags = [.swapAxes, .flipY]
+        }
+        flags.insert(.mergeLayers)
+        if !glyph.preservesVectorRepresentation {
+            flags.insert(.applyVerticalOffset)
+        }
+        var position = frame.origin
+        var size = frame.size
+        let update = glyph.animator.beginUpdate(
+            with: .unspecified,
+            position: &position,
+            size: &size,
+            flags: flags
         )
-        render(style: style)
-        layers.endLayer(shape: &self)
+        defer { glyph.animator.end(update) }
+        let nextTime = update.nextTime
+        var imageScale = 1.0
+        var imageOpacity: Float = 1.0
+        if !glyph.preservesVectorRepresentation,
+           !slice.isEmpty,
+           let image = update.templateImage(scale: &imageScale, opacity: &imageOpacity) {
+            shape = .image(GraphicsImage(
+                contents: .cgImage(image),
+                scale: imageScale,
+                unrotatedPixelSize: CGSize(width: image.width, height: image.height),
+                orientation: orientation,
+                isTemplate: true
+            ))
+            let style = slice[0].applyingOpacity(imageOpacity)
+            layers.beginLayer(id: .styled(name, 0), style: style, shape: &self)
+            render(style: style)
+            layers.endLayer(shape: &self)
+            return
+        }
+
+        let groupCount = update.groupCount
+        // Style-mask bit 12 disables the single-layer path. Its meaning is not known.
+        let isSingleLayer = update.styleMask & (1 << 12) == 0
+            && groupCount == 1 && update.groupSize(group: 0) == 1
+        if !isSingleLayer, slice.allColors {
+            let list = ORBDisplayList()
+            update.draw(in: list.state) { symbolStyle, colorName in
+                let color: Color.Resolved?
+                if let level = level(for: symbolStyle), !slice.isEmpty {
+                    color = slice[min(level, slice.count - 1)].color
+                } else if symbolStyle == .namedColor {
+                    color = colorName.flatMap { styles[$0] }
+                } else {
+                    color = nil
+                }
+                guard let color else { return .null }
+                return ORBColor(red: color.red, green: color.green, blue: color.blue, alpha: color.opacity)
+            }
+            layers.beginLayer(id: .unstyled, style: nil, shape: &self)
+            item = makeDrawingItem(
+                from: list.moveContents(),
+                offset: CGSize(item.frame.origin),
+                flags: []
+            )
+            if nextTime.isFinite {
+                layerNeedes.insert(.drawingGroup)
+            }
+            layers.endLayer(shape: &self)
+            return
+        }
+
+        var drawingList: ORBDisplayList?
+        for group in 0 ..< groupCount {
+            for index in 0 ..< update.groupSize(group: group) {
+                let layer = ORBSymbolUpdateLayer(update: update, group: group, index: index)
+                let opacity = layer.drawingOpacity
+                guard opacity > 0 else { continue }
+                let style: ShapeStyle.Pack.Style
+                let id: ShapeStyle.LayerID
+                if let level = level(for: layer.style), !slice.isEmpty {
+                    style = slice[min(level, slice.count - 1)].applyingOpacity(opacity)
+                    id = .styled(name, UInt16(level))
+                } else if layer.style == .namedColor, let colorName = layer.colorName {
+                    let color: Color.Resolved
+                    if let resolved = styles[colorName] {
+                        color = resolved
+                    } else if let proposed = layer.defaultColor {
+                        color = Color.Resolved(failableCGColor: proposed) ?? .clear
+                    } else {
+                        continue
+                    }
+                    style = ShapeStyle.Pack.Style(.color(color)).applyingOpacity(opacity)
+                    id = .named(colorName)
+                } else {
+                    continue
+                }
+                layers.beginLayer(id: id, style: style, shape: &self)
+                var transform = CGAffineTransform()
+                let path = glyph.preservesVectorRepresentation
+                    ? ORBPath.null
+                    : layer.path(transform: &transform, flags: [.includeClips])
+                if !path.isNull {
+                    // Layer paths belong to the update; the shape takes an owned copy.
+                    shape = .path(
+                        Path(box: Path.PathBox(takingPath: path.copy(transform: &transform))),
+                        FillStyle()
+                    )
+                } else {
+                    let list: ORBDisplayList
+                    if let drawingList {
+                        list = drawingList
+                    } else {
+                        list = ORBDisplayList()
+                        drawingList = list
+                    }
+                    layer.draw(
+                        in: list.state,
+                        color: .white,
+                        opacity: 1,
+                        blendMode: .init(rawValue: 0),
+                        flags: [.includeClips]
+                    )
+                    shape = .alphaMask(makeDrawingItem(
+                        from: list.moveContents(),
+                        offset: .zero,
+                        flags: [.alphaOnly]
+                    ))
+                    if nextTime.isFinite {
+                        layerNeedes.insert(.drawingGroup)
+                    }
+                }
+                render(style: style)
+                layers.endLayer(shape: &self)
+            }
+        }
+        #else
+        _openSwiftUIPlatformUnimplementedFailure()
+        #endif
     }
 
     private mutating func renderUnstyledImage(
@@ -298,7 +474,93 @@ package struct _ShapeStyle_RenderedShape {
         name: ShapeStyle.Name,
         layers: inout ShapeStyle.RenderedLayers
     ) {
-        _openSwiftUIUnimplementedFailure()
+        #if os(macOS)
+        // Font smoothing on macOS depends on the fill color, even in an alpha-only context.
+        // See https://developer.apple.com/documentation/coregraphics/cgcontext/setshouldsmoothfonts(_:)
+        let maskColor: ORBColor
+        switch style.fill {
+        case let .color(color):
+            maskColor = ORBColor(
+                red: color.linearRed,
+                green: color.linearGreen,
+                blue: color.linearBlue,
+                alpha: 1
+            )
+        default:
+            maskColor = environment.colorScheme == .dark ? .white : .black
+        }
+        #else
+        let maskColor = ORBColor.white
+        #endif
+        let resolved = text.text
+        let textLayers = resolved.layers(
+            for: frame.size,
+            renderer: text.renderer,
+            deviceScale: environment.displayScale
+        )
+        let offset = resolved.frameOffset()
+        var flags: RasterizationOptions.Flags = text.needsDrawingGroup ? .isAccelerated : []
+        if text.renderer != nil {
+            flags.insert(.highRes)
+        }
+        if let unstyled = textLayers.unstyled {
+            let drawing = makeDrawingItem(from: unstyled, offset: offset, flags: flags)
+            layers.beginLayer(id: .unstyled, style: nil, shape: &self)
+            item.value = drawing.value
+            item.frame.origin += CGSize(drawing.frame.origin)
+            item.frame.size = drawing.frame.size
+            layers.endLayer(shape: &self)
+        }
+        let transform = ORBDisplayListTransform()
+        func drawStyled(
+            list: any ORBDisplayListContents,
+            id: ShapeStyle.LayerID,
+            style: ShapeStyle.Pack.Style,
+            keyColor: ORBColor
+        ) {
+            transform.removeAll()
+            transform.addColorReplacement(from: keyColor, to: maskColor, colorSpace: .linearSRGB)
+            let mask = transform.copyApplying(toDisplayList: list)
+            let drawing = makeDrawingItem(from: mask, offset: offset, flags: flags.union(.alphaOnly))
+            layers.beginLayer(id: id, style: style, shape: &self)
+            shape = .alphaMask(drawing)
+            render(style: style)
+            layers.endLayer(shape: &self)
+        }
+        for (index, list) in textLayers.custom.reversed() {
+            drawStyled(
+                list: list,
+                id: .customStyle(UInt32(truncatingIfNeeded: index)),
+                style: resolved.styles[index],
+                keyColor: ORBColor(red: -1, green: -1, blue: Float(index) / 1024, alpha: ORBColor.invalidComponent)
+            )
+        }
+        if let foreground = textLayers.foreground {
+            drawStyled(
+                list: foreground,
+                id: .styled(name, 0),
+                style: style,
+                keyColor: .foregroundKeyColorAnyAlpha
+            )
+        }
+    }
+
+    private func makeDrawingItem(
+        from list: any ORBDisplayListContents,
+        offset: CGSize,
+        flags: RasterizationOptions.Flags
+    ) -> DisplayList.Item {
+        let bounds = list.boundingRect
+        let rect = (bounds.isNull ? CGRect.zero : bounds).integral
+        return DisplayList.Item(
+            .content(DisplayList.Content(
+                .drawing(list, rect.origin, RasterizationOptions(flags: flags.union(.defaultFlags))),
+                seed: contentSeed
+            )),
+            frame: rect.offset(by: offset),
+            identity: .none,
+            version: item.version
+        )
     }
 
     private mutating func renderUnstyledText(
@@ -348,17 +610,23 @@ package struct _ShapeStyle_RenderedLayers {
         if let group {
             _openSwiftUIUnimplementedWarning()
         }
+        defer { layers = .empty }
         switch layers {
         case .empty:
             return .init()
         case let .item(item):
             let displayList = DisplayList(item)
-            layers = .empty
             return displayList
         case let .items(items):
             let displayList = DisplayList(items)
-            _openSwiftUIUnimplementedFailure()
-            layers = .empty
+            var item = DisplayList.Item(
+                .effect(.identity, displayList),
+                frame: shape.frame,
+                identity: shape.item.identity,
+                version: shape.item.version
+            )
+            item.canonicalize(options: options)
+            return DisplayList(item)
         }
     }
 
@@ -380,7 +648,7 @@ package struct _ShapeStyle_RenderedLayers {
     }
 
     mutating func endLayer(shape: inout ShapeStyle.RenderedShape) {
-        let newItem = shape.commitItem()
+        var newItem = shape.commitItem()
         switch layers {
         case .empty:
             layers = .item(newItem)
@@ -388,15 +656,18 @@ package struct _ShapeStyle_RenderedLayers {
             var oldItem = item
             let offset = CGSize(shape.frame.origin)
             oldItem.frame.origin -= offset
+            oldItem.identity = .none
+            newItem.frame.origin -= offset
+            newItem.identity = .none
             layers = .items([
                 oldItem,
                 newItem,
             ])
         case let .items(items):
             var items = items
-            // TODO
             let offset = CGSize(shape.frame.origin)
-            items[0].frame.origin -= offset
+            newItem.frame.origin -= offset
+            newItem.identity = .none
             items.append(newItem)
             layers = .items(items)
         }

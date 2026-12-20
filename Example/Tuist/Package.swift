@@ -3,6 +3,7 @@
 import PackageDescription
 
 #if TUIST
+import Foundation
 import ProjectDescriptionHelpers
 
 public struct PackageContextEnvironmentProvider: EnvironmentProvider {
@@ -35,6 +36,7 @@ var dependencies: [PackageDescription.Package.Dependency] = [
     .package(url: "https://github.com/OpenSwiftUIProject/equatable.git", branch: "main"),
     .package(url: "https://github.com/OpenSwiftUIProject/SymbolLocator.git", from: "0.2.0"),
     .package(url: "https://github.com/OpenSwiftUIProject/swift-snapshot-testing.git", exact: "1.19.3"),
+    .package(url: "https://github.com/OpenSwiftUIProject/Hammer.git", exact: "0.19.3"),
 ]
 
 if openCombineCondition {
@@ -74,15 +76,22 @@ let openSwiftUIPackageConfigurations: [Configuration] = [
     .debug(name: "OpenSwiftUIDebug", settings: openSwiftUIPackageDebugSettings),
     .release(name: "OpenSwiftUIRelease", settings: openSwiftUIPackageReleaseSettings),
 ]
+let openSwiftUIModuleVersion = try String(
+    contentsOfFile: "\(Context.packageDirectory)/../../VERSION.txt",
+    encoding: .utf8
+).trimmingCharacters(in: .whitespacesAndNewlines)
 let openSwiftUITargetSettings: SettingsDictionary = [
+    "SWIFT_USER_MODULE_VERSION": .string(openSwiftUIModuleVersion),
     "DYLIB_INSTALL_NAME_BASE": "@rpath",
 ]
 let openSwiftUICoreTargetSettings: SettingsDictionary = [
+    "SWIFT_USER_MODULE_VERSION": .string(openSwiftUIModuleVersion),
     "DYLIB_INSTALL_NAME_BASE": "@rpath",
     "OTHER_LDFLAGS": "$(inherited) -ObjC",
 ]
 
 var packageProductTypes: [String: ProjectDescription.Product] = [
+    "Hammer": ProjectDescription.Product.staticFramework,
     "OpenSwiftUI": ProjectDescription.Product.framework,
     "OpenSwiftUICore": ProjectDescription.Product.framework,
     "OpenSwiftUI_SPI": ProjectDescription.Product.staticFramework,
@@ -91,14 +100,17 @@ var packageProductTypes: [String: ProjectDescription.Product] = [
     "OpenSwiftUITestsSupport": ProjectDescription.Product.staticFramework,
     "OpenSwiftUISymbolDualTestsSupport": ProjectDescription.Product.staticFramework,
     "OpenAttributeGraphShims": ProjectDescription.Product.staticFramework,
-    "OpenCoreGraphicsShims": ProjectDescription.Product.staticFramework,
-    "OpenObservation": ProjectDescription.Product.staticFramework,
-    "OpenQuartzCoreShims": ProjectDescription.Product.staticFramework,
-    "OpenRenderBoxShims": ProjectDescription.Product.staticFramework,
+    "OpenCoreGraphicsShims": ProjectDescription.Product.framework,
+    "OpenObservation": ProjectDescription.Product.framework,
+    "OpenObservationCxx": ProjectDescription.Product.staticFramework,
+    "OpenQuartzCoreShims": ProjectDescription.Product.framework,
+    "OpenRenderBoxShims": ProjectDescription.Product.framework,
+    "OpenRenderBoxShimsCxx": ProjectDescription.Product.staticFramework,
     "SymbolLocator": ProjectDescription.Product.staticFramework,
 ]
 
 var packageProductDestinations: [String: Destinations] = [
+    "Hammer": [.iPhone, .iPad, .mac],
     "OpenSwiftUI": examplePackageDestinations,
     "OpenSwiftUICore": examplePackageDestinations,
     "OpenSwiftUI_SPI": examplePackageDestinations,
@@ -137,6 +149,18 @@ let packageSettings = PackageSettings(
         defaultConfiguration: "OpenSwiftUIDebug"
     ),
     targetSettings: [
+        "Hammer": .settings(
+            base: ["ENABLE_TESTING_SEARCH_PATHS": "YES"],
+            configurations: openSwiftUIPackageConfigurations,
+            defaultSettings: .essential,
+            defaultConfiguration: "OpenSwiftUIDebug"
+        ),
+        "OpenSwiftUITestsSupport": .settings(
+            base: ["ENABLE_TESTING_SEARCH_PATHS": "YES"],
+            configurations: openSwiftUIPackageConfigurations,
+            defaultSettings: .essential,
+            defaultConfiguration: "OpenSwiftUIDebug"
+        ),
         "OpenSwiftUI": .settings(
             base: openSwiftUITargetSettings,
             configurations: openSwiftUIPackageConfigurations,

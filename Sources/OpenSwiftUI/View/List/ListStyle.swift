@@ -9,11 +9,63 @@ import OpenSwiftUICore
 
 struct AnyListStyleContext: StyleContext {}
 
+// TODO: ListStyleContext conformance and matching rules.
+struct PlainListStyleContext: StyleContext {}
+
+extension StyleContext where Self == PlainListStyleContext {
+    static var plainList: PlainListStyleContext {
+        .init()
+    }
+}
+
+struct SidebarListStyleContext: StyleContext {}
+
+#if os(macOS)
+// TODO: ListStyleContext conformance and matching rules.
+struct SystemPreferencesSidebarListStyleContext: StyleContext {}
+#endif
+
+extension StyleContext where Self == SidebarListStyleContext {
+    static var sidebarList: SidebarListStyleContext {
+        .init()
+    }
+}
+
+struct InsetListStyleContext: StyleContext {}
+
+extension StyleContext where Self == InsetListStyleContext {
+    static var insetList: InsetListStyleContext {
+        .init()
+    }
+}
+
+struct GroupedListStyleContext: StyleContext {}
+
+extension StyleContext where Self == GroupedListStyleContext {
+    static var groupedList: GroupedListStyleContext {
+        .init()
+    }
+}
+
+struct InsetGroupedListStyleContext: StyleContext {}
+
+extension StyleContext where Self == InsetGroupedListStyleContext {
+    static var insetGroupedList: InsetGroupedListStyleContext {
+        .init()
+    }
+}
+
 struct GroupedFormStyleContext: StyleContext {}
+
+extension StyleContext where Self == GroupedFormStyleContext {
+    static var groupedForm: GroupedFormStyleContext {
+        .init()
+    }
+}
 
 struct ColumnsFormStyleContext: StyleContext {}
 
-struct FormBoxStyleContext: StyleContext {}
+struct AnyFormStyleContext: StyleContext {}
 
 struct GroupedFormValueStyleContext: StyleContext {}
 
@@ -22,18 +74,6 @@ struct GroupedFormTextFieldStyleContext: StyleContext {}
 struct RadioGroupStyleContext: StyleContext {}
 
 struct ColumnarLabeledContentStyle: LabeledContentStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        _openSwiftUIUnimplementedFailure()
-    }
-}
-
-struct AccessibilityLabeledContentStyle: LabeledContentStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        _openSwiftUIUnimplementedFailure()
-    }
-}
-
-struct FormBoxLabeledContentStyle: LabeledContentStyle {
     func makeBody(configuration: Configuration) -> some View {
         _openSwiftUIUnimplementedFailure()
     }

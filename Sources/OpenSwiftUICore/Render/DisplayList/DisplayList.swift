@@ -1032,7 +1032,7 @@ extension DisplayList.Transform {
 extension DisplayList {
     // FIXME
     package class InterpolatorGroup {
-        var maxDuration: Double = .zero
+        package var maxDuration: Double = .zero
 
         private struct Contents {
             var list: DisplayList
@@ -1068,7 +1068,7 @@ extension DisplayList {
 //        var supportsVFD: Bool
 //        var needsUpdate: Bool
 
-        init() {
+        package init() {
 //            _openSwiftUIUnimplementedFailure()
         }
 
@@ -1095,7 +1095,7 @@ extension DisplayList {
             contentOffset: CGSize,
             version: DisplayList.Version
         ) -> Bool {
-            _openSwiftUIEmptyStub()
+            _openSwiftUIUnimplementedWarning()
             return false
         }
     }
@@ -1210,12 +1210,8 @@ extension DisplayList.Item {
     }
 }
 
-package struct AccessibilityNodeAttachment {}
-
 extension DisplayList.Item {
     func addDrawingGroup(contentSeed: DisplayList.Seed) {
         _openSwiftUIUnimplementedWarning()
     }
 }
-
-package struct ORBTransition {}

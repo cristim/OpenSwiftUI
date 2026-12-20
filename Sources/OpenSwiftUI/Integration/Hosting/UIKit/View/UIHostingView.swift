@@ -7,7 +7,6 @@
 //  ID: FAF0B683EB49BE9BABC9009857940A1E (SwiftUI)
 
 #if os(iOS) || os(visionOS)
-public import UIKit
 import OpenAttributeGraphShims
 @_spi(ForOpenSwiftUIOnly)
 @_spi(Private)
@@ -115,6 +114,8 @@ open class _UIHostingView<Content>: UIView, XcodeViewDebugDataProvider where Con
     
     var eventBridge: UIKitEventBindingBridge
 
+    let focusBridge = FocusBridge()
+
     var colorScheme: ColorScheme? = nil {
         didSet {
             didChangeColorScheme(from: oldValue)
@@ -123,13 +124,16 @@ open class _UIHostingView<Content>: UIView, XcodeViewDebugDataProvider where Con
 
     // TODO
 
+    #if os(iOS)
     let feedbackCache: UIKitSensoryFeedbackCache<Content> = .init()
+    #endif
 
     // TODO
 
     weak var delegate: UIHostingViewDelegate?
 
-    // var currentAccessibilityFocusStore: AccessibilityFocusStore = .init()
+    // TODO: Forward changes to the pending store when AccessibilityViewGraph is available.
+    var currentAccessibilityFocusStore: AccessibilityFocusStore = .init()
 
     var appliesContainerBackgroundFallbackColor: Bool = false {
         didSet {
@@ -177,6 +181,8 @@ open class _UIHostingView<Content>: UIView, XcodeViewDebugDataProvider where Con
             >.self,
             options: options
         )
+        _base.viewGraph.append(feature: FocusViewGraph(graph: _base.viewGraph))
+        _base.eventBindingManager.addForwardedEventDispatcher(KeyEventDispatcher())
         eventBridge = UIKitEventBindingBridge(eventBindingManager: _base.eventBindingManager)
         // TODO
         if _UIUpdateAdaptiveRateNeeded() {
@@ -197,7 +203,13 @@ open class _UIHostingView<Content>: UIView, XcodeViewDebugDataProvider where Con
             }
             initialInheritedEnvironment = current.environment
         }
+        #if os(iOS)
         feedbackCache.host = self
+        #endif
+        focusBridge._host = self
+        viewGraph.addPreference(FocusedValueList.Key.self)
+        viewGraph.addPreference(FocusStoreList.Key.self)
+        viewGraph.addPreference(AccessibilityFocusStoreList.Key.self)
         // TODO
         eventBindingManager.host = self
         eventBindingManager.delegate = eventBridge
@@ -576,7 +588,7 @@ open class _UIHostingView<Content>: UIView, XcodeViewDebugDataProvider where Con
     }
     
     @_spi(Private)
-    @available(iOS, deprecated, message: "Use UIHostingController/safeAreaRegions or _UIHostingView/safeAreaRegions")
+    @available(iOS, deprecated: 16.4, message: "Use UIHostingController/safeAreaRegions or _UIHostingView/safeAreaRegions")
     final public var addsKeyboardToSafeAreaInsets: Bool {
         get { safeAreaRegions.contains(.keyboard) }
         set { safeAreaRegions.setValue(newValue, for: .keyboard) }
@@ -584,6 +596,33 @@ open class _UIHostingView<Content>: UIView, XcodeViewDebugDataProvider where Con
 
     open override var next: UIResponder? {
         eventBridge.keyPressResponder ?? defaultNextResponder
+    }
+
+    override dynamic open var canBecomeFirstResponder: Bool {
+        focusBridge.acceptsFirstResponder
+    }
+
+    override dynamic open var preferredFocusEnvironments: [any UIFocusEnvironment] {
+        _preferredFocusEnvironments
+    }
+
+    @_implementationOnly
+    override dynamic open func _didChange(toFirstResponder responder: UIResponder?) {
+        super._didChange(toFirstResponder: responder)
+        focusBridge.firstResponderDidChange(to: responder, rootResponder: responderNode)
+    }
+
+    override dynamic open func focusItems(in rect: CGRect) -> [any UIFocusItem] {
+        let items = super.focusItems(in: rect).filter { !($0 is UIView) }
+        guard viewController?._shouldIgnoreChildFocusRegions != true else { return items }
+        return childFocusItems(in: rect) + items
+    }
+
+    override dynamic open func didUpdateFocus(
+        in context: UIFocusUpdateContext,
+        with coordinator: UIFocusAnimationCoordinator
+    ) {
+        focusBridge.didUpdateFocus(in: context, with: coordinator)
     }
 
     package func makeViewDebugData() -> Data? {
@@ -621,10 +660,14 @@ open class _UIHostingView<Content>: UIView, XcodeViewDebugDataProvider where Con
         }
     }
 
-    @_implementationOnly
     #if OPENSWIFTUI_SWIFTUI_RENDERER
-    @objc(swiftui_insertRenderedSubview:atIndex:)
+    @_implementationOnly
+    override public func swiftui_insertRenderedSubview(_ subview: Any, at index: Int) {
+        openswiftui_insertRenderedSubview(subview, at: index)
+    }
     #endif
+
+    @_implementationOnly
     override public func openswiftui_insertRenderedSubview(_ subview: Any, at index: Int) {
         let view = subview as! UIView
         isInsertingRenderedSubview = true
@@ -658,13 +701,8 @@ extension _UIHostingView {
            let keyboardFrame,
            let window,
            keyboardFrame.size.isNonEmpty {
-            #if !os(visionOS)
             let convertedKeyboardFrame = convert(keyboardFrame, from: window.screen.coordinateSpace)
             bottomInset = convertedKeyboardFrame.minY - bounds.maxY
-            #else
-            // FIXME
-            bottomInset = .zero
-            #endif
         } else {
             bottomInset = 0.0
         }
@@ -739,7 +777,33 @@ extension _UIHostingView {
     }
 
     package func focusDidChange() {
-        _openSwiftUIUnimplementedWarning()
+        let rootResponder = responderNode
+        focusBridge.host?.setNeedsFocusUpdate()
+        focusBridge.focusDidChange_PhoneWatch(rootResponder: rootResponder)
+    }
+
+    func viewControllerWillDisappear(
+        transitionCoordinator: (any UIViewControllerTransitionCoordinator)?,
+        animated: Bool
+    ) {
+        guard focusBridge.canAcceptFocus, let host = focusBridge.host else { return }
+        focusBridge.canAcceptFocus = false
+        if let item = focusBridge.focusedItem {
+            (item.platformResponder ?? host).resignFirstResponder()
+        }
+    }
+
+    func viewControllerDidAppear(
+        transitionCoordinator: (any UIViewControllerTransitionCoordinator)?,
+        animated: Bool
+    ) {
+        guard !focusBridge.canAcceptFocus else { return }
+        focusBridge.canAcceptFocus = true
+        if focusBridge.focusedItem == nil {
+            focusBridge.flags.insert(.resettingFocus)
+        }
+        focusBridge.hostDidBecomeFirstResponder(in: nil)
+        focusBridge.flags.remove(.resettingFocus)
     }
 }
 

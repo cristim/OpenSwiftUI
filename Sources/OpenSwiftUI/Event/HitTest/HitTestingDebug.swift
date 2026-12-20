@@ -54,7 +54,6 @@ private struct HitTestTrace<Value> where Value: HitTestTracing {
 }
 
 #if os(iOS) || os(visionOS)
-import UIKit
 
 // MARK: - UIView + HitTestTracing
 
@@ -118,7 +117,6 @@ extension UIView: HitTestTracing {
     }
 }
 #elseif os(macOS)
-import AppKit
 
 // MARK: - NSView + HitTestTracing
 
@@ -315,7 +313,6 @@ private enum ResponderBasedHitTestTracing: HitTestTracing {
                         guard let responder = leaf.responderForHitTesting else {
                             return nil
                         }
-                        // [AI] Both identity operands read the responder's host view.
                         if let viewResponder = responder as? PlatformViewResponder,
                            let hostView = viewResponder.hostView,
                            hostView === viewResponder.hostView

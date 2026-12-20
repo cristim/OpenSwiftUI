@@ -6,8 +6,23 @@
 //  Status: Complete
 
 #if os(macOS)
-import AppKit
+@_spi(ForOpenSwiftUIOnly)
 import OpenSwiftUICore
+
+// MARK: - NSEvent + KeyEventProvider
+
+extension NSEvent: KeyEventProvider {
+    package func resolve(phase: EventPhase) -> KeyEvent? {
+        KeyEvent(
+            phase: isARepeat ? .active : phase,
+            timestamp: Time(seconds: timestamp),
+            modifiers: EventModifiers(modifierFlags),
+            keys: charactersIgnoringModifiers ?? "",
+            stringValue: characters ?? "",
+            keyID: AnyHashable(keyCode)
+        )
+    }
+}
 
 // MARK: - EventModifiers + NSEvent.ModifierFlags
 
@@ -36,6 +51,35 @@ extension EventModifiers {
             modifiers.insert(._function)
         }
         self = modifiers
+    }
+}
+
+// MARK: - NSEvent.ModifierFlags + EventModifiers
+
+extension NSEvent.ModifierFlags {
+    init(_ modifiers: EventModifiers) {
+        self = []
+        if modifiers.contains(.capsLock) {
+            insert(.capsLock)
+        }
+        if modifiers.contains(.shift) {
+            insert(.shift)
+        }
+        if modifiers.contains(.control) {
+            insert(.control)
+        }
+        if modifiers.contains(.option) {
+            insert(.option)
+        }
+        if modifiers.contains(.command) {
+            insert(.command)
+        }
+        if modifiers.contains(.numericPad) {
+            insert(.numericPad)
+        }
+        if modifiers.contains(._function) {
+            insert(.function)
+        }
     }
 }
 #endif

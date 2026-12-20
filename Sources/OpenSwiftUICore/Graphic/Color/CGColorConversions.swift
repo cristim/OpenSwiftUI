@@ -3,12 +3,11 @@
 //  OpenSwiftUICore
 //
 //  Audited for 6.0.87
-//  Status: Blocked by ResolvedGradient
+//  Status: Complete
 //  ID: A45C110C8134A7DB30776EFC6CE1E8A6 (SwiftUICore)
 
-#if canImport(Darwin)
-
-public import CoreGraphics
+import Foundation
+public import OpenCoreGraphicsShims
 
 // MARK: - CGColor + Color
 
@@ -18,7 +17,11 @@ extension Color {
     /// - Parameter color: A
     ///   [CGColor](https://developer.apple.com/documentation/CoreGraphics/CGColor) instance
     ///   from which to create a color.
-    @available(*, deprecated, message: "Use Color(cgColor:) when converting a CGColor, or create a standard Color directly")
+    @available(iOS, deprecated: 100000.0, message: "Use Color(cgColor:) when converting a CGColor, or create a standard Color directly")
+    @available(macOS, deprecated: 100000.0, message: "Use Color(cgColor:) when converting a CGColor, or create a standard Color directly")
+    @available(tvOS, deprecated: 100000.0, message: "Use Color(cgColor:) when converting a CGColor, or create a standard Color directly")
+    @available(watchOS, deprecated: 100000.0, message: "Use Color(cgColor:) when converting a CGColor, or create a standard Color directly")
+    @available(visionOS, deprecated: 100000.0, message: "Use Color(cgColor:) when converting a CGColor, or create a standard Color directly")
     public init(_ cgColor: CGColor) {
         self.init(cgColor: cgColor)
     }
@@ -98,10 +101,18 @@ extension Color.Resolved {
     }
 }
 
-//extension ResolvedGradient {
-//  package var cgGradient: CGGradient? {
-//    get
-//  }
-//}
+// MARK: - ResolvedGradient + CGGradient
+
+#if canImport(CoreGraphics)
+
+extension ResolvedGradient {
+    package var cgGradient: CGGradient? {
+        CGGradient(
+            colorsSpace: Color.Resolved.srgbExtended,
+            colors: stops.map { $0.color.cgColor } as CFArray,
+            locations: stops.map(\.location)
+        )
+    }
+}
 
 #endif

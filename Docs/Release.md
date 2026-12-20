@@ -17,7 +17,7 @@ entries use the same pipeline and concurrency group for the version.
 | `release_create.yml` | Handle version tag pushes and manual requests; coordinate checks and build, then verify or create the tag. |
 | `release_build.yml` | Build and sign seven XCFramework archives; store them with their version, source SHA, and SHA-256 digests. |
 | `release_publish.yml` | Verify stored artifacts, prepare a draft, add assets and notes, publish it, then update `OpenSwiftUI-spm`. |
-| `release_notes.yml` | Update notes for an existing release. Cannot create a release or tag. |
+| `release_notes.yml` | Update the title and notes for an existing release. Cannot create a release or tag. |
 | `documentation.yml` | Assemble and deploy versioned documentation after publication. Also supports manual dispatch. |
 
 By default, the release gate requires all of these checks:
@@ -26,15 +26,18 @@ By default, the release gate requires all of these checks:
 | --- | --- |
 | macOS tests | Existing macOS test matrix |
 | iOS tests | Existing iOS test matrix |
+| visionOS build | visionOS Simulator build |
 | Ubuntu tests | Existing Linux test matrix |
 | UI tests | iOS and macOS; all four renderer and attribute graph configurations |
+| interaction tests | iOS and macOS; SwiftUI, then OpenSwiftUI with the OpenSwiftUI renderer and Compute (IAG) |
 | Compatibility tests | iOS and macOS |
 | Stdout Renderer | AttributeGraph and Compute on macOS |
+| Binary Interface | Build complete release XCFrameworks and compile the binary package Example from textual interfaces on iOS, macOS, and visionOS |
 
 Each workflow returns its checked-out commit SHA. In the default mode, a
-failed, cancelled, skipped, or missing check cannot pass the gate. UI checks do
-not request reference image updates. The signed build starts after the checks
-pass, or when an operator explicitly skips them as described below. The tag job
+failed, cancelled, skipped, or missing check cannot pass the gate. Snapshot checks
+do not request reference image updates by default. The signed build starts after
+the checks pass, or when an operator explicitly skips them as described below. The tag job
 always requires stored artifacts to name the candidate SHA. It also requires
 matching check results unless `skip_checks` is enabled.
 
@@ -67,7 +70,7 @@ they are already configured.
 | Secret | `SIGNING_CERTIFICATE_PASSWORD` | Signing certificate password |
 | Secret | `BINARY_REPO_PAT` | Token with Contents read/write access to `OpenSwiftUIProject/OpenSwiftUI-spm` |
 | Optional secret | `CODECOV_TOKEN` | Coverage upload |
-| Optional secret | `COPILOT_GITHUB_TOKEN` | Release note highlights |
+| Optional secret | `COPILOT_GITHUB_TOKEN` | Release title themes and note highlights |
 
 The release entry can run as soon as the workflows are merged and the required
 secrets are available. No activation variable is required. This setup does not
@@ -85,6 +88,13 @@ Pushing a tag on an older commit uses that commit's workflows.
 
 ## Run Pre-release Checks
 
+Interaction tests need SwiftUI snapshot references for the current test content,
+host sizes, platform, and OS version. Before the first release with new or
+changed snapshots, run **Interaction Tests** on the candidate branch with
+`platform=all` and `update_reference=true`. Wait for recording and verification
+to finish before starting release checks. Release checks do not update these
+references. See [snapshot reference setup](../Example/Tests/README.md#ci).
+
 For a full check without a tag, release, or signed XCFramework build:
 
 ```shell
@@ -96,7 +106,25 @@ The selected branch resolves to one commit for the entire run. The summary
 records the verified SHA. This checks readiness; a release request runs the
 shared checks again on its own candidate commit.
 
+To update SwiftUI references before the UI and interaction checks in the same
+run, explicitly set `update_reference=true`:
+
+```shell
+gh workflow run release_checks.yml \
+  --repo OpenSwiftUIProject/OpenSwiftUI --ref main \
+  -f update_reference=true
+```
+
+Replace `main` with the candidate branch when needed. Updates are off by default;
+the release publication workflow continues to verify existing references.
+
 ## Publish a Release
+
+The root `VERSION.txt` contains the next release planned for the current branch.
+Before `0.25.0` is published, for example, `main` contains `0.25.0`. OpenSwiftUI
+and OpenSwiftUICore use this file for their Swift module versions. Release
+preparation and the release build reject a tag or requested version that differs
+from the file in the selected commit.
 
 To publish an exact reviewed commit, create and push its version tag:
 
@@ -136,9 +164,124 @@ matching binary package tag, and documentation deployment. Also inspect the
 binary repository's Example CI, which is triggered by its own push and is
 outside this workflow, and the published documentation selector.
 
+## Next Release Version
+
+After creating the release tag and cutting the maintenance branch, advance
+`VERSION.txt` in separate development commits. The release tag keeps the version
+that it publishes.
+
+| Branch | Completed action | Next value in `VERSION.txt` |
+| --- | --- | --- |
+| `main` | Tag `0.25.0` and cut `release/0.25` from the release commit | `0.26.0` |
+| `release/0.25` | Start maintenance after `0.25.0` | `0.25.1` |
+| `release/0.25` | Push the `0.25.1` tag | `0.25.2` |
+
+For normal releases from `main`, increment the minor component and reset the
+patch component to zero. On `release/<major>.<minor>`, increment only the patch
+component. Complete the branch cut before advancing `main`, so maintenance
+starts from the released source.
+
+Keep the version bump separate from the tagged commit. Release jobs use the
+pinned release commit, so a later branch bump does not change its binaries or
+version checks. Clear the Tuist manifest cache before generating a local project
+after the bump, as described below.
+
+## Release Titles and Notes
+
+Release titles use `<version>: <theme>`, for example `0.22.0: Gesture Support`.
+The notes workflow asks Copilot for one short theme and user-facing Highlights
+from the generated changelog. It writes the title and notes before publication.
+A draft can show only its version until the notes step finishes.
+
+To choose the theme yourself, set `release-theme` on **Release / Create**:
+
+```shell
+gh workflow run release_create.yml \
+  --repo OpenSwiftUIProject/OpenSwiftUI --ref main \
+  -f version=0.23.0 -f release-theme='Gesture Support'
+```
+
+Replace the example version and theme with the actual release details. Supply
+only the theme, without a version prefix. The input must be one nonempty line.
+Leave it empty for automatic selection. Tag pushes use automatic selection.
+
+The title priority is a manual theme, an existing descriptive title, then a
+generated theme. Rerunning notes preserves an existing descriptive title unless
+you supply a manual theme. To update an existing release without rebuilding:
+
+```shell
+gh workflow run release_notes.yml \
+  --repo OpenSwiftUIProject/OpenSwiftUI --ref main \
+  -f tag-name=0.23.0 -f release-theme='Gesture Support'
+```
+
+Copilot is optional. Missing credentials, failed setup or generation, and invalid
+output produce a warning. The workflow still writes the GitHub changelog and
+Binary Integration section. A manual theme still applies; otherwise the current
+title stays unchanged, which can leave a new release with only its version.
+Invalid manual themes fail validation instead of silently falling back.
+
+## Check Binary Interfaces Locally
+
+Run the same consumer check used by the release gate:
+
+```shell
+Scripts/CI/check_binary_interface.sh
+```
+
+This uses the complete release XCFramework build with Compute and the visionOS
+UIKit overlay, then builds the `OpenSwiftUI-spm/Example` app for iOS Simulator,
+macOS, and visionOS Simulator (arm64). It does not boot a simulator.
+The consumer prefers textual interfaces, even with the same compiler as the
+producer, and uses fresh DerivedData to avoid cached modules hiding errors.
+
+The root and Example Tuist manifests read `VERSION.txt` from the source checkout
+and set `SWIFT_USER_MODULE_VERSION` on OpenSwiftUI and OpenSwiftUICore. Local
+and release builds use the same file; no version environment variable or Git tag
+lookup is needed. Keep a numeric `major.minor.patch` value in the file, without
+a `v` prefix or prerelease suffix. Tuist's manifest cache does not track reads
+of `VERSION.txt`. After updating the file, clear that cache and regenerate:
+
+```shell
+mise exec -- tuist clean manifests
+mise exec -- tuist generate --no-open
+```
+
+For Example, run `Example/setup.sh --compute` after the clean command instead.
+CI jobs that use `tuist_ci_setup` clear the manifest cache before generation,
+including binary builds and interface checks. Other cache categories are kept.
+Dependency targets retain their own version settings. Plain SwiftPM source
+builds do not set this Xcode setting.
+
+The check reads the same file, requires its version in every public interface, and
+compiles `canImport` checks for each published platform and architecture. The
+expected version must match, and the next patch version must not match. The
+final packaging build also verifies interface metadata before signing.
+Consumers can check a minimum binary release with
+`#if canImport(OpenSwiftUI, _version: 0.25.0)` or the corresponding
+OpenSwiftUICore condition. Older binaries without module version metadata warn
+and ignore the version condition; they do not reliably select the false branch.
+
+Before packaging and final signing, the build normalizes duplicate platform
+introductions in all public, private, and package Swift interfaces. For each
+platform, it keeps the highest version in a short-form `@available` attribute.
+Long-form attributes, including `unavailable` and `deprecated`, remain unchanged.
+This preserves source availability macros while working around
+[swiftlang/swift#93415](https://github.com/swiftlang/swift/issues/93415).
+
+The default output directory is `../build`. Set `PROJECT_BUILD_DIR` to change it.
+The script uses `../OpenSwiftUI-spm`, or clones it with `gh` when absent. Set
+`OPENSWIFTUI_BINARY_PACKAGE_PATH` to use another checkout. The script passes
+`OPENSWIFTUI_LOCAL_XCFRAMEWORKS_PATH` to the package without editing its manifest,
+and rejects missing local frameworks instead of downloading published binaries.
+Use `--skip-build` to verify existing output. Each platform has separate logs,
+DerivedData, and an Example result bundle in a new `interface-check.*` directory
+under the build directory. A consumer failure does not skip the other platforms;
+the check fails if any platform fails.
+
 ## Skip Pre-release Checks
 
-Set `skip_checks=true` to bypass all six pre-release test workflows for one
+Set `skip_checks=true` to bypass all pre-release test workflows for one
 release request. Use this for a known failure that is accepted for the release,
 or after a workflow failure has been fixed and verified separately. A nonempty
 `skip_checks_reason` is required and is recorded with the requester in the run
@@ -168,7 +311,9 @@ retain those artifacts as described under retry instructions below.
 
 Keep fixes for a supported series on `release/<major>.<minor>`. Create that
 branch from an exact reviewed commit, or from the series' last published tag,
-and ensure it contains the release workflows. Use the same entry:
+and ensure it contains the release workflows. Set `VERSION.txt` to the next
+patch release on that branch. After pushing its release tag, advance the file
+to the following patch in a separate commit. Use the same entry:
 
 ```shell
 gh workflow run release_create.yml \

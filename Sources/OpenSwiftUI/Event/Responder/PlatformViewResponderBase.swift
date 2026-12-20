@@ -9,11 +9,6 @@
 import Foundation
 @_spi(ForOpenSwiftUIOnly)
 import OpenSwiftUICore
-#if os(macOS) && !targetEnvironment(macCatalyst)
-import AppKit
-#elseif os(iOS) || os(visionOS)
-import UIKit
-#endif
 
 class PlatformViewResponderBase: ViewResponder {
     weak var hostView: PlatformView?
@@ -26,6 +21,15 @@ class PlatformViewResponderBase: ViewResponder {
     }
 
     weak var preferredFocusableView: PlatformView?
+
+    #if os(macOS)
+    var frame: CGRect? {
+        guard let hostView else { return .zero }
+        var frame = hostView.alignmentRect(forFrame: hostView.bounds)
+        frame.convert(to: .id(hostingViewCoordinateSpace), transform: helper.transform)
+        return frame
+    }
+    #endif
 
     var platformViewIsEnabled: Bool {
         hostView != nil

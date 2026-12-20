@@ -10,12 +10,13 @@ package import Foundation
 package import OpenAttributeGraphShims
 public import OpenCoreGraphicsShims
 package import OpenRenderBoxShims
+import OpenSwiftUI_SPI
 import UIFoundation_Private
 #if canImport(CoreText)
 package import CoreText
 #endif
 
-// MARK: - Text + View [WIP]
+// MARK: - Text + View
 
 @available(OpenSwiftUI_v1_0, *)
 extension Text: UnaryView, PrimitiveView {
@@ -27,7 +28,38 @@ extension Text: UnaryView, PrimitiveView {
            representation.shouldMakeRepresentation(inputs: inputs) {
             var outputs = makeCommonAttributes(view: view, inputs: inputs)
             let options = representation.representationOptions(inputs: inputs)
-            _openSwiftUIUnimplementedWarning()
+            let helper = ResolvedTextHelper(
+                time: inputs.time,
+                referenceDate: inputs.referenceDate,
+                includeDefaultAttributes: options.contains(.includeStyledText),
+                allowsKeyColors: false,
+                archiveOptions: inputs.archivedView,
+                features: [],
+                attachmentsAsAuxiliaryMetadata: inputs.hasWidgetMetadata,
+                idiom: inputs.base.interfaceIdiom,
+                lastText: nil,
+                nextUpdate: .time(.zero),
+                sizeVariant: .regular
+            )
+            let resolvedText = Attribute(
+                ResolvedTextFilter(
+                    text: view.value,
+                    environment: inputs.environment,
+                    helper: helper
+                )
+            )
+            let context = Attribute(
+                MakeRepresentableContext(
+                    text: resolvedText,
+                    referenceDate: inputs.referenceDate,
+                    environment: inputs.environment
+                )
+            )
+            representation.makeRepresentation(
+                inputs: inputs,
+                context: context,
+                outputs: &outputs
+            )
             return outputs
         } else {
             return makeCommonAttributes(view: view, inputs: inputs)
@@ -39,8 +71,8 @@ extension Text: UnaryView, PrimitiveView {
         inputs: _ViewInputs
     ) -> _ViewOutputs {
         var newInputs = inputs
-        let allowsSelection = false // TODO: TextAllowsSelection
-        let options = inputs.base.options
+        let allowsSelection = inputs.base[TextAllowsSelection.self] &&
+            !inputs.base[TextSelectionForbidden.self]
         let textRenderer = inputs.textRenderer
         var features: ResolvedProperties.Features = inputs.archivedView.isArchived ? [] : .useTextSuffix
         if textRenderer.attribute != nil {
@@ -54,9 +86,31 @@ extension Text: UnaryView, PrimitiveView {
             features.formUnion(.useTextLayoutManager)
         }
         let resolvedText: Attribute<ResolvedStyledText>
+        let sizeFittingLayoutComputer: Attribute<LayoutComputer>?
         if inputs.variantThatFits {
-            // TODO
-            _openSwiftUIUnimplementedFailure()
+            let filter = SizeFittingTextFilter(
+                size: inputs.size,
+                text: view.value,
+                environment: inputs.environment,
+                time: inputs.time,
+                referenceDate: inputs.referenceDate,
+                includeDefaultAttributes: true,
+                allowsKeyColors: true,
+                archiveOptions: inputs.archivedView,
+                features: features,
+                attachmentsAsAuxiliaryMetadata: inputs.hasWidgetMetadata,
+                idiom: inputs.base.interfaceIdiom
+            )
+            resolvedText = Attribute(filter)
+            sizeFittingLayoutComputer = Attribute(
+                SizeFittingTextLayoutComputer(
+                    text: view.value,
+                    environment: inputs.environment,
+                    renderer: textRenderer,
+                    cache: filter.cache
+                )
+            )
+            newInputs.requestsLayoutComputer = false
         } else {
             let helper = ResolvedTextHelper(
                 time: inputs.time,
@@ -78,11 +132,19 @@ extension Text: UnaryView, PrimitiveView {
                     helper: helper
                 )
             )
+            sizeFittingLayoutComputer = nil
         }
         newInputs.base.options.formUnion(.doNotScrape)
         var outputs: _ViewOutputs
         if allowsSelection {
-            _openSwiftUIUnimplementedFailure()
+            if let representation = newInputs.textSelectionRepresentation {
+                outputs = representation.makeSelectableText(
+                    resolvedText: resolvedText,
+                    inputs: newInputs
+                )
+            } else {
+                outputs = _ViewOutputs()
+            }
         } else {
             outputs = makeTextChildQuery(
                 newInputs.textAccessibilityProvider,
@@ -100,7 +162,9 @@ extension Text: UnaryView, PrimitiveView {
                 outputs: &outputs
             )
         }
-        // FIXME
+        if let sizeFittingLayoutComputer {
+            outputs.layoutComputer = sizeFittingLayoutComputer
+        }
         return outputs
     }
 
@@ -133,8 +197,21 @@ extension Text: UnaryView, PrimitiveView {
         )
     }
 
-    // TODO
-    private struct MakeRepresentableContext {}
+    private struct MakeRepresentableContext: Rule, AsyncAttribute {
+        @Attribute var text: ResolvedStyledText
+        @WeakAttribute var referenceDate: Date??
+        @Attribute var environment: EnvironmentValues
+
+        var value: PlatformTextRepresentableContext {
+            let context = ResolvableStringResolutionContext(
+                referenceDate: referenceDate ?? nil,
+                environment: environment
+            )
+            return PlatformTextRepresentableContext(
+                text: text.resolvedContent(in: context) ?? text.storage
+            )
+        }
+    }
 }
 
 // MARK: - AccessibilityStyledTextContentView
@@ -831,8 +908,66 @@ package class ResolvedStyledText: CustomStringConvertible {
         renderer: TextRendererBoxBase?,
         deviceScale: CGFloat
     ) -> any ORBDisplayListContents {
-        _openSwiftUIUnimplementedFailure()
+        #if canImport(Darwin)
+        let list = ORBDisplayList()
+        list.defaultColorSpace = .SRGB
+        list.deviceScale = deviceScale
+        let context = CoreGraphicsContext(cgContext: list.beginCGContext(withAlpha: 1))
+        context.push()
+        draw(in: CGRect(origin: .zero, size: size), with: size, renderer: renderer)
+        context.pop()
+        list.endCGContext()
+        return list.moveContents()
+        #else
+        _openSwiftUIPlatformUnimplementedFailure()
+        #endif
     }
+
+    struct Layers {
+        var foreground: (any ORBDisplayListContents)?
+        var custom: [(Int, any ORBDisplayListContents)]
+        var unstyled: (any ORBDisplayListContents)?
+    }
+
+    final func layers(
+        for size: CGSize,
+        renderer: TextRendererBoxBase?,
+        deviceScale: CGFloat
+    ) -> Layers {
+        let list = makeRBDisplayList(for: size, renderer: renderer, deviceScale: deviceScale)
+        guard needsStyledRendering else {
+            return Layers(foreground: nil, custom: [], unstyled: list)
+        }
+        let predicate = ORBDisplayListPredicate()
+        predicate.addCondition(withFill: .foregroundKeyColorAnyAlpha, colorSpace: .linearSRGB)
+        let foreground = predicate.copyFilteredDisplayList(list)
+        var custom: [(Int, any ORBDisplayListContents)] = []
+        for index in styles.indices {
+            predicate.removeAll()
+            predicate.addCondition(
+                withFill: ORBColor(red: -1, green: -1, blue: Float(index) / 1024, alpha: ORBColor.invalidComponent),
+                colorSpace: .linearSRGB
+            )
+            let layer = predicate.copyFilteredDisplayList(list)
+            if !layer.isEmpty() {
+                custom.append((index, layer))
+            }
+        }
+        predicate.removeAll()
+        predicate.addCondition(withFill: .keyColorAnyAlpha, colorSpace: .linearSRGB)
+        predicate.invertsResult = true
+        let unstyled = predicate.copyFilteredDisplayList(list)
+        return Layers(
+            foreground: foreground.isEmpty() ? nil : foreground,
+            custom: custom,
+            unstyled: unstyled.isEmpty() ? nil : unstyled
+        )
+    }
+}
+
+extension ORBColor {
+    static let foregroundKeyColorAnyAlpha = ORBColor(red: -1, green: -1, blue: -1, alpha: invalidComponent)
+    static let keyColorAnyAlpha = ORBColor(red: -1, green: -1, blue: invalidComponent, alpha: invalidComponent)
 }
 
 extension ResolvedStyledText {
@@ -1063,17 +1198,76 @@ extension ResolvedStyledText {
     }
 }
 
-// MARK: - CodableResolvedStyledText [WIP]
+// MARK: - CodableResolvedStyledText
 
 struct CodableResolvedStyledText: ProtobufMessage {
     var base: ResolvedStyledText
 
+    init(base: ResolvedStyledText) {
+        self.base = base
+    }
+
     init(from decoder: inout ProtobufDecoder) throws {
-        _openSwiftUIUnimplementedFailure()
+        var storage: NSAttributedString?
+        var stylePadding = EdgeInsets.zero
+        var layoutMargins = EdgeInsets.zero
+        var layoutProperties = TextLayoutProperties()
+        var transitions: [Text.ResolvedProperties.Transition] = []
+        var features = Text.ResolvedProperties.Features()
+        // Configuration (tag 4) is encode-only metadata.
+        while let field = try decoder.nextField() {
+            switch field.tag {
+            case 1:
+                let value: CodableAttributedString = try decoder.messageField(field)
+                storage = value.base
+            case 2:
+                stylePadding = try decoder.messageField(field)
+            case 3:
+                layoutMargins = try decoder.messageField(field)
+            case 5:
+                layoutProperties = try decoder.messageField(field)
+            case 6:
+                let transition: ContentTransition = try decoder.messageField(field)
+                transitions.append(.init(transition: transition))
+            case 7:
+                features = .init(rawValue: UInt16(truncatingIfNeeded: try decoder.uintField(field)))
+            default:
+                try decoder.skipField(field)
+            }
+        }
+        guard let storage else {
+            throw ProtobufDecoder.DecodingError.failed
+        }
+        base = ResolvedStyledText.styledText(
+            storage: storage,
+            layoutProperties: layoutProperties,
+            layoutMargins: layoutMargins,
+            stylePadding: stylePadding,
+            archiveOptions: .isArchived,
+            isCollapsible: false,
+            features: features,
+            suffix: .none,
+            attachments: .init(),
+            styles: [],
+            transitions: transitions,
+            scaleFactorOverride: nil
+        )
     }
 
     func encode(to encoder: inout ProtobufEncoder) throws {
-        _openSwiftUIUnimplementedFailure()
+        if let storage = base.storage {
+            try encoder.messageField(1, CodableAttributedString(storage))
+        }
+        try encoder.messageField(2, base.stylePadding, defaultValue: .zero)
+        try encoder.messageField(3, base.layoutMargins, defaultValue: .zero)
+        if let storage = base.storage {
+            try encoder.codableField(4, storage.resolvableAttributeConfiguration)
+        }
+        try encoder.messageField(5, base.layoutProperties)
+        for transition in base.transitions {
+            try encoder.messageField(6, transition.transition)
+        }
+        encoder.uintField(7, UInt(base.features.rawValue))
     }
 }
 
@@ -1144,6 +1338,9 @@ private struct ResolvedTextFilter: StatefulRule, AsyncAttribute {
     var helper: ResolvedTextHelper
 
     typealias Value = ResolvedStyledText
+
+    // NOTE: Forces the output’s mainRef to false, regardless of those inputs.
+    static var flags: Flags { .asyncThread }
 
     mutating func updateValue() {
         let (text, textChanged) = $text.changedValue()
@@ -1383,6 +1580,9 @@ struct ResolvedOptionalTextFilter: StatefulRule, AsyncAttribute {
 
     typealias Value = ResolvedStyledText?
 
+    // NOTE: Forces the output’s mainRef to false, regardless of those inputs.
+    static var flags: Flags { .asyncThread }
+
     mutating func updateValue() {
         let (text, textChanged) = $text.changedValue()
         let (environment, environmentChanged) = $environment.changedValue()
@@ -1434,9 +1634,9 @@ struct ResolvedOptionalTextFilter: StatefulRule, AsyncAttribute {
     }
 }
 
-// MARK: - DynamicTextView [WIP]
+// MARK: - DynamicTextView
 
-struct DynamicTextView: PrimitiveView, UnaryView {
+private struct DynamicTextView: PrimitiveView, UnaryView {
     var text: ResolvedStyledText
     var size: CGSize
 
@@ -1444,7 +1644,287 @@ struct DynamicTextView: PrimitiveView, UnaryView {
         view: _GraphValue<DynamicTextView>,
         inputs: _ViewInputs
     ) -> _ViewOutputs {
-        _openSwiftUIUnimplementedFailure()
+        let frame = Attribute(DynamicTextFrame(
+            view: view.value,
+            position: inputs.position
+        ))
+        let filtered = Attribute(DynamicTextFilter(
+            environment: inputs.environment,
+            referenceDate: inputs.referenceDate,
+            time: inputs.time,
+            size: frame.size,
+            view: view.value
+        ))
+        var newInputs = inputs
+        newInputs.position = frame.origin
+        newInputs.size = frame.size
+        newInputs.environment = Attribute(DynamicTextEnvironment(
+            environment: inputs.environment,
+            transaction: inputs.transaction,
+            date: filtered.date,
+            lastDate: .distantPast
+        ))
+        var outputs = StyledTextContentView._makeView(
+            view: .init(filtered.view),
+            inputs: newInputs
+        )
+        if let textAlwaysOnProvider = inputs.textAlwaysOnProvider {
+            textAlwaysOnProvider.makeAlwaysOn(
+                inputs: inputs,
+                schedule: filtered.schedule,
+                outputs: &outputs
+            )
+        }
+        return outputs
+    }
+
+    private struct DynamicTextHelper: SizeFittingTextResolver {
+        let view: DynamicTextView
+        lazy var widthAdaptedText: ResolvedStyledText = {
+            var isUniqueSizeVariant = sizeVariant == .regular
+            let storage: NSMutableAttributedString?
+            if view.text.layoutProperties.sizeFitting {
+                storage = view.text.storage.map { storage in
+                    let result = NSMutableAttributedString(attributedString: storage)
+                    result.enumerateAttribute(.resolvableTextSegment, in: result.range) { value, range, _ in
+                        guard let value = value as? ResolvableTextSegmentAttribute.Value,
+                              let resolvable = result.attribute(
+                                  value.resolvableAttributeKey,
+                                  at: range.location,
+                                  effectiveRange: nil
+                              ) as? any ResolvableStringAttribute else {
+                            return
+                        }
+                        let variant = resolvable.sizeVariant(sizeVariant)
+                        isUniqueSizeVariant = isUniqueSizeVariant || variant.exact
+                        result.addAttribute(
+                            value.resolvableAttributeKey,
+                            value: variant.resolvable,
+                            range: range
+                        )
+                    }
+                    return result
+                }
+                _ = storage?.resolveUpdateSchedule(recalculate: true)
+            } else {
+                storage = nil
+            }
+            var features = view.text.features
+            features.setValue(isUniqueSizeVariant, for: .isUniqueSizeVariant)
+            return ResolvedStyledText.styledText(
+                storage: storage ?? view.text.storage,
+                layoutProperties: view.text.layoutProperties,
+                layoutMargins: view.text.layoutMargins,
+                stylePadding: view.text.stylePadding,
+                archiveOptions: view.text.archiveOptions,
+                isCollapsible: view.text.isCollapsible,
+                features: features,
+                suffix: .none,
+                attachments: .init(),
+                styles: view.text.styles,
+                transitions: view.text.transitions,
+                scaleFactorOverride: view.text.scaleFactorOverride
+            )
+        }()
+        var sizeVariant: TextSizeVariant = .regular
+
+        func shouldUpdate(
+            for input: ResolvableStringResolutionContext,
+            inputChanged: Bool
+        ) -> Bool {
+            inputChanged
+        }
+
+        mutating func value(
+            for input: ResolvableStringResolutionContext
+        ) -> SizeFittingTextCacheValue<StyledTextLayoutEngine> {
+            let text = widthAdaptedText.resolvingContent(in: input)
+            var archiveOptions = text.archiveOptions
+            archiveOptions.flags.subtract(.isArchived)
+            let layoutText = ResolvedStyledText.styledText(
+                storage: text.storage,
+                layoutProperties: text.layoutProperties,
+                layoutMargins: text.layoutMargins,
+                stylePadding: text.stylePadding,
+                archiveOptions: archiveOptions,
+                isCollapsible: text.isCollapsible,
+                features: text.features,
+                suffix: .none,
+                attachments: .init(),
+                styles: text.styles,
+                transitions: text.transitions,
+                scaleFactorOverride: text.scaleFactorOverride
+            )
+            return SizeFittingTextCacheValue(
+                text: text,
+                engine: StyledTextLayoutEngine(text: layoutText, renderer: nil),
+                renderer: nil
+            )
+        }
+
+        var narrowerVariant: DynamicTextHelper {
+            DynamicTextHelper(view: view, sizeVariant: sizeVariant.nextDown)
+        }
+    }
+
+    private struct DynamicTextFilter: StatefulRule, AsyncAttribute {
+        struct Value {
+            var view: StyledTextContentView
+            var date: Date
+            var schedule: (any TimelineSchedule)?
+        }
+
+        @Attribute var environment: EnvironmentValues
+        @WeakAttribute var referenceDate: Date??
+        @Attribute var time: Time
+        @Attribute var size: ViewSize
+        @Attribute var view: DynamicTextView
+        lazy var textManager = makeTextManager()
+        let tracker: PropertyList.Tracker
+        var nextTime: Time
+        var lastDate: Date
+
+        // NOTE: Forces the output’s mainRef to false, regardless of those inputs.
+        static var flags: Flags { .asyncThread }
+
+        init(
+            environment: Attribute<EnvironmentValues>,
+            referenceDate: WeakAttribute<Date?>,
+            time: Attribute<Time>,
+            size: Attribute<ViewSize>,
+            view: Attribute<DynamicTextView>
+        ) {
+            _environment = environment
+            _referenceDate = referenceDate
+            _time = time
+            _size = size
+            _view = view
+            tracker = .init()
+            nextTime = .zero
+            lastDate = .distantPast
+        }
+
+        func makeTextManager() -> TextManager {
+            TextManager(
+                sizeFittingTextCache: SizeFittingTextCache(
+                    resolver: DynamicTextHelper(view: view),
+                    logic: StickyTextSizeFittingLogic(),
+                    initialInput: ResolvableStringResolutionContext(environment: environment)
+                )
+            )
+        }
+
+        mutating func updateValue() {
+            let (environment, environmentChanged) = $environment.changedValue()
+            let (view, viewChanged) = $view.changedValue()
+            let inputsChanged = viewChanged || (
+                environmentChanged && tracker.hasDifferentUsedValues(environment.plist)
+            )
+            let isDynamic = view.text.isDynamic
+            let date: Date
+            if isDynamic {
+                if let referenceDate = referenceDate ?? nil {
+                    date = referenceDate
+                } else if time < nextTime {
+                    date = lastDate
+                } else if let resolutionDate = environment.stringResolutionDate {
+                    date = resolutionDate
+                } else {
+                    _ = time
+                    date = .now
+                }
+            } else {
+                date = lastDate
+            }
+            if inputsChanged {
+                textManager = makeTextManager()
+            }
+            if inputsChanged || date != lastDate || !hasValue {
+                tracker.reset()
+                let resolved: ResolvedStyledText
+                if isDynamic {
+                    var trackedEnvironment = EnvironmentValues(environment.plist, tracker: tracker)
+                    trackedEnvironment.stringResolutionDate = date
+                    if view.text.features.contains(.sensitive) {
+                        trackedEnvironment.sensitiveContent = true
+                    }
+                    let context = ResolvableStringResolutionContext(
+                        referenceDate: referenceDate ?? nil,
+                        environment: trackedEnvironment,
+                        maximumWidth: size.width
+                    )
+                    resolved = textManager.resolve(in: context, for: size)
+                    nextTime = resolved.nextUpdate(
+                        after: time,
+                        equivalentDate: date,
+                        reduceFrequency: environment.isLuminanceReduced
+                    )
+                } else {
+                    resolved = view.text
+                }
+                lastDate = date
+                value = Value(
+                    view: StyledTextContentView(
+                        text: resolved,
+                        renderer: nil,
+                        needsDrawingGroup: false
+                    ),
+                    date: date,
+                    schedule: resolved.schedule
+                )
+            }
+            if isDynamic, time < nextTime {
+                ViewGraph.current.nextUpdate.views.at(nextTime)
+            }
+        }
+    }
+
+    private struct TextManager {
+        let sizeFittingTextCache: SizeFittingTextCache<DynamicTextHelper, StickyTextSizeFittingLogic>
+
+        func resolve(
+            in context: ResolvableStringResolutionContext,
+            for size: ViewSize
+        ) -> ResolvedStyledText {
+            sizeFittingTextCache.input = (context, true)
+            let text = sizeFittingTextCache.withValue(for: size.proposal) { $0.text }
+            sizeFittingTextCache.withResolver(for: size.proposal) { resolver in
+                sizeFittingTextCache.logic.committedValue = (resolver.sizeVariant, size.proposal)
+            }
+            return text
+        }
+    }
+
+    private struct DynamicTextEnvironment: StatefulRule, AsyncAttribute {
+        @Attribute var environment: EnvironmentValues
+        @Attribute var transaction: Transaction
+        @Attribute var date: Date
+        var lastDate: Date
+
+        typealias Value = EnvironmentValues
+
+        mutating func updateValue() {
+            var environment = environment
+            if date != lastDate {
+                let transaction = Graph.withoutUpdate { self.transaction }
+                environment.contentTransitionState.applyDynamicTextAnimation(in: transaction)
+            }
+            lastDate = date
+            value = environment
+        }
+    }
+
+    private struct DynamicTextFrame: Rule, AsyncAttribute {
+        @Attribute var view: DynamicTextView
+        @Attribute var position: CGPoint
+
+        var value: ViewFrame {
+            let frame = view.text.frame(in: view.size, renderer: nil)
+            return ViewFrame(
+                origin: CGPoint(x: position.x - frame.origin.x, y: position.y - frame.origin.y),
+                size: .fixed(view.size)
+            )
+        }
     }
 }
 

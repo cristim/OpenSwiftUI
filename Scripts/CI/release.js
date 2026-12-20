@@ -7,7 +7,7 @@ const frameworks = [
   "OpenSwiftUI", "OpenSwiftUICore", "OpenAttributeGraphShims",
   "OpenCoreGraphicsShims", "OpenObservation", "OpenQuartzCoreShims", "OpenRenderBoxShims",
 ];
-const requiredChecks = ["macos", "ios", "ubuntu", "ui", "compatibility", "stdout"];
+const requiredChecks = ["macos", "ios", "visionos", "ubuntu", "ui", "interaction", "compatibility", "stdout", "binary-interface"];
 const manifestName = "release-manifest.json";
 
 function validateVersion(version) {
@@ -16,6 +16,14 @@ function validateVersion(version) {
     throw new Error("Use a stable version such as 0.20.0, without a v prefix.");
   }
   return version;
+}
+
+async function validateSourceVersion(version, directory = path.resolve(__dirname, "../..")) {
+  validateVersion(version);
+  const sourceVersion = validateVersion((await fs.readFile(path.join(directory, "VERSION.txt"), "utf8")).trim());
+  if (sourceVersion !== version) {
+    throw new Error(`Update VERSION.txt to ${version} before releasing (found ${sourceVersion}).`);
+  }
 }
 
 function validateSHA(sha) {
@@ -123,9 +131,11 @@ async function findRelease(github, repo, version) {
   try {
     return (await github.rest.repos.getReleaseByTag({ ...repo, tag: version })).data;
   } catch (error) {
-    if (error.status === 404) return null;
-    throw error;
+    if (error.status !== 404) throw error;
   }
+  // The tag endpoint returns published releases only.
+  const releases = await github.paginate(github.rest.repos.listReleases, { ...repo, per_page: 100 });
+  return releases.find(release => release.tag_name === version) ?? null;
 }
 
 async function missingAssets(github, repo, releaseId, files) {
@@ -160,8 +170,14 @@ async function prepareRelease({ github, repo, version, sha, directory }) {
 async function publishRelease({ github, repo, plan }) {
   validateManifest(plan.manifest, plan.version, plan.sha);
   if (await getTagSHA(github, repo, plan.version) !== plan.sha) throw new Error("Release tag changed before publication.");
-  const release = await findRelease(github, repo, plan.version);
-  if (!release || release.id !== plan.releaseId) throw new Error("The prepared release no longer exists.");
+  let release;
+  try {
+    ({ data: release } = await github.rest.repos.getRelease({ ...repo, release_id: plan.releaseId }));
+  } catch (error) {
+    if (error.status === 404) throw new Error("The prepared release no longer exists.");
+    throw error;
+  }
+  if (release.tag_name !== plan.version) throw new Error("The prepared release tag changed before publication.");
   const missing = await missingAssets(github, repo, release.id, plan.files);
   if (missing.length) throw new Error(`Missing release assets: ${missing.join(", ")}`);
   if (release.draft) {
@@ -169,7 +185,7 @@ async function publishRelease({ github, repo, plan }) {
   }
 }
 
-async function renderBinaryPackage(source, binary, manifest) {
+async function renderBinaryPackage(source, binary, observation, manifest) {
   validateManifest(manifest, manifest.version, manifest.sha);
   const template = await fs.readFile(path.join(binary, "Package.swift.template"), "utf8");
   const values = { VERSION: manifest.version };
@@ -185,13 +201,15 @@ async function renderBinaryPackage(source, binary, manifest) {
     /(\.package\(url:\s*"https:\/\/github\.com\/OpenSwiftUIProject\/OpenSwiftUI-spm",\s*from:\s*")[^"]+("\))/g,
     (_, prefix, suffix) => `${prefix}${manifest.version}${suffix}`,
   ));
-  const macros = path.join(binary, "Sources/OpenSwiftUIMacros");
-  await fs.rm(macros, { recursive: true, force: true });
-  await fs.cp(path.join(source, "Sources/OpenSwiftUIMacros"), macros, { recursive: true });
+  for (const [name, repository] of [["OpenSwiftUIMacros", source], ["OpenObservationMacros", observation]]) {
+    const macros = path.join(binary, "Sources", name);
+    await fs.rm(macros, { recursive: true, force: true });
+    await fs.cp(path.join(repository, "Sources", name), macros, { recursive: true });
+  }
 }
 
 module.exports = {
-  frameworks, requiredChecks, validateVersion, validateSHA, validateReleaseRef, assertChecks,
+  frameworks, requiredChecks, validateVersion, validateSourceVersion, validateSHA, validateReleaseRef, assertChecks,
   getTagSHA, ensureTag, writeManifest, verifyManifest, prepareRelease, publishRelease, renderBinaryPackage,
 };
 

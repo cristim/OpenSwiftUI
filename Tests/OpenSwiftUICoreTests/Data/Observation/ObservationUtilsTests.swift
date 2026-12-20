@@ -9,10 +9,11 @@ import OpenObservation
 @_spi(ForOpenSwiftUIOnly)
 import OpenSwiftUICore
 
+@MainActor
 @Suite("ObservationUtil Tests")
 struct ObservationUtilTests {
     
-    @Observable
+    @OpenObservation::Observable
     final class TestModel {
         var value: Int = 0
         var text: String = ""
@@ -38,7 +39,6 @@ struct ObservationUtilTests {
     }
 
     #if canImport(Darwin)
-    @MainActor
     @Test("_withObservation with attribute installation")
     func withObservationAttribute() {
         let model = TestModel()

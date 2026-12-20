@@ -7,7 +7,7 @@
 
 # OpenSwiftUI
 
-[![](https://img.shields.io/endpoint?url=https%3A%2F%2Fswiftpackageindex.com%2Fapi%2Fpackages%2FOpenSwiftUIProject%2FOpenSwiftUI%2Fbadge%3Ftype%3Dswift-versions)](https://swiftpackageindex.com/OpenSwiftUIProject/OpenSwiftUI) [![](https://img.shields.io/endpoint?url=https%3A%2F%2Fswiftpackageindex.com%2Fapi%2Fpackages%2FOpenSwiftUIProject%2FOpenSwiftUI%2Fbadge%3Ftype%3Dplatforms)](https://swiftpackageindex.com/OpenSwiftUIProject/OpenSwiftUI) [![codecov](https://codecov.io/gh/OpenSwiftUIProject/OpenSwiftUI/graph/badge.svg?token=S63P3YUCAJ)](https://codecov.io/gh/OpenSwiftUIProject/OpenSwiftUI)
+[![](https://img.shields.io/endpoint?url=https%3A%2F%2Fswiftpackageindex.com%2Fapi%2Fpackages%2FOpenSwiftUIProject%2FOpenSwiftUI%2Fbadge%3Ftype%3Dswift-versions)](https://swiftpackageindex.com/OpenSwiftUIProject/OpenSwiftUI) [![](https://img.shields.io/endpoint?url=https%3A%2F%2Fswiftpackageindex.com%2Fapi%2Fpackages%2FOpenSwiftUIProject%2FOpenSwiftUI%2Fbadge%3Ftype%3Dplatforms)](https://swiftpackageindex.com/OpenSwiftUIProject/OpenSwiftUI) [![codecov](https://codecov.io/gh/OpenSwiftUIProject/OpenSwiftUI/graph/badge.svg?token=S63P3YUCAJ)](https://codecov.io/gh/OpenSwiftUIProject/OpenSwiftUI) [![API coverage](https://img.shields.io/endpoint?url=https%3A%2F%2Fopenswiftuiproject.github.io%2FInterfaceCoverage%2Fbadges%2Fopenswiftui-ios-ios-18-5-swiftui-swiftuicore-default.json)](https://openswiftuiproject.github.io/InterfaceCoverage/?project=OpenSwiftUI&target=iOS&scope=SwiftUI%20%2B%20SwiftUICore&baseline=iOS%2018.5)
 
 OpenSwiftUI is an open source implementation of Apple's [SwiftUI](https://developer.apple.com/documentation/swiftui)
 
@@ -92,6 +92,7 @@ for various platforms:
 |-|:-|
 | **SwiftUI Compatibility** | [![Compatibility tests](https://github.com/OpenSwiftUIProject/OpenSwiftUI/actions/workflows/compatibility_tests.yml/badge.svg)](https://github.com/OpenSwiftUIProject/OpenSwiftUI/actions/workflows/compatibility_tests.yml) |
 | **UI Tests** | [![UI Tests](https://github.com/OpenSwiftUIProject/OpenSwiftUI/actions/workflows/uitests.yml/badge.svg)](https://github.com/OpenSwiftUIProject/OpenSwiftUI/actions/workflows/uitests.yml) |
+| **Interaction Tests** | [![Interaction Tests](https://github.com/OpenSwiftUIProject/OpenSwiftUI/actions/workflows/interaction_tests.yml/badge.svg)](https://github.com/OpenSwiftUIProject/OpenSwiftUI/actions/workflows/interaction_tests.yml) |
 
 ### Platform Support
 
@@ -100,7 +101,7 @@ for various platforms:
 | **macOS** | [![macOS](https://github.com/OpenSwiftUIProject/OpenSwiftUI/actions/workflows/macos.yml/badge.svg)](https://github.com/OpenSwiftUIProject/OpenSwiftUI/actions/workflows/macos.yml) | ⭐️⭐️⭐️ *[^1] | ✅ | ✅ | ✅ | [@Kyle-Ye](https://github.com/Kyle-Ye), [@Mx-Iris](https://github.com/Mx-Iris) |
 | **iOS** | [![iOS](https://github.com/OpenSwiftUIProject/OpenSwiftUI/actions/workflows/ios.yml/badge.svg)](https://github.com/OpenSwiftUIProject/OpenSwiftUI/actions/workflows/ios.yml) | ⭐️⭐️⭐️⭐️ *[^2] | ✅ | ✅ | ✅[^5] | [@Kyle-Ye](https://github.com/Kyle-Ye) |
 | **Ubuntu 22.04** | [![Ubuntu](https://github.com/OpenSwiftUIProject/OpenSwiftUI/actions/workflows/ubuntu.yml/badge.svg)](https://github.com/OpenSwiftUIProject/OpenSwiftUI/actions/workflows/ubuntu.yml) | ⭐️⭐️ *[^3] | ✅ | ✅ | ✅[^3] | [@Kyle-Ye](https://github.com/Kyle-Ye) |
-| **visionOS** | None | ⭐️ *[^4] | ✅ | Not tested in CI | ✅[^4] | [@Kyle-Ye](https://github.com/Kyle-Ye) |
+| **visionOS** | [![visionOS](https://github.com/OpenSwiftUIProject/OpenSwiftUI/actions/workflows/visionos.yml/badge.svg)](https://github.com/OpenSwiftUIProject/OpenSwiftUI/actions/workflows/visionos.yml) | ⭐️ *[^4] | ✅ | Not tested in CI | ✅[^4] | [@Kyle-Ye](https://github.com/Kyle-Ye) |
 | **Android** | None | Not supported yet | ❌ | ❌ | ❌ | |
 | **Windows** | None | Not supported yet | ❌ | ❌ | ❌ | |
 | **Embedded** | None | Preview[^6] | ✅ | ✅ | ✅ | [@Kyle-Ye](https://github.com/Kyle-Ye) |
@@ -111,7 +112,7 @@ for various platforms:
 
 [^3]: Build, test, and deployment with the [stdout renderer](Renderer/Stdout/README.md) are supported. Linux UI framework integration is not available yet.
 
-[^4]: visionOS Simulator support is experimental and has no CI coverage. Physical device support has not been verified.
+[^4]: visionOS support is experimental. Builds for visionOS devices and the visionOS Simulator need a UIKit header overlay. See [visionOS Build](Example/README.md#visionos-build). CI builds for the visionOS Simulator but does not run tests.
 
 [^5]: iOS Simulator is supported. iOS device builds require the Compute backend. Apple's AttributeGraph backend is limited to the simulator because required device symbols are missing.
 
@@ -125,15 +126,20 @@ for various platforms:
 > [!NOTE]
 > To request platform ownership, please first contribute to the target platform and then contact the project owner.
 
-### Current supported feature
+### Current supported features
 
 - Color/Image/Path rendering
-- Basic `Text` output in the macOS stdout renderer; non-Darwin text layout is
-  not supported yet
+- `Text` layout and rendering on Darwin, including rich attributes and attachments
+- Text localization and formatted text (`LocalizedStringKey`, `FormatStyle`,
+  dates, timers, and formatters)
 - Layout system
 - Animation system
+- Gesture system, including composition, state, hit testing, and UIKit/AppKit integration
 - onAppear/onDisappear modifier
 - Basic geometry effect
+
+Non-Darwin text layout is not supported yet. See
+[SwiftUI Compatibility Gaps](Docs/SwiftUICompatibilityGaps.md) for remaining gaps.
 
 ## Architecture
 

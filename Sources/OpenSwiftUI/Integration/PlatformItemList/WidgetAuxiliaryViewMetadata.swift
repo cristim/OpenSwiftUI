@@ -13,11 +13,6 @@ import UIFoundation_Private
 @_spi(ForOpenSwiftUIOnly)
 @_spi(Private)
 import OpenSwiftUICore
-#if canImport(AppKit) && !targetEnvironment(macCatalyst)
-public import AppKit
-#elseif canImport(UIKit)
-public import UIKit
-#endif
 
 // MARK: - WidgetAuxiliaryViewMetadata [WIP]
 
@@ -567,16 +562,13 @@ extension WidgetAuxiliaryViewMetadata {
         guard let tint = env.tint else {
             return nil
         }
-        // TODO: Gradient related
-        _openSwiftUIUnimplementedWarning()
-        return nil
-//        if let gradient = tint.resolveGradient(in: env) {
-//            return gradient
-//        }
-//        guard let color = tint.fallbackColor(in: env) else {
-//            return nil
-//        }
-//        return Gradient(colors: [color]).resolve(in: env)
+        if let gradient = tint.resolveGradient(in: env) {
+            return gradient
+        }
+        guard let color = tint.fallbackColor(in: env) else {
+            return nil
+        }
+        return Gradient(colors: [color]).resolve(in: env)
     }
 }
 

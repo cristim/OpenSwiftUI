@@ -11,7 +11,6 @@ import COpenSwiftUI
 import Foundation
 @_spi(ForOpenSwiftUIOnly)
 import OpenSwiftUICore
-import UIKit
 
 private let isUIKitGestureDebuggingEnabled = UserDefaults.uiKit?.bool(forKey: "LogGesture") ?? false
 
@@ -242,11 +241,6 @@ extension UIGestureRecognizer {
         }
         return isKind(of: privateClass)
     }
-}
-
-// TODO: ScrollView
-class HostingScrollView: UIScrollView {
-    weak var responder: ViewResponder?
 }
 
 #endif

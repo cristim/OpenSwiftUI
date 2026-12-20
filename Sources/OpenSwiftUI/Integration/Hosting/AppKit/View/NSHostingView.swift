@@ -10,7 +10,6 @@
 @_spi(ForOpenSwiftUIOnly)
 @_spi(Private)
 public import OpenSwiftUICore
-public import AppKit
 import OpenSwiftUI_SPI
 import COpenSwiftUI
 
@@ -33,7 +32,7 @@ import COpenSwiftUI
 @available(tvOS, unavailable)
 @available(watchOS, unavailable)
 @available(visionOS, unavailable)
-open class NSHostingView<Content>: NSView, XcodeViewDebugDataProvider where Content: View {
+open class NSHostingView<Content>: NSView, NSUserInterfaceValidations, XcodeViewDebugDataProvider where Content: View {
     /// The options for how the hosting view creates and updates constraints
     /// based on the size of its OpenSwiftUI content.
     ///
@@ -115,6 +114,42 @@ open class NSHostingView<Content>: NSView, XcodeViewDebugDataProvider where Cont
     package final let viewGraph: ViewGraph
 
     package let eventBindingManager = EventBindingManager()
+
+    var focusBridge = FocusBridge()
+
+    var focusedValues = FocusedValues() {
+        didSet {
+            invalidateProperties(.focusedValues)
+        }
+    }
+
+    // TODO: Forward changes to AccessibilityViewGraph when that feature is available.
+    var currentAccessibilityFocusStore = AccessibilityFocusStore()
+
+    private var interpretingKeyEvent = false
+
+    private var handledKeyEvent = false
+
+    private var keyEventTracker = KeyEvent.Tracker()
+
+    private var isOfferingKeyEventToFirstResponder = false
+
+    private var currentResponderCommands = ResponderCommandsKey.defaultValue
+
+    private lazy var _forwardingTarget = _TSHostingViewInvocationTarget { [weak self] selector in
+        if let action = self?.responderAction(for: selector) {
+            self?.handledKeyEvent = true
+            action.perform()
+        }
+    }
+
+    private var eventsInProgress: Set<EventID> = []
+
+    private var eventsPendingReset: Set<EventID> = []
+
+    weak var delegate: NSHostingViewDelegate?
+
+    // TODO: rootViewDelegate: NSHostingViewRootDelegate?.
 
     private var hitTestEventMonitor: Any?
 
@@ -275,6 +310,8 @@ open class NSHostingView<Content>: NSView, XcodeViewDebugDataProvider where Cont
         )
         // TODO
         super.init(frame: .zero)
+        eventBindingManager.addForwardedEventDispatcher(KeyEventDispatcher())
+        appendViewGraphFeatures()
         initializeViewGraph()
         // TODO
         clipsToBounds = false
@@ -282,12 +319,20 @@ open class NSHostingView<Content>: NSView, XcodeViewDebugDataProvider where Cont
         wantsLayer = true
         // TODO
         renderer.host = self
+        viewGraph.addPreference(ResponderCommandsKey.self)
         eventBindingManager.host = self
         if GestureRecognizerBasedEvents.isEnabled {
             eventBindingManager.delegate = eventBridge
-            addGestureRecognizer(eventBridge.recognizer)
         } else {
             eventBindingManager.delegate = self
+        }
+        focusBridge._host = self
+        viewGraph.addPreference(FocusedValueList.Key.self)
+        viewGraph.addPreference(FocusStoreList.Key.self)
+        viewGraph.addPreference(AccessibilityFocusStoreList.Key.self)
+        viewGraph.addPreference(KeyViewLoopSeedKey.self)
+        if GestureRecognizerBasedEvents.isEnabled {
+            addGestureRecognizer(eventBridge.recognizer)
         }
         HostingViewRegistry.shared.add(self)
         if _eventDebugTriggers.contains(.hitTest) {
@@ -329,6 +374,11 @@ open class NSHostingView<Content>: NSView, XcodeViewDebugDataProvider where Cont
         if let hitTestEventMonitor {
             NSEvent.removeMonitor(hitTestEventMonitor)
         }
+    }
+
+    func appendViewGraphFeatures() {
+        viewGraph.append(feature: FocusViewGraph(graph: viewGraph))
+        // TODO
     }
 
     /// The renderer configuration of the hosting view.
@@ -434,7 +484,7 @@ open class NSHostingView<Content>: NSView, XcodeViewDebugDataProvider where Cont
             center.addObserver(self, selector: #selector(windowWillBeginSheet), name: NSWindow.willBeginSheetNotification, object: newWindow)
             center.addObserver(self, selector: #selector(windowDidEndSheet), name: NSWindow.didEndSheetNotification, object: newWindow)
             center.addObserver(self, selector: #selector(windowDidChangeScreen), name: NSWindow.didChangeScreenNotification, object: newWindow)
-            // TODO: FirstResponderObserver KVO setup
+            newWindow.observeFirstResponderChanges()
             // TODO: KVO on "showsWindowSharingTitlebarButton"
         }
         invalidateProperties(.environment)
@@ -456,7 +506,8 @@ open class NSHostingView<Content>: NSView, XcodeViewDebugDataProvider where Cont
 
     open override func viewDidMoveToWindow() {
         Update.begin()
-        // TODO: delegate handling
+        // TODO: Create a root delegate when no delegate is set and this is the window's content view.
+        delegate?.hostingView(self, didMoveTo: window)
         if window != nil {
             invalidateProperties(.transform)
         } else {
@@ -472,6 +523,7 @@ open class NSHostingView<Content>: NSView, XcodeViewDebugDataProvider where Cont
         updateRemovedState()
         // TODO: initialInheritedEnvironment / inferredGraphTraits
         super.viewDidMoveToWindow()
+        focusBridge.hostHierarchyDidChange()
         Update.end()
     }
 
@@ -489,6 +541,185 @@ open class NSHostingView<Content>: NSView, XcodeViewDebugDataProvider where Cont
         if key == "safeAreaInsets" {
             invalidateSafeAreaInsets()
         }
+    }
+
+    // MARK: - Key events [TBA]
+
+    open override var acceptsFirstResponder: Bool {
+        focusBridge.hostAcceptsFirstResponder
+    }
+
+    @_implementationOnly
+    open override func _recursiveSetDefaultKeyViewLoop() -> NSView? {
+        focusBridge.updateDefaultKeyViewLoop()
+    }
+
+    @_implementationOnly
+    open override func designatedFocusRing() -> NSView? {
+        focusBridge.designatedFocusRingView
+    }
+
+    @_implementationOnly
+    open override func _recursiveGatherAllKeyViewCandidates(in array: NSMutableArray) {
+        guard let candidates = focusBridge.sortedCandidateKeyViews else { return }
+        for view in candidates where view !== self {
+            if view.canBecomeKeyView {
+                array.add(view)
+            }
+            view._recursiveGatherAllKeyViewCandidates(in: array)
+        }
+    }
+
+    @_implementationOnly
+    open override func _firstResponder(for event: NSEvent) -> NSResponder? {
+        hasFilter(for: event) ? self : super._firstResponder(for: event)
+    }
+
+    private func hasFilter(for event: NSEvent) -> Bool {
+        guard lastInterceptedKeyEvent !== event,
+              event.type == .keyDown || event.type == .keyUp,
+              let keyEvent = event.resolve(phase: .active),
+              eventBindingManager.binds(keyEvent)
+        else {
+            return false
+        }
+        lastInterceptedKeyEvent = event
+        return true
+    }
+
+    open override func keyDown(with event: NSEvent) {
+        func interpretKeyEventsForResponderCommands() -> Bool {
+            handledKeyEvent = false
+            if !currentResponderCommands.isEmpty {
+                interpretingKeyEvent = true
+                interpretKeyEvents([event])
+                interpretingKeyEvent = false
+            }
+            return handledKeyEvent
+        }
+
+        guard !isOfferingKeyEventToFirstResponder,
+              lastInterceptedKeyEvent === event
+        else {
+            if !interpretKeyEventsForResponderCommands() {
+                super.keyDown(with: event)
+            }
+            return
+        }
+        guard !sendKeyEvent(event, phase: .began) else {
+            return
+        }
+        if lastInterceptedKeyEvent === event, let firstResponder = window?.firstResponder {
+            isOfferingKeyEventToFirstResponder = true
+            firstResponder.keyDown(with: event)
+            isOfferingKeyEventToFirstResponder = false
+        } else if !interpretKeyEventsForResponderCommands() {
+            super.keyDown(with: event)
+        }
+    }
+
+    open override func keyUp(with event: NSEvent) {
+        guard !isOfferingKeyEventToFirstResponder else {
+            super.keyUp(with: event)
+            return
+        }
+        guard !sendKeyEvent(event, phase: .ended) else {
+            return
+        }
+        if lastInterceptedKeyEvent === event, let firstResponder = window?.firstResponder {
+            isOfferingKeyEventToFirstResponder = true
+            firstResponder.keyUp(with: event)
+            isOfferingKeyEventToFirstResponder = false
+        } else {
+            super.keyUp(with: event)
+        }
+    }
+
+    private func responderAction(for selector: Selector?) -> (any CommandAction)? {
+        guard let selector else { return nil }
+        return currentResponderCommands[selector]
+    }
+
+    public func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
+        responderAction(for: item.action)?.isValid ?? false
+    }
+
+    open override func insertText(_ insertString: Any) {
+        if !interpretingKeyEvent {
+            super.insertText(insertString)
+        }
+    }
+
+    open override func doCommand(by selector: Selector) {
+        if interpretingKeyEvent {
+            if let action = responderAction(for: selector) {
+                handledKeyEvent = true
+                action.perform()
+            }
+        } else {
+            super.doCommand(by: selector)
+        }
+    }
+
+    open override func responds(to selector: Selector!) -> Bool {
+        super.responds(to: selector) || responderAction(for: selector) != nil
+    }
+
+    open override func forwardingTarget(for selector: Selector!) -> Any? {
+        if responderAction(for: selector) != nil, !super.responds(to: selector) {
+            return _forwardingTarget
+        }
+        return super.forwardingTarget(for: selector)
+    }
+
+    private func sendKeyEvent(_ event: NSEvent, phase: EventPhase) -> Bool {
+        guard let keyEvent = event.resolve(phase: phase) else {
+            return false
+        }
+        return sendEvent(keyEvent, serial: keyEventTracker.serial(for: keyEvent), track: true)
+    }
+
+    package func sendEvent<E>(_ event: E, serial: Int, track: Bool) -> Bool where E: EventType {
+        let id = EventID(type: E.self, serial: serial)
+        return sendEvents([id: event], track: track) == [id]
+    }
+
+    package func sendEvents(_ events: [EventID: any EventType], track: Bool) -> Set<EventID> {
+        if GestureRecognizerBasedEvents.isEnabled {
+            return eventBridge.send(events, source: eventBindingSource)
+        }
+        guard track else {
+            return eventBindingManager.send(events)
+        }
+        if _TestApp.host != nil,
+           let event = events.first?.value,
+           HoverEvent(event) != nil || KeyEvent(event) != nil {
+            return eventBindingManager.send(events)
+        }
+        var downstreamEvents: [EventID: any EventType] = [:]
+        for (id, event) in events {
+            if !event.phase.isTerminal {
+                eventsInProgress.insert(id)
+            }
+            if !eventsPendingReset.contains(id) {
+                downstreamEvents[id] = event
+            }
+        }
+        let handledEvents = downstreamEvents.isEmpty ? [] : eventBindingManager.send(downstreamEvents)
+        for (id, event) in events where event.phase.isTerminal {
+            eventsInProgress.remove(id)
+            eventsPendingReset.remove(id)
+        }
+        return handledEvents
+    }
+
+    package func resetEventState() {
+        guard !GestureRecognizerBasedEvents.isEnabled else {
+            return
+        }
+        eventsPendingReset.formUnion(eventsInProgress)
+        eventsInProgress = []
+        eventBindingManager.reset()
     }
 
     private func geometryInWindowDidChange() {
@@ -794,10 +1025,12 @@ open class NSHostingView<Content>: NSView, XcodeViewDebugDataProvider where Cont
             return true
         }
         
-        // TODO: screen.displayID
-        let displayID = CGMainDisplayID()
-         
-        let link = DisplayLinkCreate(displayID) { [weak self] link, seconds in
+        guard let screen = window?.screen else {
+            return false
+        }
+        let displayID = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID
+
+        let link = DisplayLinkCreate(displayID ?? CGMainDisplayID()) { [weak self] link, seconds in
             guard let self else { return }
             Update.locked {
                 guard let displayLink = self.displayLink, displayLink == link else {
@@ -941,10 +1174,22 @@ open class NSHostingView<Content>: NSView, XcodeViewDebugDataProvider where Cont
         // TODO: handle screen change
     }
 
-    @_implementationOnly
     #if OPENSWIFTUI_SWIFTUI_RENDERER
-    @objc(swiftui_addRenderedSubview:positioned:relativeTo:)
+    @_implementationOnly
+    override public func swiftui_addRenderedSubview(
+        _ subview: Any,
+        positioned place: Int,
+        relativeTo otherView: Any?
+    ) {
+        openswiftui_addRenderedSubview(
+            subview,
+            positioned: place,
+            relativeTo: otherView
+        )
+    }
     #endif
+
+    @_implementationOnly
     override public func openswiftui_addRenderedSubview(
         _ subview: Any,
         positioned place: Int,
@@ -1086,7 +1331,10 @@ extension NSHostingView: ViewRendererHost {
         if let environmentOverride {
             environment.plist.override(with: environmentOverride.plist)
         }
+        delegate?.hostingView(self, willUpdate: &environment)
+        focusBridge.updateEnvironment(&environment)
         viewGraph.setEnvironment(environment)
+        delegate?.hostingView(self, didUpdate: environment)
     }
 
     package func updateTransform() {
@@ -1113,6 +1361,30 @@ extension NSHostingView: ViewRendererHost {
         viewGraph.setRootView(rootView)
     }
 
+    package func updateFocusedItem() {
+        guard viewGraph.requestedOutputs.contains(.focus) else { return }
+        viewGraph.setFocusedItem(focusedItem)
+    }
+
+    package func updateFocusedValues() {
+        guard viewGraph.requestedOutputs.contains(.focus) else { return }
+        viewGraph.setFocusedValues(focusedValues)
+    }
+
+    package func updateFocusStore() {
+        guard viewGraph.requestedOutputs.contains(.focus) else { return }
+        viewGraph.setFocusStore(focusBridge.focusStore)
+    }
+
+    @_spi(ForOpenSwiftUIOnly)
+    public func preferencesDidChange() {
+        let preferences = viewGraph.preferenceValues()
+        currentResponderCommands = preferences[ResponderCommandsKey.self].value
+        focusBridge.preferencesDidChange(preferences)
+        // TODO: Notify the remaining preference bridges.
+        delegate?.hostingView(self, didChangePreferences: preferences)
+    }
+
     package func `as`<T>(_ type: T.Type) -> T? {
         if ViewGraphRenderDelegate.self == T.self {
             return unsafeBitCast(self as any ViewGraphRenderDelegate, to: T.self)
@@ -1122,6 +1394,8 @@ extension NSHostingView: ViewRendererHost {
             return unsafeBitCast(self as any EventGraphHost, to: T.self)
         } else if RootTransformProvider.self == T.self {
             return unsafeBitCast(self as any RootTransformProvider, to: T.self)
+        } else if (any FocusHost).self == T.self {
+            return unsafeBitCast(self as any FocusHost, to: T.self)
         } else {
             return nil
         }
@@ -1218,6 +1492,8 @@ private enum HostingViewGeometryRegistrationPhase: Hashable {
     case registered
 }
 
+private weak var lastInterceptedKeyEvent: NSEvent?
+
 @_spi(Private)
 @available(iOS, unavailable)
 @available(tvOS, unavailable)
@@ -1248,9 +1524,24 @@ extension NSHostingView/*: TestHost*/ {
 
 extension NSHostingView: EventGraphHost {
     package var focusedResponder: ResponderNode? {
-        // TODO: Return focusBridge.focusedItem?.responder when FocusBridge is available.
-        _openSwiftUIUnimplementedWarning()
-        return nil
+        focusBridge.focusedItem?.responder
+    }
+}
+
+// MARK: - NSHostingView + FocusHost [TBA]
+
+extension NSHostingView: FocusHost, FocusBridgeProvider {
+    var focusedItem: FocusItem? {
+        focusBridge.focusedItem
+    }
+
+    func focus(item: FocusItem) {
+        focusBridge.moveFocus(to: item, designatedPlatformResponder: nil)
+    }
+
+    func focusDidChange() {
+        guard let firstResponder = window?.firstResponder else { return }
+        focusBridge.firstResponderDidChange(to: firstResponder, rootResponder: responderNode)
     }
 }
 
@@ -1293,6 +1584,16 @@ extension NSHostingView: ViewGraphRenderDelegate {
         // TODO
         return body()
     }
+}
+
+// MARK: - NSHostingViewDelegate [TBA]
+
+protocol NSHostingViewDelegate: AnyObject {
+    func hostingView<V>(_ hostingView: NSHostingView<V>, didMoveTo window: NSWindow?) where V: View
+    func hostingView<V>(_ hostingView: NSHostingView<V>, willUpdate environment: inout EnvironmentValues) where V: View
+    func hostingView<V>(_ hostingView: NSHostingView<V>, didUpdate environment: EnvironmentValues) where V: View
+    func hostingView<V>(_ hostingView: NSHostingView<V>, didChangePreferences preferences: PreferenceValues) where V: View
+    // TODO: Platform items, constraints, sizing, update requests, required bridges, inputs, and window layout.
 }
 
 #endif

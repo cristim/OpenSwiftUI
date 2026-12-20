@@ -1,11 +1,12 @@
 const assert = require("node:assert/strict");
 const { execFileSync } = require("node:child_process");
+const { readFileSync } = require("node:fs");
 const path = require("node:path");
 const test = require("node:test");
 const vm = require("node:vm");
 const release = require("../release.js");
 
-const names = ["release_checks", "release_create", "documentation"];
+const names = ["release_checks", "release_create", "release_build", "binary_interface", "release_publish", "release_notes", "documentation"];
 const workflows = Object.fromEntries(names.map(name => [name, JSON.parse(execFileSync("ruby", [
   "-ryaml", "-rjson", "-e", 'doc = YAML.load_file(ARGV[0]); puts JSON.generate(doc)',
   path.join(__dirname, "../../../.github/workflows", `${name}.yml`),
@@ -13,6 +14,21 @@ const workflows = Object.fromEntries(names.map(name => [name, JSON.parse(execFil
 const sha = "a".repeat(40);
 const otherSHA = "b".repeat(40);
 const repo = { owner: "OpenSwiftUIProject", repo: "OpenSwiftUI" };
+
+test("binary builds use the source version and verify interfaces before signing", () => {
+  assert.equal(workflows.release_create.jobs.checks.with.version, undefined);
+  assert.equal(workflows.release_checks.jobs["binary-interface"].with.version, undefined);
+  assert.equal(workflows.binary_interface.jobs.verify.env.OPENSWIFTUI_MODULE_VERSION, undefined);
+  const action = JSON.parse(execFileSync("ruby", ["-ryaml", "-rjson", "-e", "puts JSON.generate(YAML.load_file(ARGV[0]))",
+    path.join(__dirname, "../../../.github/actions/build-xcframework/action.yml")], { encoding: "utf8" }));
+  const producer = workflows.release_build.jobs.build.steps.find(step => step.uses === "./.github/actions/build-xcframework");
+  assert.equal(producer.with["tag-name"], "${{ inputs.version }}");
+  const build = action.runs.steps.find(step => step.name === "Build XCFrameworks");
+  const verify = action.runs.steps.find(step => step.name === "Verify module versions");
+  assert.equal(build.env?.OPENSWIFTUI_MODULE_VERSION, undefined);
+  assert.equal(verify.run, "python3 Scripts/CI/check_binary_version.py build");
+  assert.ok(action.runs.steps.indexOf(verify) < action.runs.steps.findIndex(step => step.name === "Code sign XCFrameworks"));
+});
 
 async function script(step, env, context = {}, github = {}, observations = {}) {
   const outputs = {};
@@ -24,25 +40,66 @@ async function script(step, env, context = {}, github = {}, observations = {}) {
     write: async () => {},
   };
   await vm.runInNewContext(`(async () => { ${step.with.script}\n })()`, {
-    require: () => release, process: { env }, context: { repo, sha, ref: "refs/heads/main", eventName: "workflow_dispatch", ...context }, github,
+    require: name => require(path.resolve(__dirname, "../../..", name)), process: { env }, context: { repo, sha, ref: "refs/heads/main", eventName: "workflow_dispatch", ...context }, github,
     core: { setOutput: (key, value) => { outputs[key] = value; }, warning: value => observations.warnings.push(value), summary },
   });
   return outputs;
 }
 
-test("pre-release covers all six check families at one SHA and all optional configurations", () => {
+test("release preparation and builds reject a version that differs from the checkout", async () => {
+  const version = readFileSync(path.join(__dirname, "../../../VERSION.txt"), "utf8").trim();
+  const steps = [
+    workflows.release_create.jobs.prepare.steps.find(step => step.name === "Verify source version"),
+    workflows.release_build.jobs.build.steps.find(step => step.name === "Validate release build inputs"),
+  ];
+  const env = { VERSION: version, EXPECTED_SHA: sha, CHECKOUT_SHA: sha, SIGNING_CERTIFICATE: "certificate", SIGNING_PASSWORD: "password" };
+  for (const step of steps) {
+    assert.ok(step);
+    await script(step, env);
+    const mismatch = `${Number(version.split(".")[0]) + 1}.0.0`;
+    await assert.rejects(script(step, { ...env, VERSION: mismatch }), /Update VERSION.txt/);
+  }
+});
+
+test("pre-release covers every check family at one SHA and all optional configurations", () => {
   const { jobs } = workflows.release_checks;
+  assert.deepEqual(release.requiredChecks, ["macos", "ios", "visionos", "ubuntu", "ui", "interaction", "compatibility", "stdout", "binary-interface"]);
   assert.deepEqual(jobs.verify.needs, ["prepare", ...release.requiredChecks]);
   assert.equal(jobs.verify.if, "always()");
   for (const name of release.requiredChecks) {
     assert.equal(jobs[name].with.ref, "${{ needs.prepare.outputs.sha }}");
     assert.equal(jobs[name].needs, "prepare");
   }
+  assert.equal(jobs.visionos.uses, "./.github/workflows/visionos.yml");
   assert.equal(jobs.ui.with.platform, "all");
   assert.equal(jobs.ui.with.configuration, "all");
-  assert.equal(jobs.ui.with.update_reference, false);
+  assert.equal(jobs.ui.with.update_reference, "${{ inputs.update_reference }}");
+  assert.equal(jobs.interaction.uses, "./.github/workflows/interaction_tests.yml");
+  assert.equal(jobs.interaction.with.platform, "all");
+  assert.equal(jobs.interaction.with.configuration, "all");
+  assert.equal(jobs.interaction.with.update_reference, "${{ inputs.update_reference }}");
   assert.equal(jobs.compatibility.with.platform, "all");
   assert.equal(jobs.stdout.with.backend, "all");
+});
+
+test("pre-release reference updates require an explicit request", () => {
+  const workflow = workflows.release_checks;
+  for (const entry of ["workflow_dispatch", "workflow_call"]) {
+    const input = workflow.true[entry].inputs.update_reference;
+    assert.equal(input.type, "boolean");
+    assert.equal(input.default, false);
+  }
+  for (const name of ["ui", "interaction"]) {
+    const condition = workflow.jobs[name].with.update_reference.replace(/^\$\{\{\s*|\s*\}\}$/g, "");
+    for (const entry of ["workflow_dispatch", "workflow_call"]) {
+      const defaultValue = workflow.true[entry].inputs.update_reference.default;
+      for (const value of [undefined, false, true]) {
+        const inputs = { update_reference: value ?? defaultValue };
+        assert.equal(vm.runInNewContext(condition, { inputs }), value === true);
+      }
+    }
+  }
+  assert.equal(workflows.release_create.jobs.checks.with.update_reference, undefined);
 });
 
 function canRun(jobId, results, overrides = {}, cancelled = false, github = { event_name: "workflow_dispatch", event: {} }) {
@@ -281,4 +338,49 @@ test("tag pushes and manual requests share the release entry and version concurr
   assert.equal(deploy.needs, "build");
   assert.equal(vm.runInNewContext(deploy.if || "success()", { success: () => true }), true);
   assert.equal(vm.runInNewContext(deploy.if || "success()", { success: () => false }), false);
+});
+
+test("release themes reach notes through manual dispatch and reusable workflows", () => {
+  for (const inputs of [
+    workflows.release_create.true.workflow_dispatch.inputs,
+    workflows.release_publish.true.workflow_call.inputs,
+    workflows.release_notes.true.workflow_dispatch.inputs,
+    workflows.release_notes.true.workflow_call.inputs,
+  ]) {
+    assert.equal(inputs["release-theme"].type, "string");
+    assert.equal(inputs["release-theme"].default, "");
+    assert.notEqual(inputs["release-theme"].required, true);
+  }
+  const update = workflows.release_notes.jobs["release-notes"].steps.find(step => step.name === "Update release title and notes");
+  assert.equal(update.run, "node Scripts/CI/release-notes.js");
+  const evaluate = (expression, inputs) => vm.runInNewContext(expression.replace(/^\$\{\{\s*|\s*\}\}$/g, ""), { inputs });
+  for (const theme of ["", 'Text "Quotes" & $(touch sentinel)']) {
+    const publishTheme = evaluate(workflows.release_create.jobs.publish.with["release-theme"], { "release-theme": theme });
+    const notesTheme = evaluate(workflows.release_publish.jobs.notes.with["release-theme"], { "release-theme": publishTheme });
+    assert.equal(evaluate(update.env.RELEASE_THEME, { "release-theme": notesTheme }), theme);
+    assert.equal(evaluate(update.env.RELEASE_THEME, { "release-theme": theme }), theme);
+  }
+  assert.equal(evaluate(workflows.release_create.jobs.publish.with["release-theme"], {}), "");
+  assert.deepEqual(workflows.release_publish.jobs.publish.needs, ["assets", "notes"]);
+  assert.equal(workflows.release_publish.jobs.notes.with.ref, "${{ inputs.ref }}");
+});
+
+test("invalid manual themes fail release preflight before any tag request", async () => {
+  const step = workflows.release_create.jobs.prepare.steps.find(step => step.id === "prepare");
+  assert.equal(step.env.RELEASE_THEME, "${{ inputs['release-theme'] }}");
+  const env = {
+    VERSION: "0.23.0", CHECKOUT_SHA: sha,
+    HAS_SIGNING_CERTIFICATE: "true", HAS_SIGNING_PASSWORD: "true", HAS_BINARY_REPO_TOKEN: "true",
+  };
+  let tagReads = 0;
+  const github = { rest: { git: { getRef: async () => {
+    tagReads++;
+    throw Object.assign(new Error("Not found"), { status: 404 });
+  } } } };
+  for (const theme of [" ", "Line\nBreak", "0.23.0: Gesture Support"]) {
+    await assert.rejects(script(step, { ...env, RELEASE_THEME: theme }, {}, github), /theme/i);
+  }
+  assert.equal(tagReads, 0);
+  assert.equal((await script(step, { ...env, RELEASE_THEME: "Gesture Support" }, {}, github)).version, "0.23.0");
+  assert.equal((await script(step, { ...env, RELEASE_THEME: "" }, {}, github)).version, "0.23.0");
 });

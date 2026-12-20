@@ -3,7 +3,7 @@
 //  OpenSwiftUICore
 //
 //  Audited for 6.5.4
-//  Status: Blocked by HoverEffectContent and VisualEffect
+//  Status: Complete
 
 public import OpenCoreGraphicsShims
 
@@ -131,7 +131,11 @@ extension View {
     ///
     /// - Returns: A view that clips this view to its bounding frame with the
     ///   specified corner radius.
-    @available(*, deprecated, message: "Use `clipShape` or `fill` instead.")
+    @available(iOS, deprecated: 100000.0, message: "Use `clipShape` or `fill` instead.")
+    @available(macOS, deprecated: 100000.0, message: "Use `clipShape` or `fill` instead.")
+    @available(tvOS, deprecated: 100000.0, message: "Use `clipShape` or `fill` instead.")
+    @available(watchOS, deprecated: 100000.0, message: "Use `clipShape` or `fill` instead.")
+    @available(visionOS, deprecated: 100000.0, message: "Use `clipShape` or `fill` instead.")
     @inlinable
     public func cornerRadius(_ radius: CGFloat, antialiased: Bool = true) -> some View {
         clipShape(
@@ -141,6 +145,44 @@ extension View {
     }
 }
 
-// TODO: HoverEffectContent + clipShape
+// MARK: - HoverEffectContent + clipShape
 
-// TODO: VisualEffect + clipShape
+@available(OpenSwiftUI_v6_0, *)
+@available(iOS, unavailable)
+@available(macOS, unavailable)
+@available(watchOS, unavailable)
+@available(tvOS, unavailable)
+extension HoverEffectContent {
+    /// Sets a clipping shape for the view.
+    ///
+    /// Use `clipShape(_:style:)` to clip the view's rendered output to the
+    /// provided shape. By applying a clipping shape, you preserve the parts
+    /// of the view covered by the shape, while eliminating other parts of
+    /// the view. The clipping shape itself isn't visible.
+    ///
+    /// - Parameters:
+    ///   - shape: The clipping shape to use for the view. The `shape` fills
+    ///     the view's frame, while maintaining its aspect ratio.
+    ///   - style: The fill style to use when rasterizing `shape`.
+    ///
+    /// - Returns: An effect that sets the clip shape of a view.
+    public func clipShape<S>(
+        _ shape: S,
+        style: FillStyle = FillStyle()
+    ) -> some HoverEffectContent where S: Shape {
+        rendererEffect(_ClipEffect(shape: shape, style: style))
+    }
+}
+
+// MARK: - VisualEffect + clipShape
+
+@_spi(CustomHoverEffects)
+@available(OpenSwiftUI_v6_0, *)
+extension VisualEffect {
+    public func clipShape<S>(
+        _ shape: S,
+        style: FillStyle = FillStyle()
+    ) -> some VisualEffect where S: Shape {
+        rendererEffect(_ClipEffect(shape: shape, style: style))
+    }
+}
