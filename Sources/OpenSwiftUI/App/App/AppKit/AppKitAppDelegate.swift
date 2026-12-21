@@ -9,10 +9,10 @@
 #if os(macOS)
 import Foundation
 import AppKit
+import OpenSwiftUICore
 
 class AppDelegate: NSResponder, NSApplicationDelegate {
     var graph: AppGraph
-//    var windowsController: AppWindowsController
     private var sceneListVersion: DisplayList.Version = .init()
     private var commandsListVersion: DisplayList.Version = .init()
     private var appDelegate: NSApplicationDelegate? = nil
@@ -58,20 +58,14 @@ class AppDelegate: NSResponder, NSApplicationDelegate {
         Update.begin()
         defer { Update.end() }
         // FIXME
-        let items = AppGraph.shared?.rootSceneList?.items ?? []
-        let view = items[0].value.view
-        let hostingVC = NSHostingController(rootView: view.frame(width: 500, height: 300).rootEnvironment())
-        /* OpenSwiftUI Addition Begin */
-        if let rendererConfiguration = graph.rendererConfiguration {
-            hostingVC._rendererConfiguration = rendererConfiguration
+        guard let item = graph.rootSceneList?.items.first else {
+            Log.runtimeIssues("The app declares no scene to show")
+            return
         }
-        /* OpenSwiftUI Addition End */
-        let windowVC = WindowController(hostingVC)
-        windowVC.showWindow(nil)
-        self.windowVC = windowVC
+        windowsController.present(item)
     }
-    
-    var windowVC: NSWindowController?
+
+    private lazy var windowsController = AppWindowsController(graph: graph)
 }
 
 // MARK: - App Utils

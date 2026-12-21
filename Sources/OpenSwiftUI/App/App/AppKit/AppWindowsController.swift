@@ -3,12 +3,91 @@
 //  OpenSwiftUI
 //
 //  Audited for 6.5.4
-//  Status: Empty
+//  Status: WIP
 //  ID: 72F61A03E62F0A97E0761B990CF02152 (SwiftUI)
 
 #if os(macOS)
 import AppKit
+import Dispatch
+import Foundation
 import OpenAttributeGraphShims
+import OpenSwiftUICore
+
+// MARK: - AppWindowsController [WIP]
+
+@preconcurrency
+@MainActor
+final class AppWindowsController {
+    private struct Entry {
+        let key: Int
+        let sceneID: SceneID
+        let windowController: NSWindowController
+        let closeObserver: any NSObjectProtocol
+    }
+
+    private let graph: AppGraph
+    private var entries: [Entry] = []
+    private var nextKey = 0
+    private var cascadePoint: NSPoint = .zero
+
+    init(graph: AppGraph) {
+        self.graph = graph
+    }
+
+    /// Shows a new window for a scene. The caller holds the update lock.
+    func present(_ item: SceneList.Item) {
+        let rootView = item.value.view
+            .frame(width: 500, height: 300)
+            .rootEnvironment(sceneID: item.id)
+        let hostingController = NSHostingController(rootView: rootView)
+        /* OpenSwiftUI Addition Begin */
+        if let rendererConfiguration = graph.rendererConfiguration {
+            hostingController._rendererConfiguration = rendererConfiguration
+        }
+        /* OpenSwiftUI Addition End */
+        hostingController.host.inheritedEnvironment = item.environment
+        let windowController = WindowController(hostingController)
+        guard let window = windowController.window else {
+            preconditionFailure("loadWindow() made no window")
+        }
+        // The window controller owns the window.
+        window.isReleasedWhenClosed = false
+        cascadePoint = window.cascadeTopLeft(from: cascadePoint)
+        let key = nextKey
+        nextKey += 1
+        let closeObserver = NotificationCenter.default.addObserver(
+            forName: NSWindow.willCloseNotification,
+            object: window,
+            queue: nil
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.windowWillClose(key)
+            }
+        }
+        entries.append(Entry(
+            key: key,
+            sceneID: item.id,
+            windowController: windowController,
+            closeObserver: closeObserver
+        ))
+        windowController.showWindow(nil)
+    }
+
+    private func windowWillClose(_ key: Int) {
+        guard let index = entries.firstIndex(where: { $0.key == key }) else {
+            return
+        }
+        let entry = entries.remove(at: index)
+        NotificationCenter.default.removeObserver(entry.closeObserver)
+        // -[NSWindow close] may still read the window after posting the notification.
+        let windowController = entry.windowController
+        DispatchQueue.main.async {
+            withExtendedLifetime(windowController) {}
+        }
+    }
+}
+
+// MARK: - WindowController
 
 // FIXME
 final class WindowController<Content>: NSWindowController where Content: View {
