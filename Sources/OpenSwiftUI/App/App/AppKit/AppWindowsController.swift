@@ -66,6 +66,7 @@ final class AppWindowsController {
     func present(_ item: SceneList.Item) {
         let rootView = item.value.view
             .frame(width: 500, height: 300)
+            .environment(\.presentedWindowValue, PresentedWindowValue())
             .rootEnvironment(sceneID: item.id)
         let hostingController = NSHostingController(rootView: rootView)
         /* OpenSwiftUI Addition Begin */
