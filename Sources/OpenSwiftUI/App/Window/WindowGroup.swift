@@ -237,6 +237,19 @@ public struct WindowGroup<Content>: Scene where Content: View {
     var presentationDataType: (Any.Type)?
     var decoder: ((Data) -> AnyHashable?)?
 
+    /// Creates a window group with an identifier.
+    ///
+    /// - Parameters:
+    ///   - id: A string that uniquely identifies the window group. Pass it to
+    ///     ``OpenWindowAction`` to open a window of the group.
+    ///   - content: A closure that creates the content for each instance of
+    ///     the group.
+    // TODO: deprecated
+    nonisolated public init(id: String, @ViewBuilder content: () -> Content) {
+        self.id = id
+        self.content = .eager(content())
+    }
+
     /// Creates a window group.
     ///
     /// The window group uses the given view as a template to form the

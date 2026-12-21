@@ -18,6 +18,9 @@ import OpenSwiftUICore
 @preconcurrency
 @MainActor
 final class AppWindowsController {
+    // Set by AppDelegate: OpenWindowAction has no state of its own.
+    static weak var shared: AppWindowsController?
+
     private struct Entry {
         let key: Int
         let sceneID: SceneID
@@ -32,6 +35,31 @@ final class AppWindowsController {
 
     init(graph: AppGraph) {
         self.graph = graph
+    }
+
+    static func open(id: String) {
+        afterUpdate { controller in
+            guard let item = controller.graph.rootSceneList?.windowGroup(id: id) else {
+                Log.runtimeIssues("No window group matches openWindow(id: %@)", [id])
+                return
+            }
+            controller.present(item)
+        }
+    }
+
+    private static func afterUpdate(_ body: @escaping @MainActor (AppWindowsController) -> Void) {
+        // Calls arrive from view bodies and under the update lock, where building another view graph is re-entrant.
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated {
+                guard let controller = shared else {
+                    Log.runtimeIssues("openWindow needs a running OpenSwiftUI app")
+                    return
+                }
+                Update.ensure {
+                    body(controller)
+                }
+            }
+        }
     }
 
     /// Shows a new window for a scene. The caller holds the update lock.

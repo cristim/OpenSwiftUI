@@ -57,6 +57,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate {
     func applicationWillFinishLaunching(_ notification: Notification) {
         Update.begin()
         defer { Update.end() }
+        AppWindowsController.shared = windowsController
         // FIXME
         guard let item = graph.rootSceneList?.items.first else {
             Log.runtimeIssues("The app declares no scene to show")

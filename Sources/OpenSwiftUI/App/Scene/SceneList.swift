@@ -19,6 +19,15 @@ struct SceneList {
 //        preconditionFailure("TODO")
 //    }
 
+    func windowGroup(id: String) -> SceneList.Item? {
+        items.first { item in
+            guard case .windowGroup = item.value else {
+                return false
+            }
+            return item.id == .string(id)
+        }
+    }
+
     func windowGroup(presenting: Any.Type) -> SceneList.Item? {
         preconditionFailure("TODO")
     }
