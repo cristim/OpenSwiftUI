@@ -42,6 +42,18 @@ public struct OpenWindowAction {
         Log.runtimeIssues("openWindow is not supported on this platform")
         #endif
     }
+
+    /// Opens a window of the scene with the given identifier that presents a
+    /// value, or brings the window that already presents it to the front.
+    @MainActor
+    @preconcurrency
+    public func callAsFunction<D>(id: String, value: D) where D: Decodable & Encodable & Hashable {
+        #if os(macOS)
+        AppWindowsController.open(id: id, value: value)
+        #else
+        Log.runtimeIssues("openWindow is not supported on this platform")
+        #endif
+    }
 }
 
 // MARK: - EnvironmentValues + openWindow

@@ -25,6 +25,7 @@ final class AppWindowsController {
         let key: Int
         let sceneID: SceneID
         let windowController: NSWindowController
+        let presentedValue: PresentedWindowValue
         let closeObserver: any NSObjectProtocol
     }
 
@@ -47,6 +48,25 @@ final class AppWindowsController {
         }
     }
 
+    static func open<D>(id: String, value: D) where D: Decodable & Encodable & Hashable {
+        afterUpdate { controller in
+            guard let item = controller.graph.rootSceneList?.windowGroup(id: id, presenting: D.self) else {
+                Log.runtimeIssues("No window group matches openWindow(id: %@, value:) for this type of value", [id])
+                return
+            }
+            let value = AnyHashable(value)
+            // Compare with what each window presents now, which its content may have changed.
+            let entry = controller.entries.first {
+                $0.sceneID == item.id && $0.presentedValue.value == value
+            }
+            if let window = entry?.windowController.window {
+                window.makeKeyAndOrderFront(nil)
+            } else {
+                controller.present(item, value: value)
+            }
+        }
+    }
+
     private static func afterUpdate(_ body: @escaping @MainActor (AppWindowsController) -> Void) {
         // Calls arrive from view bodies and under the update lock, where building another view graph is re-entrant.
         DispatchQueue.main.async {
@@ -63,10 +83,11 @@ final class AppWindowsController {
     }
 
     /// Shows a new window for a scene. The caller holds the update lock.
-    func present(_ item: SceneList.Item) {
+    func present(_ item: SceneList.Item, value: AnyHashable? = nil) {
+        let presentedValue = PresentedWindowValue(value)
         let rootView = item.value.view
             .frame(width: 500, height: 300)
-            .environment(\.presentedWindowValue, PresentedWindowValue())
+            .environment(\.presentedWindowValue, presentedValue)
             .rootEnvironment(sceneID: item.id)
         let hostingController = NSHostingController(rootView: rootView)
         /* OpenSwiftUI Addition Begin */
@@ -97,6 +118,7 @@ final class AppWindowsController {
             key: key,
             sceneID: item.id,
             windowController: windowController,
+            presentedValue: presentedValue,
             closeObserver: closeObserver
         ))
         windowController.showWindow(nil)
