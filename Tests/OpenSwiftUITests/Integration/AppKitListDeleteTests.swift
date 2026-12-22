@@ -215,6 +215,74 @@ func arrowsMoveAndExtendTheSelection() throws {
     }
 }
 
+@Test(.tags(.aigc), arguments: ["\r", "\u{3}"])
+@MainActor
+@available(macOS 13.0, *)
+func returnRunsThePrimaryActionWithTheSelection(key: String) throws {
+    let model = Model()
+    var runs: [Set<Int>] = []
+    let list = List(selection: model.binding) { rows(0..<3, of: model) }
+        .contextMenu(forSelectionType: Int.self) { _ in EmptyView() } primaryAction: { runs.append($0) }
+    try withList(list) { window, recorder in
+        try press(key, in: window)
+        #expect(runs.isEmpty && recorder.keys == 1)
+        model.selection = [0, 2]
+        try press(key, in: window)
+        #expect(runs == [[0, 2]] && recorder.keys == 1)
+        try press(deleteKey, in: window)
+        #expect(model.deleted == [[0, 2]] && runs.count == 1)
+    }
+}
+
+@Test(.tags(.aigc), arguments: [false, true])
+@MainActor
+@available(macOS 13.0, *)
+func aPrimaryActionAloneTakesKeyFocusUnlessDisabled(disabled: Bool) throws {
+    let model = Model()
+    model.selection = [1]
+    var runs: [Set<Int>] = []
+    let list = List(selection: model.binding) {
+        ForEach(0..<3, id: \.self) { _ in Color.clear.frame(height: 30) }
+    }
+    .contextMenu(forSelectionType: Int.self) { _ in EmptyView() } primaryAction: { runs.append($0) }
+    .disabled(disabled)
+    let (window, recorder) = makeList(list)
+    defer { window.close() }
+    let responder = try #require(keyView(in: recorder))
+    #if OPENSWIFTUI_DARLING
+    #expect(responder.acceptsFirstResponder() != disabled)
+    #else
+    #expect(responder.acceptsFirstResponder != disabled)
+    #endif
+    // Sent to the view itself: a disabled list never gets the focus.
+    responder.keyDown(with: try #require(NSEvent.keyEvent(
+        with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+        windowNumber: window.windowNumber, context: nil, characters: "\r",
+        charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 0
+    )))
+    #expect(runs == (disabled ? [] : [[1]]))
+    #expect(recorder.keys == (disabled ? 1 : 0))
+}
+
+@Test(.tags(.aigc))
+@MainActor
+func aClickInTheFocusedListDoesNotTakeTheFocusBack() async throws {
+    let (window, recorder) = makeList(Color.clear)
+    defer { window.close() }
+    let (list, field) = (ListKeyView(), ListKeyView())
+    for view in [list, field] {
+        view.configure(delete: { true }, move: nil, activate: nil, exit: nil)
+        recorder.addSubview(view)
+    }
+    let state = ListKeyboardState<Int>()
+    state.responder = list
+    #expect(window.makeFirstResponder(list))
+    state.click(1)
+    #expect(window.makeFirstResponder(field))
+    try await Task.sleep(nanoseconds: 100_000_000)
+    #expect(window.firstResponder === field)
+}
+
 @Test(.disabled(if: attributeGraphVendor == .oag), .tags(.aigc))
 @MainActor
 func rowClickGivesTheListKeyboardFocus() throws {

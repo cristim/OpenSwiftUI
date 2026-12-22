@@ -16,6 +16,8 @@ final class ListKeyboardState<Value: Hashable> {
     func click(_ value: Value) {
         cursor = value
         guard let responder, let window = responder.window else { return }
+        // Asking again would take the focus from what a double click's action gave it to.
+        guard window.firstResponder !== responder else { return }
         // A text field or another control in a row keeps the focus it took from this click.
         if let event = NSApplication.shared.currentEvent, event.type == .leftMouseUp,
            let content = window.contentView {
@@ -29,7 +31,7 @@ final class ListKeyboardState<Value: Hashable> {
     }
 }
 
-/// Delete and the up and down arrows for a list with a selection.
+/// Delete, Return and the up and down arrows for a list with a selection.
 struct ListKeyboard<Value: Hashable>: ViewModifier {
     @Environment(\.appKitDeleteAction) var deleteCommand
     @Environment(\.appKitExitAction) var exitCommand
@@ -39,6 +41,7 @@ struct ListKeyboard<Value: Hashable>: ViewModifier {
     let selection: ListSelection<Value>
     let anchor: Binding<Value?>
     let state: ListKeyboardState<Value>
+    let primaryAction: ((Set<Value>) -> Void)?
 
     func body(content: Content) -> some View {
         content.background {
@@ -47,6 +50,7 @@ struct ListKeyboard<Value: Hashable>: ViewModifier {
                     didMake: { state.responder = $0 },
                     delete: isEnabled ? { delete(from: selection) } : nil,
                     move: isEnabled ? { move(selection, by: $0, extending: $1) } : nil,
+                    activate: isEnabled ? { activate(selection) } : nil,
                     exit: isEnabled ? exitCommand : nil
                 )
             }
@@ -83,6 +87,13 @@ struct ListKeyboard<Value: Hashable>: ViewModifier {
         return true
     }
 
+    private func activate(_ selection: ListSelection<Value>) -> Bool {
+        let values = selection.values
+        guard let primaryAction, !values.isEmpty else { return false }
+        primaryAction(values)
+        return true
+    }
+
     private func move(_ selection: ListSelection<Value>, by step: Int, extending: Bool) -> Bool {
         let values = rows.map(\.value)
         guard !values.isEmpty else { return false }
@@ -104,6 +115,7 @@ private struct ListKeyResponder: NSViewRepresentable {
     var didMake: (NSView) -> Void
     var delete: (() -> Bool)?
     var move: ((Int, Bool) -> Bool)?
+    var activate: (() -> Bool)?
     var exit: (() -> Void)?
 
     static func _modifyBridgedViewInputs(_ inputs: inout _ViewInputs) {
@@ -114,17 +126,18 @@ private struct ListKeyResponder: NSViewRepresentable {
 
     func updateNSView(_ view: ListKeyView, context: Context) {
         didMake(view)
-        view.configure(delete: delete, move: move, exit: exit)
+        view.configure(delete: delete, move: move, activate: activate, exit: exit)
     }
 
     static func dismantleNSView(_ view: ListKeyView, coordinator: ()) {
-        view.configure(delete: nil, move: nil, exit: nil)
+        view.configure(delete: nil, move: nil, activate: nil, exit: nil)
     }
 }
 
 final class ListKeyView: NSView {
     private var delete: (() -> Bool)?
     private var move: ((Int, Bool) -> Bool)?
+    private var activate: (() -> Bool)?
     private var exit: (() -> Void)?
 
     // The Darling SDK imports this Objective-C selector as a method.
@@ -136,9 +149,12 @@ final class ListKeyView: NSView {
 
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
-    func configure(delete: (() -> Bool)?, move: ((Int, Bool) -> Bool)?, exit: (() -> Void)?) {
+    func configure(
+        delete: (() -> Bool)?, move: ((Int, Bool) -> Bool)?, activate: (() -> Bool)?, exit: (() -> Void)?
+    ) {
         self.delete = delete
         self.move = move
+        self.activate = activate
         self.exit = exit
         if delete == nil, let window, window.firstResponder === self {
             DispatchQueue.main.async {
@@ -169,6 +185,8 @@ final class ListKeyView: NSView {
             case "\u{8}", "\u{7f}", "\u{f728}": delete?()
             case "\u{f700}": move?(-1, event.modifierFlags.contains(.shift))
             case "\u{f701}": move?(1, event.modifierFlags.contains(.shift))
+            // Return and the keypad's Enter.
+            case "\r", "\u{3}": activate?()
             case "\u{1b}" where !event.modifierFlags.contains(.shift): exit.map { $0(); return true }
             default: nil
             }
