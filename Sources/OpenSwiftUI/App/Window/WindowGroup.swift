@@ -237,6 +237,19 @@ public struct WindowGroup<Content>: Scene where Content: View {
     var presentationDataType: (Any.Type)?
     var decoder: ((Data) -> AnyHashable?)?
 
+    /// Creates a window group with an identifier.
+    ///
+    /// - Parameters:
+    ///   - id: A string that uniquely identifies the window group. Pass it to
+    ///     ``OpenWindowAction`` to open a window of the group.
+    ///   - content: A closure that creates the content for each instance of
+    ///     the group.
+    // TODO: deprecated
+    nonisolated public init(id: String, @ViewBuilder content: () -> Content) {
+        self.id = id
+        self.content = .eager(content())
+    }
+
     /// Creates a window group.
     ///
     /// The window group uses the given view as a template to form the
@@ -247,6 +260,27 @@ public struct WindowGroup<Content>: Scene where Content: View {
     // TODO: deprecated
     nonisolated public init(@ViewBuilder content: () -> Content) {
         self.content = .eager(content())
+    }
+
+    /// Creates a window group whose windows present a value of the given type.
+    ///
+    /// - Parameters:
+    ///   - id: A string that uniquely identifies the window group.
+    ///   - type: The type of the presented value.
+    ///   - content: A closure that creates the content of a window from a
+    ///     binding to its presented value, which is `nil` when the window
+    ///     presents none.
+    @available(OpenSwiftUI_v4_0, *)
+    @available(tvOS, unavailable)
+    @available(watchOS, unavailable)
+    nonisolated public init<D, C>(
+        id: String,
+        for type: D.Type,
+        @ViewBuilder content: @escaping (Binding<D?>) -> C
+    ) where Content == PresentedWindowContent<D, C>, D: Decodable & Encodable & Hashable, C: View {
+        self.id = id
+        self.presentationDataType = type
+        self.content = .eager(PresentedWindowContent(content: content))
     }
 
     public var body: some Scene {

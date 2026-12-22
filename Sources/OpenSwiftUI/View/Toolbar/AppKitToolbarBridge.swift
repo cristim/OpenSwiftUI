@@ -37,6 +37,7 @@ final class AppKitToolbarBridge: AppKitToolbarDelegateBase, @preconcurrency NSTo
     private var environments: [NSToolbarItem.Identifier: EnvironmentValues] = [:]
     private var nativeItems: [NSToolbarItem.Identifier: NSToolbarItem] = [:]
     private var preferredItemSizes: [NSToolbarItem.Identifier: CGSize] = [:]
+    private var survivingHosts: [NSToolbarItem.Identifier: NSHostingView<AnyView>] = [:]
     private var appliedPreferenceSeed: VersionSeed?
 
     @available(OpenSwiftUI_v2_0, *)
@@ -57,9 +58,8 @@ final class AppKitToolbarBridge: AppKitToolbarDelegateBase, @preconcurrency NSTo
         // new toolbar publication or when the native toolbar needs to be restored.
         appliedPreferenceSeed = seed
 
-        let entries = items.enumerated().map { index, item in
-            (identifier: NSToolbarItem.Identifier(rawValue: "org.darlinghq.openswiftui.toolbar.\(index)"), item: item)
-        }
+        let entries = zip(Self.itemIdentifiers(for: items.map(\.element.id)), items)
+            .map { (identifier: $0, item: $1) }
         let leadingAndAutomatic = entries.filter { $0.item.element.placement.kind != .confirmationAction }
         let confirmations = entries.filter { $0.item.element.placement.kind == .confirmationAction }
         let leading = leadingAndAutomatic.filter { $0.item.element.placement.kind != .automatic }
@@ -85,6 +85,7 @@ final class AppKitToolbarBridge: AppKitToolbarDelegateBase, @preconcurrency NSTo
         } else {
             originalToolbar = window.toolbar
         }
+        keepHosts(of: Set(newIdentifiers))
         nativeItems.removeAll()
         preferredItemSizes.removeAll()
         identifiers = newIdentifiers
@@ -119,6 +120,46 @@ final class AppKitToolbarBridge: AppKitToolbarDelegateBase, @preconcurrency NSTo
         environments.removeAll()
         nativeItems.removeAll()
         preferredItemSizes.removeAll()
+        survivingHosts.removeAll()
+    }
+
+    private static let namedPrefix = "org.darlinghq.openswiftui.toolbar.id."
+
+    // An item with an id keeps its identifier when others come and go. Equal
+    // ids get a number: the dictionaries here trap on equal keys.
+    private static func itemIdentifiers(for ids: [String?]) -> [NSToolbarItem.Identifier] {
+        var used: Set<String> = []
+        var unnamed = 0
+        return ids.map { id in
+            let base: String
+            if let id {
+                base = namedPrefix + id
+            } else {
+                base = "org.darlinghq.openswiftui.toolbar.\(unnamed)"
+                unnamed += 1
+            }
+            var name = base
+            var number = 1
+            while !used.insert(name).inserted {
+                number += 1
+                name = "\(base).\(number)"
+            }
+            return NSToolbarItem.Identifier(rawValue: name)
+        }
+    }
+
+    // A new toolbar needs new items. The views of those with an id that stay
+    // move to them, with their state. An unnamed item is known by its position
+    // only, so its view may be another item's.
+    private func keepHosts(of remaining: Set<NSToolbarItem.Identifier>) {
+        let named = remaining.filter { $0.rawValue.hasPrefix(Self.namedPrefix) }
+        survivingHosts = survivingHosts.filter { named.contains($0.key) }
+        for (identifier, item) in nativeItems where named.contains(identifier) {
+            if let host = item.view as? NSHostingView<AnyView> {
+                survivingHosts[identifier] = host
+                item.view = nil
+            }
+        }
     }
 
     #if !OPENSWIFTUI_DARLING
@@ -153,12 +194,14 @@ final class AppKitToolbarBridge: AppKitToolbarDelegateBase, @preconcurrency NSTo
         guard let view = views[identifier] else { return }
         let host: NSHostingView<AnyView>
         let existing = item.view as? NSHostingView<AnyView>
-        if let existing {
-            host = existing
+        if let reused = existing ?? survivingHosts.removeValue(forKey: identifier) {
+            host = reused
             host.rootView = view
         } else {
             host = NSHostingView(rootView: view)
             host.sceneBridgingOptions = []
+        }
+        if existing == nil {
             item.view = host
         }
         host.inheritedEnvironment = environments[identifier]

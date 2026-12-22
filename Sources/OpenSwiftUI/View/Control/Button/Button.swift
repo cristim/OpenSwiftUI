@@ -12,6 +12,7 @@ public struct Button<Label>: View where Label: View {
     @Environment(\.borderedButtonProminence) private var borderedProminence
     #if os(macOS)
     @Environment(\.collectsAlertActions) private var collectsAlertActions
+    @Environment(\.collectsMenuItems) private var collectsMenuItems
     #endif
 
     public init(action: @escaping () -> Void, @ViewBuilder label: () -> Label) {
@@ -32,6 +33,8 @@ public struct Button<Label>: View where Label: View {
         #if os(macOS)
         if #available(OpenSwiftUI_v3_0, *), collectsAlertActions {
             AlertActionPreference(label: label, role: role, action: action)
+        } else if collectsMenuItems {
+            Color.clear.modifier(MenuButtonModifier(label: label, action: action))
         } else {
             styledLabel
         }
