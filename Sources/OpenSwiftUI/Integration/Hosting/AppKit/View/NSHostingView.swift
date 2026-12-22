@@ -126,7 +126,12 @@ open class NSHostingView<Content>: NSView, NSUserInterfaceValidations, XcodeView
                 element.setAccessibilityValue(value)
             }
             element.setAccessibilityParent(parent)
-            element.setAccessibilityFrame(window.convertToScreen(frame))
+            var windowFrame = frame
+            if _SemanticFeature_v3.isEnabled {
+                // The global space counts down from the top of the window, window coordinates up from its bottom.
+                windowFrame.origin.y = window.frame.height - frame.maxY
+            }
+            element.setAccessibilityFrame(window.convertToScreen(windowFrame))
             if attachment.behavior != .ignore, attachment.behavior != .combine {
                 let children = makeAccessibilityElements(in: child, window: window, parent: element)
                 element.setAccessibilityChildren(children)
