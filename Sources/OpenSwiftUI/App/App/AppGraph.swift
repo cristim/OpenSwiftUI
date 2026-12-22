@@ -70,7 +70,7 @@ package final class AppGraph: GraphHost {
     private var didCollectLaunchProfile: Bool = false
 
     @OptionalAttribute
-    private var rootCommandsList: CommandsList?
+    var rootCommandsList: CommandsList?
 
     init<Application>(app: Application) where Application: App {
         /* OpenSwiftUI Addition Begin */

@@ -107,8 +107,12 @@ struct CommandGroupPlacement {
     init(_ text: String) {
         let name = Text(verbatim: text)
         name.assertUnstyled()
+        self.init(name: name, id: UUID())
+    }
+
+    init(name: Text, id: UUID) {
         self.name = name
-        self.id = UUID()
+        self.id = id
     }
 
     static let appInfo = CommandGroupPlacement("App Info")
