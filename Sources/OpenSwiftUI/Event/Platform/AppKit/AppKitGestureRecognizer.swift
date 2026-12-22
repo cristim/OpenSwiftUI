@@ -24,6 +24,9 @@ class AppKitGestureRecognizer: NSGestureRecognizer {
     private var rotateSeed: Int = 0
     private var accumulatedRotation: Angle = .zero
 
+    /// The last primary press, if SwiftUI content took it.
+    private(set) var takenMouseDown: NSEvent?
+
     init(eventBridge: EventBindingBridge) {
         self.eventBridge = eventBridge
         super.init(target: nil, action: nil)
@@ -88,7 +91,9 @@ class AppKitGestureRecognizer: NSGestureRecognizer {
     }
 
     override func mouseDown(with event: NSEvent) {
-        if sendMouseEvent(event, phase: .began, button: .primary), let view {
+        let isTaken = sendMouseEvent(event, phase: .began, button: .primary)
+        takenMouseDown = isTaken ? event : nil
+        if isTaken, let view {
             event.window?._latchView(view, for: event)
         }
     }

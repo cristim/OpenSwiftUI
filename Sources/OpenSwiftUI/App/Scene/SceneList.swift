@@ -82,6 +82,11 @@ extension SceneList {
         var resizability: WindowResizabilityRole = .automatic
         var defaultPosition: UnitPoint?
         var defaultSize: CGSize?
+        var hidesTitleBar = false
+        /// Whether a window with a unified toolbar shows its title; `nil` without one.
+        var unifiedToolbarShowsTitle: Bool?
+        var windowLevel: WindowLevelRole?
+        var isMovableByBackground: Bool?
         // var restorationBehavior: SceneRestorationBehavior.Role
         // var windowManagerRole: WindowManagerRole
         #if os(iOS) || os(visionOS)

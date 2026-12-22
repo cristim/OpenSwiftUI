@@ -760,6 +760,15 @@ open class NSHostingView<Content>: NSView, XcodeViewDebugDataProvider where Cont
         foreignSubviews.remove(subview)
     }
 
+    // The gesture recognizer sees a press before this does. A press that SwiftUI content took must
+    // not go on up: the window's frame view would start a window drag with it.
+    override dynamic open func mouseDown(with nsEvent: NSEvent) {
+        guard eventBridge.recognizer.takenMouseDown !== nsEvent else {
+            return
+        }
+        super.mouseDown(with: nsEvent)
+    }
+
     private var sizeConstraints: SizeConstraints?
 
     private struct SizeConstraints {

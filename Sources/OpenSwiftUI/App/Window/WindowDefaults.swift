@@ -198,6 +198,10 @@ struct WindowDefaultsPropertyModifier: PrimitiveSceneModifier {
         case size(CGSize)
         case resizability(WindowResizabilityRole)
         case commandsRemoved
+        case hidesTitleBar(Bool)
+        case unifiedToolbarShowsTitle(Bool?)
+        case level(WindowLevelRole?)
+        case movableByBackground(Bool?)
     }
 
     var property: Property
@@ -238,6 +242,14 @@ struct WindowDefaultsPropertyModifier: PrimitiveSceneModifier {
                     item.resizability = role
                 case .commandsRemoved:
                     item.options.insert(.commandsRemoved)
+                case let .hidesTitleBar(hidesTitleBar):
+                    item.hidesTitleBar = hidesTitleBar
+                case let .unifiedToolbarShowsTitle(showsTitle):
+                    item.unifiedToolbarShowsTitle = showsTitle
+                case let .level(level):
+                    item.windowLevel = level
+                case let .movableByBackground(isMovable):
+                    item.isMovableByBackground = isMovable
                 }
                 return item
             })

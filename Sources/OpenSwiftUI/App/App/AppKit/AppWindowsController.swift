@@ -127,16 +127,6 @@ final class AppWindowsController {
         guard let window = windowController.window else {
             preconditionFailure("loadWindow() made no window")
         }
-        switch item.value {
-        case let .singleWindow(configuration):
-            if let title = configuration.title {
-                window.title = title.resolveString(in: item.environment)
-            }
-        case .settings:
-            window.title = "\(currentAppName()) Settings"
-        case .windowGroup:
-            break
-        }
         // The window controller owns the window.
         window.isReleasedWhenClosed = false
         // Only further windows of a scene cascade, so that the first keeps the scene's position.
@@ -224,7 +214,45 @@ final class WindowController<Content>: NSWindowController where Content: View {
 
     override func windowDidLoad() {
         super.windowDidLoad()
+        applySceneProperties()
         sizeAndPlaceWindow()
+    }
+
+    private func applySceneProperties() {
+        guard let window else {
+            return
+        }
+        switch item.value {
+        case let .singleWindow(configuration):
+            if let title = configuration.title {
+                window.title = title.resolveString(in: item.environment)
+            }
+        case .settings:
+            window.title = "\(currentAppName()) Settings"
+        case let .windowGroup(configuration):
+            if let title = configuration.title {
+                window.title = title.resolveString(in: item.environment)
+            }
+        }
+        if item.hidesTitleBar {
+            window.styleMask.insert(.fullSizeContentView)
+            window.titlebarAppearsTransparent = true
+            window.titleVisibility = .hidden
+        }
+        if let showsTitle = item.unifiedToolbarShowsTitle {
+            if #available(macOS 11.0, *) {
+                window.toolbarStyle = .unified
+            }
+            if !showsTitle {
+                window.titleVisibility = .hidden
+            }
+        }
+        if let level = item.windowLevel {
+            window.level = level.windowLevel
+        }
+        if let isMovable = item.isMovableByBackground {
+            window.isMovableByWindowBackground = isMovable
+        }
     }
 
     private func sizeAndPlaceWindow() {
@@ -252,6 +280,20 @@ final class WindowController<Content>: NSWindowController where Content: View {
         let topLeft = CGPoint(x: previous.minX + 20, y: previous.maxY - 20)
         let frame = CGRect(origin: CGPoint(x: topLeft.x, y: topLeft.y - size.height), size: size)
         return visibleFrame.contains(frame) ? topLeft : CGPoint(x: visibleFrame.minX, y: visibleFrame.maxY)
+    }
+}
+
+extension WindowLevelRole {
+    var windowLevel: NSWindow.Level {
+        switch self {
+        case .desktop:
+            // 2 is kCGDesktopWindowLevelKey. Apple's and Darling's headers give the case different Swift names.
+            NSWindow.Level(rawValue: Int(CGWindowLevelForKey(CGWindowLevelKey(rawValue: 2)!)))
+        case .floating:
+            .floating
+        case .normal:
+            .normal
+        }
     }
 }
 

@@ -143,10 +143,70 @@ struct NSHostingViewRootTransformTests {
         }
     }
 
+    @Test
+    func pressTakenByAGestureStaysInTheHost() throws {
+        try Semantics.v6.test {
+            let fixture = Fixture(rootView: Color.red.onTapGesture {})
+            defer { fixture.window.close() }
+            let down = try press(fixture, eventNumber: 1)
+            fixture.host.mouseDown(with: down)
+            #expect(fixture.parent.mouseDownCount == 0)
+
+            // Only the press the recognizer saw is held back.
+            let other = try mouseDownEvent(fixture, eventNumber: 2)
+            fixture.host.mouseDown(with: other)
+            #expect(fixture.parent.mouseDownCount == 1)
+        }
+    }
+
+    @Test
+    func pressOnContentWithoutAGestureReachesTheSuperview() throws {
+        try Semantics.v6.test {
+            let fixture = Fixture(rootView: Color.red)
+            defer { fixture.window.close() }
+            let down = try press(fixture, eventNumber: 1)
+            fixture.host.mouseDown(with: down)
+            #expect(fixture.parent.mouseDownCount == 1)
+        }
+    }
+
+    private func mouseDownEvent(_ fixture: Fixture<some View>, eventNumber: Int) throws -> NSEvent {
+        try #require(NSEvent.mouseEvent(
+            with: .leftMouseDown,
+            location: fixture.host.convert(CGPoint(x: 20, y: 15), to: nil),
+            modifierFlags: [],
+            timestamp: 1,
+            windowNumber: fixture.window.windowNumber,
+            context: nil,
+            eventNumber: eventNumber,
+            clickCount: 1,
+            pressure: 1
+        ))
+    }
+
+    /// Gives a new press to the recognizer, as the window does before the view gets it.
+    private func press(_ fixture: Fixture<some View>, eventNumber: Int) throws -> NSEvent {
+        fixture.host.updateViewGraph { $0.instantiateIfNeeded() }
+        let recognizer = try #require(fixture.host.gestureRecognizers.first as? AppKitGestureRecognizer)
+        let down = try mouseDownEvent(fixture, eventNumber: eventNumber)
+        Update.perform {
+            recognizer.mouseDown(with: down)
+        }
+        return down
+    }
+
+    private final class PressCountingView: NSView {
+        var mouseDownCount = 0
+
+        override func mouseDown(with event: NSEvent) {
+            mouseDownCount += 1
+        }
+    }
+
     @MainActor
     private struct Fixture<Content: View> {
         let window: NSWindow
-        let parent: NSView
+        let parent: PressCountingView
         let host: NSHostingView<Content>
 
         init(rootView: Content, styleMask: NSWindow.StyleMask = .borderless) {
@@ -160,7 +220,7 @@ struct NSHostingViewRootTransformTests {
             window.isReleasedWhenClosed = false
             let container = NSView(frame: CGRect(x: 0, y: 0, width: 600, height: 400))
             window.contentView = container
-            parent = NSView(frame: CGRect(x: 100, y: 80, width: 400, height: 260))
+            parent = PressCountingView(frame: CGRect(x: 100, y: 80, width: 400, height: 260))
             container.addSubview(parent)
             host = NSHostingView(rootView: rootView)
             host.sizingOptions = []
