@@ -78,6 +78,8 @@ nonisolated private struct SheetHost<Content: View>: NSViewRepresentable {
 
     @MainActor
     func updateNSView(_ view: Anchor, context: Context) {
+        // A host gets this only later, and a change made until then must still reach the anchor.
+        context.environment.dependOnAllValues()
         let presented = isPresented.wrappedValue
         view.configuration = (self, context.environment, presented)
         view.scheduleUpdate()

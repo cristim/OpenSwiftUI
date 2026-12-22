@@ -56,6 +56,8 @@ private struct PopoverHost<Content: View>: NSViewRepresentable {
     }
 
     func updateNSView(_ view: AnchorView, context: Context) {
+        // A host gets this only later, and a change made until then must still reach the anchor.
+        context.environment.dependOnAllValues()
         view.configuration = (self, context.environment)
         view.scheduleUpdate()
     }

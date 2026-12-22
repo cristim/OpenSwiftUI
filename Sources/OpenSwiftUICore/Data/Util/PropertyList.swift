@@ -698,6 +698,15 @@ extension PropertyList {
             return false
         }
 
+        /// Records that values were read that the tracker cannot know about.
+        ///
+        /// Every PropertyList then counts as different until the tracker is reset.
+        final package func addUnrecordedDependencies() {
+            $data.access { data in
+                data.unrecordedDependencies = true
+            }
+        }
+
         /// Combines the tracked values from another Tracker into this one.
         ///
         /// - Parameter other: The Tracker to merge values from.
