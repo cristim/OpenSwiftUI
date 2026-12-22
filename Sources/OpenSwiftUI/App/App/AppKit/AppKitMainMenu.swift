@@ -130,83 +130,33 @@ final class AppKitCommandMenus {
 
 // MARK: - AppKitCommandMenu
 
-/// One menu of the commands. It builds its items again only when AppKit asks before
-/// showing the menu or searching it for a key equivalent: AppKit validates and
-/// walks a copy of the items, which must not change under it.
+/// One menu of the commands.
 @preconcurrency
 @MainActor
-final class AppKitCommandMenu: NSObject, NSMenuDelegate {
+final class AppKitCommandMenu {
     let id: UUID
     let item = NSMenuItem(title: "", action: nil, keyEquivalent: "")
-    private let submenu = NSMenu()
-    private let reader = MenuReader()
-    private var entries: [MenuEntry] = []
-    private unowned let menus: AppKitCommandMenus
+    private let content: AppKitEntriesMenu
 
     init(id: UUID, menus: AppKitCommandMenus, autoenablesItems: Bool) {
         self.id = id
-        self.menus = menus
-        super.init()
-        item.submenu = submenu
-        submenu.delegate = self
-        // Without it, rebuild() sets what is enabled.
-        submenu.autoenablesItems = autoenablesItems
+        content = AppKitEntriesMenu(autoenablesItems: autoenablesItems) { [unowned menus] _ in menus.update() }
+        item.submenu = content.menu
     }
 
-    /// Cuts the menu's unretained references to this object, which the bar may
-    /// still show until `show(in:)`.
+    /// The bar may still show the menu until `show(in:)`.
     func detach() {
-        submenu.delegate = nil
-        // An item that is being tracked outlives its removal.
-        submenu.items.forEach { $0.target = nil }
-        submenu.removeAllItems()
+        content.detach()
     }
 
-    func setContent(title: String, content: AnyView) {
+    func setContent(title: String, content view: AnyView) {
         item.title = title
-        submenu.title = title
-        reader.setContent(content)
+        content.menu.title = title
+        content.reader.setContent(view)
     }
 
     func rebuild() {
-        guard submenu.delegate === self else {
-            return
-        }
-        entries = reader.entries()
-        submenu.removeAllItems()
-        for (tag, entry) in entries.enumerated() {
-            submenu.addItem(makeMenuItem(entry, tag: tag, target: self, action: #selector(performEntry(_:))))
-        }
-    }
-
-    @objc(menuNeedsUpdate:)
-    func menuNeedsUpdate(_ menu: NSMenu) {
-        menus.update()
-        rebuild()
-    }
-
-    // Asked before a search for a key equivalent, which sends no
-    // menuNeedsUpdate(_:). The search itself then finds the new items.
-    @objc(menuHasKeyEquivalent:forEvent:target:action:)
-    func menuHasKeyEquivalent(
-        _ menu: NSMenu,
-        for event: NSEvent,
-        target: AutoreleasingUnsafeMutablePointer<AnyObject?>,
-        action: UnsafeMutablePointer<Selector?>
-    ) -> Bool {
-        menus.update()
-        rebuild()
-        return false
-    }
-
-    @objc
-    func performEntry(_ sender: NSMenuItem) {
-        guard entries.indices.contains(sender.tag),
-              case let .item(_, _, _, .perform(perform)) = entries[sender.tag]
-        else {
-            return
-        }
-        perform()
+        content.rebuild()
     }
 }
 
@@ -216,6 +166,11 @@ final class AppKitCommandMenu: NSObject, NSMenuDelegate {
 @preconcurrency
 @MainActor
 func makeMenuItem(_ entry: MenuEntry, tag: Int, target: AnyObject, action: Selector) -> NSMenuItem {
+    if case let .submenu(title, isEnabled, _) = entry {
+        let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+        item.isEnabled = isEnabled
+        return item
+    }
     guard case let .item(title, shortcut, isEnabled, entryAction) = entry else {
         return .separator()
     }

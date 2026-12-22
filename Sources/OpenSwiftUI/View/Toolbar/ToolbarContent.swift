@@ -44,14 +44,34 @@ public struct ToolbarItemPlacement: Hashable, Sendable {
 /// A view and its placement in a toolbar.
 @available(OpenSwiftUI_v2_0, *)
 public nonisolated struct ToolbarItem<ID, Content: View> {
+    let id: ID
     let placement: ToolbarItemPlacement
+    // There is no customization palette to add a hidden item from.
+    let showsByDefault: Bool
     let content: Content
 }
 
 @available(OpenSwiftUI_v2_0, *)
 extension ToolbarItem where ID == Void {
     public init(placement: ToolbarItemPlacement = .automatic, @ViewBuilder content: () -> Content) {
+        id = ()
         self.placement = placement
+        showsByDefault = true
+        self.content = content()
+    }
+}
+
+@available(OpenSwiftUI_v2_0, *)
+extension ToolbarItem where ID == String {
+    public init(
+        id: String,
+        placement: ToolbarItemPlacement = .automatic,
+        showsByDefault: Bool,
+        @ViewBuilder content: () -> Content
+    ) {
+        self.id = id
+        self.placement = placement
+        self.showsByDefault = showsByDefault
         self.content = content()
     }
 }
@@ -62,7 +82,10 @@ extension ToolbarItem: ToolbarContent, PrimitiveToolbarContent {
 
     @MainActor
     func elements() -> [ToolbarElement] {
-        [ToolbarElement(placement: placement, view: AnyView(content))]
+        guard showsByDefault else {
+            return []
+        }
+        return [ToolbarElement(id: id as? String, placement: placement, view: AnyView(content))]
     }
 }
 
@@ -183,6 +206,7 @@ public nonisolated enum _ConditionalToolbarContent<TrueContent: ToolbarContent, 
 
 @available(OpenSwiftUI_v2_0, *)
 struct ToolbarElement {
+    var id: String?
     let placement: ToolbarItemPlacement
     let view: AnyView
 }

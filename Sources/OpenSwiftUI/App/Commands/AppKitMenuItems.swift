@@ -4,8 +4,8 @@
 //
 //  Status: WIP
 //
-//  Reads the views of a CommandMenu as menu items. They are built in a hosting
-//  view without a window, where they write what they are to a preference.
+//  Reads the views of a menu as menu items. They are built in a hosting view
+//  without a window, where they write what they are to a preference.
 
 #if os(macOS)
 import AppKit
@@ -24,6 +24,7 @@ enum MenuEntry {
     }
 
     case item(title: String, shortcut: KeyboardShortcut?, isEnabled: Bool, action: Action)
+    case submenu(title: String, isEnabled: Bool, entries: [MenuEntry])
     case separator
 }
 
@@ -48,7 +49,12 @@ struct MenuReader {
         host.viewGraph.addPreference(MenuEntriesKey.self)
     }
 
-    func setContent(_ content: AnyView) {
+    /// `environment` is that of the view the menu belongs to; a command menu
+    /// has none.
+    func setContent(_ content: AnyView, environment: EnvironmentValues? = nil) {
+        if let environment {
+            host.inheritedEnvironment = environment
+        }
         host.rootView = AnyView(
             _VariadicView.Tree(MenuItemList()) { content }
                 .environment(\.collectsMenuItems, true)
@@ -63,6 +69,102 @@ struct MenuReader {
             host.updateGraph()
             return host.viewGraph.preferenceValue(MenuEntriesKey.self)
         }
+    }
+}
+
+// MARK: - AppKitEntriesMenu
+
+/// An NSMenu of some content. It builds its items again only when AppKit asks
+/// before showing the menu or searching it for a key equivalent: AppKit
+/// validates and walks a copy of the items, which must not change under it.
+@preconcurrency
+@MainActor
+final class AppKitEntriesMenu: NSObject, NSMenuDelegate {
+    let menu = NSMenu()
+    let reader = MenuReader()
+    private let willUpdate: (MenuReader) -> Void
+    private var actions: [() -> Void] = []
+
+    /// `willUpdate` runs before a request of AppKit reads the content.
+    init(autoenablesItems: Bool = false, willUpdate: @escaping (MenuReader) -> Void) {
+        self.willUpdate = willUpdate
+        super.init()
+        menu.delegate = self
+        // Without it, rebuild() sets what is enabled.
+        menu.autoenablesItems = autoenablesItems
+    }
+
+    /// Cuts the menu's unretained references to this object, which may still be
+    /// on screen.
+    func detach() {
+        menu.delegate = nil
+        // An item that is being tracked outlives its removal.
+        removeTargets(menu)
+        menu.removeAllItems()
+    }
+
+    func rebuild() {
+        guard menu.delegate === self else {
+            return
+        }
+        actions.removeAll()
+        menu.removeAllItems()
+        add(reader.entries(), to: menu)
+    }
+
+    private func add(_ entries: [MenuEntry], to menu: NSMenu) {
+        for entry in entries {
+            let item = makeMenuItem(entry, tag: actions.count, target: self, action: #selector(performEntry(_:)))
+            switch entry {
+            case let .item(_, _, _, action):
+                if case let .perform(perform) = action {
+                    actions.append(perform)
+                }
+            case let .submenu(title, _, children):
+                let submenu = NSMenu(title: title)
+                submenu.autoenablesItems = menu.autoenablesItems
+                add(children, to: submenu)
+                item.submenu = submenu
+            case .separator:
+                break
+            }
+            menu.addItem(item)
+        }
+    }
+
+    private func removeTargets(_ menu: NSMenu) {
+        for item in menu.items {
+            item.target = nil
+            item.submenu.map(removeTargets)
+        }
+    }
+
+    @objc(menuNeedsUpdate:)
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        willUpdate(reader)
+        rebuild()
+    }
+
+    // Asked before a search for a key equivalent, which sends no
+    // menuNeedsUpdate(_:). The search itself then finds the new items.
+    @objc(menuHasKeyEquivalent:forEvent:target:action:)
+    func menuHasKeyEquivalent(
+        _ menu: NSMenu,
+        for event: NSEvent,
+        target: AutoreleasingUnsafeMutablePointer<AnyObject?>,
+        action: UnsafeMutablePointer<Selector?>
+    ) -> Bool {
+        willUpdate(reader)
+        rebuild()
+        return false
+    }
+
+    @objc
+    func performEntry(_ sender: NSMenuItem) {
+        guard actions.indices.contains(sender.tag) else {
+            return
+        }
+        actions[sender.tag]()
     }
 }
 
@@ -105,11 +207,28 @@ private struct MenuItemList: _VariadicView.MultiViewRoot {
     }
 }
 
+// MARK: - Submenu
+
+/// A Menu inside a menu: its items are those of its content.
+struct SubmenuItem<Label: View, Content: View>: View {
+    var label: Label
+    var content: Content
+
+    var body: some View {
+        // The stack makes one view of the content, so the title is added once.
+        ZStack {
+            _VariadicView.Tree(MenuItemList()) { content }
+        }
+        .modifier(MenuButtonModifier(label: label, action: nil))
+    }
+}
+
 // MARK: - Button
 
 struct MenuButtonModifier<Label: View>: MultiViewModifier, PrimitiveViewModifier {
     var label: Label
-    var action: () -> Void
+    /// nil for a Menu, whose items are those of the view this modifies.
+    var action: (() -> Void)?
 
     nonisolated static func _makeView(
         modifier: _GraphValue<Self>,
@@ -123,6 +242,7 @@ struct MenuButtonModifier<Label: View>: MultiViewModifier, PrimitiveViewModifier
             inputs: inputs,
             inputsIncludeGeometry: true
         ))
+        let items = OptionalAttribute(outputs[MenuEntriesKey.self])
         outputs.preferences.makePreferenceWriter(
             inputs: inputs.preferences,
             key: MenuEntriesKey.self,
@@ -130,7 +250,8 @@ struct MenuButtonModifier<Label: View>: MultiViewModifier, PrimitiveViewModifier
                 modifier: modifier.value,
                 list: list,
                 shortcut: inputs.base.keyboardShortcut,
-                isEnabled: inputs.isEnabled
+                isEnabled: inputs.isEnabled,
+                items: items
             ))
         )
         return outputs
@@ -142,12 +263,16 @@ private struct MenuButtonEntry<Label: View>: Rule {
     @Attribute var list: PlatformItemList
     @Attribute var shortcut: KeyboardShortcut?
     @Attribute var isEnabled: Bool
+    @OptionalAttribute var items: [MenuEntry]?
 
     var value: [MenuEntry] {
         guard let title = list.items.lazy.compactMap({ $0.text?.string }).first, !title.isEmpty else {
             return []
         }
-        return [.item(title: title, shortcut: shortcut, isEnabled: isEnabled, action: .perform(modifier.action))]
+        guard let action = modifier.action else {
+            return [.submenu(title: title, isEnabled: isEnabled, entries: items ?? [])]
+        }
+        return [.item(title: title, shortcut: shortcut, isEnabled: isEnabled, action: .perform(action))]
     }
 }
 

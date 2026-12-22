@@ -101,6 +101,8 @@ public struct Slider<Label, ValueLabel>: View where Label: View, ValueLabel: Vie
     var hasCustomMinMaxValueLabels: Bool
     var label: Label
     var accessibilityValue: AccessibilityBoundedNumber?
+    // Each value is a fraction of the bounds.
+    var marks: [SliderMark<Double>]
 
     @Environment(\.sliderStyle)
     var style: AnySliderStyle
@@ -260,6 +262,39 @@ extension Slider where ValueLabel == EmptyView {
             step: step,
             onEditingChanged: onEditingChanged,
             label: label
+        )
+    }
+}
+
+// MARK: - Creating a slider with marks
+
+@_spi(Private)
+@available(OpenSwiftUI_v4_0, *)
+@available(iOS, unavailable)
+@available(tvOS, unavailable)
+@available(watchOS, unavailable)
+extension Slider where ValueLabel == EmptyView {
+    /// Creates a slider with a mark under each of the given values that is
+    /// within `bounds`.
+    nonisolated public init<V>(
+        value: Binding<V>,
+        in bounds: ClosedRange<V> = 0 ... 1,
+        @ViewBuilder label: () -> Label,
+        @SliderMarkBuilder<V> marks: () -> [SliderMark<V>],
+        onEditingChanged: @escaping (Bool) -> Void = { _ in }
+    ) where V: BinaryFloatingPoint, V.Stride: BinaryFloatingPoint {
+        self.init(
+            value: value,
+            in: bounds,
+            step: nil,
+            onEditingChanged: onEditingChanged,
+            minimumValueLabel: EmptyView(),
+            maximumValueLabel: EmptyView(),
+            customMinMaxValueLabels: false,
+            label: label(),
+            marks: marks()
+                .map { SliderMark<Double>($0.normalized(in: bounds)) }
+                .filter { (0 ... 1).contains($0.value) }
         )
     }
 }
@@ -520,11 +555,12 @@ extension Slider {
         hasCustomMinMaxValueLabels = slider.hasCustomMinMaxValueLabels
         label = SliderStyleLabel()
         accessibilityValue = slider.accessibilityValue
+        marks = slider.marks
     }
 }
 
 extension Slider {
-    init<Value>(
+    nonisolated init<Value>(
         value: Binding<Value>,
         in bounds: ClosedRange<Value>,
         step: Value.Stride?,
@@ -532,7 +568,8 @@ extension Slider {
         minimumValueLabel: ValueLabel,
         maximumValueLabel: ValueLabel,
         customMinMaxValueLabels: Bool,
-        label: Label
+        label: Label,
+        marks: [SliderMark<Double>] = []
     ) where Value: BinaryFloatingPoint, Value.Stride: BinaryFloatingPoint {
         let normalizing = Normalizing(
             min: bounds.lowerBound,
@@ -551,11 +588,12 @@ extension Slider {
                 in: bounds,
                 by: step
             ),
-            label: label
+            label: label,
+            marks: marks
         )
     }
 
-    init<Value: BinaryFloatingPoint>(
+    nonisolated init<Value: BinaryFloatingPoint>(
         value: Binding<Value>,
         skipDistance: Value?,
         onEditingChanged: @escaping (Bool) -> Void,
@@ -563,7 +601,8 @@ extension Slider {
         maximumValueLabel: ValueLabel,
         customMinMaxValueLabels: Bool,
         accessibilityValue: AccessibilityBoundedNumber?,
-        label: Label
+        label: Label,
+        marks: [SliderMark<Double>] = []
     ) {
         _value = value.projecting(Clamping())
         self.onEditingChanged = onEditingChanged
@@ -577,6 +616,7 @@ extension Slider {
         _maximumValueLabel = maximumValueLabel
         hasCustomMinMaxValueLabels = customMinMaxValueLabels
         self.label = label
+        self.marks = marks
         let accessibilitySliderValue = accessibilityValue.map { AccessibilitySliderValue(base: $0) }
         self.accessibilityValue = accessibilitySliderValue?.base
     }
