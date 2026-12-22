@@ -3,6 +3,7 @@
 //  OpenSwiftUITests
 
 @testable import OpenSwiftUI
+import OpenSwiftUICore
 import OpenSwiftUITestsSupport
 import Testing
 
@@ -38,5 +39,31 @@ struct ListSelectionTests {
         let result = ListSelectionUpdate.apply(3, rows: [1, 3], selection: [2], anchor: 2, extending: true, toggling: false)
         #expect(result.selection == [3])
         #expect(result.anchor == 3)
+    }
+
+    @Test
+    func optionalSelectionIgnoresShiftAndCommandClickClearsIt() {
+        var selected: Int?
+        let selection = ListSelection.optional(Binding(get: { selected }, set: { selected = $0 }))
+        _ = selection.click(1, rows: [1, 2, 3], anchor: nil, extending: false, toggling: false)
+        #expect(selected == 1 && selection.contains(1))
+        _ = selection.click(3, rows: [1, 2, 3], anchor: 1, extending: true, toggling: false)
+        #expect(selected == 3 && !selection.contains(1) && !selection.contains(2))
+        _ = selection.click(2, rows: [1, 2, 3], anchor: 3, extending: false, toggling: true)
+        #expect(selected == 2)
+        _ = selection.click(2, rows: [1, 2, 3], anchor: 2, extending: false, toggling: true)
+        #expect(selected == nil)
+    }
+
+    @Test
+    func requiredSelectionKeepsAValueOnShiftAndCommandClick() {
+        var selected = 1
+        let selection = ListSelection.required(Binding(get: { selected }, set: { selected = $0 }))
+        _ = selection.click(3, rows: [1, 2, 3], anchor: 1, extending: true, toggling: false)
+        #expect(selected == 3 && !selection.contains(2))
+        _ = selection.click(2, rows: [1, 2, 3], anchor: 3, extending: false, toggling: true)
+        #expect(selected == 2)
+        _ = selection.click(2, rows: [1, 2, 3], anchor: 2, extending: false, toggling: true)
+        #expect(selected == 2)
     }
 }
