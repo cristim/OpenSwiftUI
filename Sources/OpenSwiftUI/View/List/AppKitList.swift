@@ -190,7 +190,19 @@ extension ListRows: View {
     private func selectableRow(_ row: Row, rows: [Row]) -> some View {
         let selected = row.selectionValue.map { selection.contains($0) } ?? false
         let background = rowBackground(selected: selected, index: row.index)
-        let view = row.content
+        let badge = row.content[BadgeTraitKey.self]
+        // Always the same stacks, so that a row keeps its state when its badge comes or goes.
+        // The inner one keeps a Divider row horizontal.
+        let view = HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 0) { row.content }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            if badge != 0 {
+                Text(verbatim: String(badge))
+                    .foregroundColor(.secondary)
+                    .accessibilityHidden(false)
+                    .accessibilityLabel(String(badge))
+            }
+        }
             .padding(.horizontal, style.insetsRows ? 8 : 0)
             .frame(maxWidth: .infinity, minHeight: max(0, minimumRowHeight), alignment: .leading)
             .background(rowHighlight(background), alignment: .center)
