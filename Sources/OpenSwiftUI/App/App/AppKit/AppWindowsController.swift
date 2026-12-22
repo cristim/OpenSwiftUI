@@ -11,6 +11,8 @@ import AppKit
 import Dispatch
 import Foundation
 import OpenAttributeGraphShims
+@_spi(ForOpenSwiftUIOnly)
+@_spi(Private)
 import OpenSwiftUICore
 
 // MARK: - AppWindowsController [WIP]
@@ -27,11 +29,16 @@ final class AppWindowsController {
         let windowController: NSWindowController
         let presentedValue: PresentedWindowValue
         let closeObserver: any NSObjectProtocol
+        let host: any NSView & ViewRendererHost
+        var focusedSeed = VersionSeed.empty
+        var focusedValues = FocusedValues()
     }
 
     private let graph: AppGraph
     private var entries: [Entry] = []
     private var nextKey = 0
+    // One counter for all windows: FocusedValues compare by seed alone.
+    private var nextFocusedSeed: UInt32 = 1
 
     init(graph: AppGraph) {
         self.graph = graph
@@ -123,6 +130,8 @@ final class AppWindowsController {
         }
         /* OpenSwiftUI Addition End */
         hostingController.host.inheritedEnvironment = item.environment
+        // Only the root asks: a nested host that did would keep its values from the root.
+        hostingController.host.viewGraph.addPreference(FocusedValueList.Key.self)
         let windowController = WindowController(hostingController, item: item)
         guard let window = windowController.window else {
             preconditionFailure("loadWindow() made no window")
@@ -164,7 +173,8 @@ final class AppWindowsController {
             sceneID: item.id,
             windowController: windowController,
             presentedValue: presentedValue,
-            closeObserver: closeObserver
+            closeObserver: closeObserver,
+            host: hostingController.host
         ))
         windowController.showWindow(nil)
     }
@@ -180,6 +190,84 @@ final class AppWindowsController {
         DispatchQueue.main.async {
             withExtendedLifetime(windowController) {}
         }
+    }
+}
+
+// MARK: - AppWindowsController + focused values
+
+extension AppWindowsController {
+    /// Feeds the values published in a window back to its hosting views.
+    func refreshFocusedValues(from root: NSView) {
+        guard let entry = entries.first(where: { $0.host === root }),
+              let window = entry.windowController.window else {
+            return
+        }
+        // Read without a layout first: a window that publishes nothing is never laid out here.
+        let seed = Update.ensure {
+            entry.host.viewGraph.preferenceValues()[FocusedValueList.Key.self].seed
+        }
+        guard !seed.matches(entry.focusedSeed) else {
+            return
+        }
+        var published = publishedFocusedValues(by: entry.host, in: window)
+        var values = FocusedValues()
+        // Two feeds, not until stable: a view that publishes a new closure for what it read never is.
+        for _ in 0 ..< 2 {
+            values = FocusedValues()
+            values.seed = VersionSeed(value: nextFocusedSeed)
+            nextFocusedSeed += 1
+            published.items.forEach { $0(&values) }
+            Update.ensure {
+                for host in hostingViews(in: window) {
+                    host.viewGraph.setFocusedValues(values)
+                }
+            }
+            let fedSeed = published.seed
+            published = publishedFocusedValues(by: entry.host, in: window)
+            if published.seed.matches(fedSeed) {
+                break
+            }
+        }
+        // A layout above may have closed windows.
+        guard let index = entries.firstIndex(where: { $0.key == entry.key }) else {
+            return
+        }
+        entries[index].focusedSeed = published.seed
+        entries[index].focusedValues = values
+    }
+
+    /// Gives a hosting view that joined a window the values of that window.
+    func giveFocusedValues(to host: any NSView & ViewRendererHost) {
+        guard let window = host.window else {
+            return
+        }
+        // A window of no scene has no values: a host moved there drops the old ones.
+        let entry = entries.first { $0.windowController.window === window }
+        Update.ensure {
+            host.viewGraph.setFocusedValues(entry?.focusedValues ?? FocusedValues())
+        }
+    }
+
+    private func publishedFocusedValues(
+        by root: any NSView & ViewRendererHost,
+        in window: NSWindow
+    ) -> (items: [(inout FocusedValues) -> Void], seed: VersionSeed) {
+        // A pane gets new content only at a layout.
+        window.contentView?.layoutSubtreeIfNeeded()
+        return Update.ensure {
+            let preference = root.viewGraph.preferenceValues()[FocusedValueList.Key.self]
+            return (preference.value, preference.seed)
+        }
+    }
+
+    private func hostingViews(in window: NSWindow) -> [any NSView & ViewRendererHost] {
+        var hosts: [any NSView & ViewRendererHost] = []
+        HostingViewRegistry.shared.forEach { element in
+            if let host = element as? any NSView & ViewRendererHost, host.window === window {
+                hosts.append(host)
+            }
+        }
+        return hosts
     }
 }
 

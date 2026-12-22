@@ -273,6 +273,35 @@ extension _ViewInputs {
     }
 }
 
+// MARK: - FocusedValuesFeature
+
+/// Gives a view graph the focused values its host is fed.
+struct FocusedValuesFeature: ViewGraphFeature {
+    @Attribute var focusedValues: FocusedValues
+
+    init(graph: ViewGraph) {
+        let oldSubgraph = Subgraph.current
+        Subgraph.current = graph.globalSubgraph
+        defer { Subgraph.current = oldSubgraph }
+        _focusedValues = Attribute(value: .init())
+    }
+
+    mutating func modifyViewInputs(inputs: inout _ViewInputs, graph: ViewGraph) {
+        inputs.focusedValues = $focusedValues
+    }
+}
+
+extension ViewGraph {
+    func setFocusedValues(_ values: FocusedValues) {
+        guard let attribute = self[FocusedValuesFeature.self]?.pointee.$focusedValues else {
+            return
+        }
+        if attribute.setValue(values) {
+            delegate?.graphDidChange()
+        }
+    }
+}
+
 extension _GraphInputs {
     var focusedValues: Attribute<FocusedValues>? {
         get { self[FocusedValuesInputKey.self].attribute }

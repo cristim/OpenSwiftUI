@@ -329,6 +329,7 @@ open class NSHostingView<Content>: NSView, XcodeViewDebugDataProvider where Cont
         // TODO
         super.init(frame: .zero)
         initializeViewGraph()
+        viewGraph.append(feature: FocusedValuesFeature(graph: viewGraph))
         // Connect before the first render: a later change rebuilds the graph.
         if let bridge = RepresentableContextValues.current?.preferenceBridge {
             viewGraph.preferenceBridge = bridge
@@ -544,6 +545,9 @@ open class NSHostingView<Content>: NSView, XcodeViewDebugDataProvider where Cont
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             self.toolbarRefreshPending = false
+            MainActor.assumeIsolated {
+                AppWindowsController.shared?.giveFocusedValues(to: self)
+            }
             if #available(OpenSwiftUI_v2_0, *) {
                 self.refreshToolbar()
             }
@@ -1181,7 +1185,11 @@ extension NSHostingView: ViewRendererHost {
     @available(OpenSwiftUI_v6_0, *)
     nonisolated public func preferencesDidChange() {
         DispatchQueue.main.async { [weak self] in
-            guard let self, self.observesToolbarPreference else { return }
+            guard let self else { return }
+            MainActor.assumeIsolated {
+                AppWindowsController.shared?.refreshFocusedValues(from: self)
+            }
+            guard self.observesToolbarPreference else { return }
             self.scheduleToolbarRefresh()
         }
     }
