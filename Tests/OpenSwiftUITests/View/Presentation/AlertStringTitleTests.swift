@@ -8,8 +8,8 @@ import OpenSwiftUI
 import Testing
 
 @MainActor
-private func descendants<T: NSView>(of type: T.Type, in view: NSView) -> [T] {
-    ((view as? T).map { [$0] } ?? []) + view.subviews.flatMap { descendants(of: type, in: $0) }
+private func alertViews<T: NSView>(of type: T.Type, in view: NSView) -> [T] {
+    ((view as? T).map { [$0] } ?? []) + view.subviews.flatMap { alertViews(of: type, in: $0) }
 }
 
 @MainActor
@@ -43,11 +43,11 @@ struct AlertStringTitleTests {
 
         try await settle { window.attachedSheet != nil }
         let content = try #require(window.attachedSheet?.contentView)
-        let texts = descendants(of: NSTextField.self, in: content).map(\.stringValue)
+        let texts = alertViews(of: NSTextField.self, in: content).map(\.stringValue)
         #expect(texts.contains(title))
         #expect(texts.contains("It can be added again."))
 
-        let button = try #require(descendants(of: NSButton.self, in: content).first { $0.title == "Remove" })
+        let button = try #require(alertViews(of: NSButton.self, in: content).first { $0.title == "Remove" })
         button.performClick(nil)
         try await settle { !isPresented }
         #expect(removals == 1)
