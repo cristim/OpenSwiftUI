@@ -38,4 +38,26 @@ extension EventModifiers {
         self = modifiers
     }
 }
+
+// MARK: - NSEvent.ModifierFlags + EventModifiers
+
+extension NSEvent.ModifierFlags {
+    /// The modifiers of a menu item's key equivalent.
+    init(_ modifiers: EventModifiers) {
+        var flags: NSEvent.ModifierFlags = []
+        if modifiers.contains(.shift) {
+            flags.insert(.shift)
+        }
+        if modifiers.contains(.control) {
+            flags.insert(.control)
+        }
+        if modifiers.contains(.option) {
+            flags.insert(.option)
+        }
+        if modifiers.contains(.command) {
+            flags.insert(.command)
+        }
+        self = flags
+    }
+}
 #endif

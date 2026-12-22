@@ -5,6 +5,7 @@
 #if os(macOS)
 import AppKit
 @testable import OpenSwiftUI
+@_spi(ForOpenSwiftUIOnly) import OpenSwiftUICore
 import OpenSwiftUITestsSupport
 import Testing
 
@@ -26,6 +27,29 @@ struct SettingsLaunchTests {
         }
     }
 
+    private struct CommandApp: App {
+        static var showsTools: Binding<Bool>?
+
+        @State private var showsTools = true
+
+        var body: some Scene {
+            CommandApp.showsTools = $showsTools
+            return Settings { EmptyView() }
+                .commands {
+                    if showsTools {
+                        CommandMenu("Tools") { Button("Fire") {} }
+                    }
+                    CommandMenu("Debug") { EmptyView() }
+                }
+        }
+    }
+
+    private struct PlainApp: App {
+        var body: some Scene {
+            WindowGroup { EmptyView() }
+        }
+    }
+
     private final class RejectingDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
             false
@@ -35,6 +59,10 @@ struct SettingsLaunchTests {
     private func launch(_ app: some App) -> AppDelegate {
         let graph = AppGraph(app: app)
         graph.instantiate()
+        return launch(graph)
+    }
+
+    private func launch(_ graph: AppGraph) -> AppDelegate {
         let delegate = AppDelegate(appGraph: graph)
         delegate.applicationWillFinishLaunching(
             Notification(name: NSApplication.willFinishLaunchingNotification)
@@ -92,6 +120,57 @@ struct SettingsLaunchTests {
         withExtendedLifetime(delegate) {}
     }
 
+    // Blocks already queued on the main queue run before this returns.
+    private func drainMainQueue() async {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            DispatchQueue.main.async { continuation.resume() }
+        }
+    }
+
+    @Test
+    func launchLeavesTheUsersMenuWithoutTheCommandMenus() {
+        let application = NSApplication.shared
+        let previousMenu = application.mainMenu
+        defer { application.mainMenu = previousMenu }
+        let ownMenu = NSMenu(title: "Own")
+        application.mainMenu = ownMenu
+        _ = launch(CommandApp())
+        #expect(application.mainMenu === ownMenu)
+        #expect(ownMenu.numberOfItems == 0)
+    }
+
+    @Test
+    func launchInstallsNoMenuWithoutCommandsOrSettings() async {
+        let application = NSApplication.shared
+        let previousMenu = application.mainMenu
+        defer { application.mainMenu = previousMenu }
+        application.mainMenu = nil
+        let existing = Set(application.windows.map(ObjectIdentifier.init))
+        let delegate = launch(PlainApp())
+        await drainMainQueue()
+        #expect(application.mainMenu == nil)
+        application.windows.filter { !existing.contains(ObjectIdentifier($0)) }.forEach { $0.close() }
+        withExtendedLifetime(delegate) {}
+    }
+
+    @Test
+    func aCommandMenuRemovedByStateLeavesTheMainMenu() async throws {
+        let application = NSApplication.shared
+        let previousMenu = application.mainMenu
+        defer { application.mainMenu = previousMenu }
+        application.mainMenu = nil
+        let graph = AppGraph(app: CommandApp())
+        graph.instantiate()
+        let delegate = launch(graph)
+        let mainMenu = try #require(application.mainMenu)
+        #expect(mainMenu.items.dropFirst().map(\.title) == ["Tools", "Debug"])
+        try #require(CommandApp.showsTools).wrappedValue = false
+        Update.ensure { graph.flushTransactions() }
+        await drainMainQueue()
+        #expect(mainMenu.items.dropFirst().map(\.title) == ["Debug"])
+        withExtendedLifetime(delegate) {}
+    }
+
     @Test
     func choosingSettingsTwiceMakesOneWindow() async throws {
         let application = NSApplication.shared
@@ -105,9 +184,7 @@ struct SettingsLaunchTests {
         application.sendAction(action, to: item.target, from: item)
         application.sendAction(action, to: item.target, from: item)
         // The windows are shown by blocks queued ahead of this one.
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            DispatchQueue.main.async { continuation.resume() }
-        }
+        await drainMainQueue()
         let opened = application.windows.filter {
             !existing.contains(ObjectIdentifier($0)) && $0.title.hasSuffix(" Settings")
         }

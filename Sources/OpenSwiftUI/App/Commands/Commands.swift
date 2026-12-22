@@ -171,8 +171,8 @@ extension EmptyCommands: Sendable {}
 @available(watchOS, unavailable)
 public struct _ResolvedCommands {
     var topLevelCommands: [CommandGroupPlacementBox] = []
-    var storage: [CommandGroupPlacementBox: CommandAccumulator]
-    var flags: Set<CommandFlag>
+    var storage: [CommandGroupPlacementBox: CommandAccumulator] = [:]
+    var flags: Set<CommandFlag> = []
 
     func mainMenuItems(env: EnvironmentValues) -> [MainMenuItem] {
         _openSwiftUIUnimplementedFailure()

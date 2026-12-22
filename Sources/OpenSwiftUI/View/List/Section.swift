@@ -40,7 +40,12 @@ extension Section: View, MultiView, PrimitiveView where Parent: View, Content: V
     }
 
     nonisolated public static func _makeViewList(view: _GraphValue<Self>, inputs: _ViewListInputs) -> _ViewListOutputs {
-        _ViewListOutputs.groupViewList(
+        #if os(macOS)
+        if inputs.base[CollectsMenuItemsInput.self] {
+            Log.runtimeIssues("A Section in a menu isn't supported yet: only its buttons and dividers are shown")
+        }
+        #endif
+        return _ViewListOutputs.groupViewList(
             parent: view[\.header], footer: view[\.footer].value, inputs: inputs,
             isExpanded: view[\.isExpanded].value
         ) { _, inputs in
