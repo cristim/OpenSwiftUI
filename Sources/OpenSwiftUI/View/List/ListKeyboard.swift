@@ -1,0 +1,180 @@
+// Copyright (C) 2026 Lubos Dolezel
+
+#if os(macOS)
+import AppKit
+import Dispatch
+import Foundation
+import OpenSwiftUICore
+
+/// What a list keeps between updates for its keyboard commands.
+final class ListKeyboardState<Value: Hashable> {
+    weak var responder: NSView?
+    /// The row the arrows move from.
+    var cursor: Value?
+
+    @MainActor
+    func click(_ value: Value) {
+        cursor = value
+        guard let responder, let window = responder.window else { return }
+        // A text field or another control in a row keeps the focus it took from this click.
+        if let event = NSApplication.shared.currentEvent, event.type == .leftMouseUp,
+           let content = window.contentView {
+            let point = content.superview?.convert(event.locationInWindow, from: nil) ?? event.locationInWindow
+            let hit = content.hitTest(point)
+            if hit is NSControl || hit is NSText { return }
+        }
+        DispatchQueue.main.async {
+            if responder.window === window { window.makeFirstResponder(responder) }
+        }
+    }
+}
+
+/// Delete and the up and down arrows for a list with a selection.
+struct ListKeyboard<Value: Hashable>: ViewModifier {
+    @Environment(\.appKitDeleteAction) var deleteCommand
+    @Environment(\.appKitExitAction) var exitCommand
+    @Environment(\.isEnabled) var isEnabled
+    /// The selectable rows, in display order.
+    let rows: [(value: Value, content: _VariadicView.Children.Element)]
+    let selection: ListSelection<Value>
+    let anchor: Binding<Value?>
+    let state: ListKeyboardState<Value>
+
+    func body(content: Content) -> some View {
+        content.background {
+            if selection.isSelectable {
+                ListKeyResponder(
+                    didMake: { state.responder = $0 },
+                    delete: isEnabled ? { delete(from: selection) } : nil,
+                    move: isEnabled ? { move(selection, by: $0, extending: $1) } : nil,
+                    exit: isEnabled ? exitCommand : nil
+                )
+            }
+        }
+    }
+
+    /// Returns false when there is nothing to do, so that the key is passed on.
+    private func delete(from selection: ListSelection<Value>) -> Bool {
+        if let deleteCommand { deleteCommand(); return true }
+        var owners: [Value: Int?] = [:]
+        // One ForEach only: its action can move the rows of the others.
+        var first: DeleteInteraction?
+        for (value, row) in rows where selection.contains(value) {
+            // Two ForEach with one value: which row is selected is not known, so none is deleted.
+            let owner = row[DynamicViewContentIDTraitKey.self]
+            guard owners[value, default: owner] == owner else { return false }
+            owners.updateValue(owner, forKey: value)
+            guard !row[IsDeleteDisabledTraitKey.self],
+                  let action = row[OnDeleteTraitKey.self] ?? row[OnDeleteDefaultTraitKey.self],
+                  let offset = row[DynamicViewContentOffsetTraitKey.self],
+                  let contentID = row[DynamicViewContentIDTraitKey.self]
+            else { continue }
+            var interaction = first ?? DeleteInteraction(contentID: contentID, indexSet: [], onDelete: action)
+            if interaction.contentID == contentID {
+                interaction.indexSet.insert(offset)
+            }
+            first = interaction
+        }
+        guard let first else { return false }
+        // Before the action: a row that takes a deleted row's ID must not be selected.
+        selection.clear()
+        // Not delete(), which waits for the end of an update that may be running.
+        first.onDelete?(first.indexSet)
+        return true
+    }
+
+    private func move(_ selection: ListSelection<Value>, by step: Int, extending: Bool) -> Bool {
+        let values = rows.map(\.value)
+        guard !values.isEmpty else { return false }
+        let selected = values.indices.filter { selection.contains(values[$0]) }
+        let cursor = state.cursor.flatMap { selection.contains($0) ? values.firstIndex(of: $0) : nil }
+        let from = cursor ?? (step < 0 ? selected.first : selected.last)
+        let next = from.map { min(max($0 + step, 0), values.count - 1) } ?? (step < 0 ? values.count - 1 : 0)
+        let pivot = anchor.wrappedValue.flatMap { selection.contains($0) ? $0 : nil }
+        state.cursor = values[next]
+        anchor.wrappedValue = selection.click(
+            values[next], rows: values, anchor: pivot ?? from.map { values[$0] },
+            extending: extending, toggling: false
+        )
+        return true
+    }
+}
+
+private struct ListKeyResponder: NSViewRepresentable {
+    var didMake: (NSView) -> Void
+    var delete: (() -> Bool)?
+    var move: ((Int, Bool) -> Bool)?
+    var exit: (() -> Void)?
+
+    static func _modifyBridgedViewInputs(_ inputs: inout _ViewInputs) {
+        inputs.preferences.keys = PreferenceKeys()
+    }
+
+    func makeNSView(context: Context) -> ListKeyView { ListKeyView() }
+
+    func updateNSView(_ view: ListKeyView, context: Context) {
+        didMake(view)
+        view.configure(delete: delete, move: move, exit: exit)
+    }
+
+    static func dismantleNSView(_ view: ListKeyView, coordinator: ()) {
+        view.configure(delete: nil, move: nil, exit: nil)
+    }
+}
+
+final class ListKeyView: NSView {
+    private var delete: (() -> Bool)?
+    private var move: ((Int, Bool) -> Bool)?
+    private var exit: (() -> Void)?
+
+    // The Darling SDK imports this Objective-C selector as a method.
+    #if OPENSWIFTUI_DARLING
+    override func acceptsFirstResponder() -> Bool { delete != nil }
+    #else
+    override var acceptsFirstResponder: Bool { delete != nil }
+    #endif
+
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+    func configure(delete: (() -> Bool)?, move: ((Int, Bool) -> Bool)?, exit: (() -> Void)?) {
+        self.delete = delete
+        self.move = move
+        self.exit = exit
+        if delete == nil, let window, window.firstResponder === self {
+            DispatchQueue.main.async {
+                if window.firstResponder === self { window.makeFirstResponder(nil) }
+            }
+        }
+    }
+
+    /// Applies pending state changes, so that the closures see the rows as they are now:
+    /// the run loop may not have updated the views since the last key.
+    private func updateRows() {
+        RunLoop.flushObservers()
+        window?.layoutIfNeeded()
+    }
+
+    @objc(delete:)
+    func performDeleteCommand(_ sender: Any?) {
+        updateRows()
+        if delete?() != true {
+            _ = nextResponder?.tryToPerform(#selector(performDeleteCommand(_:)), with: sender)
+        }
+    }
+
+    override func keyDown(with event: NSEvent) {
+        updateRows()
+        if event.modifierFlags.intersection([.command, .control, .option]).isEmpty {
+            let handled: Bool? = switch event.charactersIgnoringModifiers {
+            case "\u{8}", "\u{7f}", "\u{f728}": delete?()
+            case "\u{f700}": move?(-1, event.modifierFlags.contains(.shift))
+            case "\u{f701}": move?(1, event.modifierFlags.contains(.shift))
+            case "\u{1b}" where !event.modifierFlags.contains(.shift): exit.map { $0(); return true }
+            default: nil
+            }
+            if handled == true { return }
+        }
+        super.keyDown(with: event)
+    }
+}
+#endif
