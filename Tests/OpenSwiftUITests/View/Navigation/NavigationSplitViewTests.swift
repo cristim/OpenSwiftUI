@@ -18,9 +18,9 @@ private struct SplitFixture<Content: View> {
     let window: NSWindow
     let host: NSHostingView<Content>
 
-    init(rootView: Content) {
+    init(rootView: Content, width: CGFloat = 800) {
         _ = NSApplication.shared
-        let frame = CGRect(x: 0, y: 0, width: 800, height: 400)
+        let frame = CGRect(x: 0, y: 0, width: width, height: 400)
         window = NSWindow(contentRect: frame, styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         host = NSHostingView(rootView: rootView)
@@ -236,6 +236,57 @@ extension SplitFixture {
     var isSidebarCollapsed: Bool? {
         guard let splitView, let sidebar = splitView.arrangedSubviews.first else { return nil }
         return splitView.isSubviewCollapsed(sidebar)
+    }
+}
+
+@available(macOS 13.0, *)
+private struct WidthColumns: View {
+    var ideal: CGFloat
+    var fixed: CGFloat?
+    var store: VisibilityStore?
+    var minimum: CGFloat? = 150
+    var maximum: CGFloat? = 300
+
+    private var sidebar: some View {
+        VStack {
+            if let fixed {
+                Color.red.navigationSplitViewColumnWidth(fixed)
+            }
+            Color.red.navigationSplitViewColumnWidth(min: minimum, ideal: ideal, max: maximum)
+        }
+    }
+
+    var body: some View {
+        NavigationSplitView(columnVisibility: store?.binding ?? .constant(.all)) {
+            sidebar
+        } detail: {
+            Color.blue.navigationSplitViewColumnWidth(min: 120, ideal: 400)
+        }
+    }
+}
+
+extension SplitFixture {
+    var sidebarWidth: CGFloat? {
+        splitView?.arrangedSubviews.first?.frame.width
+    }
+
+    func dragDivider(to position: CGFloat) throws {
+        let splitView = try #require(splitView)
+        let start = try #require(sidebarWidth)
+        func event(_ type: NSEvent.EventType, x: CGFloat) throws -> NSEvent {
+            let location = splitView.convert(NSPoint(x: x, y: splitView.bounds.midY), to: nil)
+            let event: NSEvent? = NSEvent.mouseEvent(
+                with: type, location: location, modifierFlags: [], timestamp: 0,
+                windowNumber: window.windowNumber, context: nil,
+                eventNumber: 0, clickCount: 1, pressure: type == .leftMouseUp ? 0 : 1
+            )
+            return try #require(event)
+        }
+        // Queued first: the split view reads them while it handles the press.
+        NSApp.postEvent(try event(.leftMouseDragged, x: position), atStart: false)
+        NSApp.postEvent(try event(.leftMouseUp, x: position), atStart: false)
+        splitView.mouseDown(with: try event(.leftMouseDown, x: start))
+        settle { sidebarWidth == position }
     }
 }
 
@@ -485,6 +536,136 @@ struct NavigationSplitViewTests {
         controller.splitViewItems[0].isCollapsed = false
         splitView.adjustSubviews()
         #expect(store.writes == [.detailOnly])
+    }
+
+    @Test
+    @available(macOS 13.0, *)
+    func columnWidths() throws {
+        let fixture = SplitFixture(rootView: WidthColumns(ideal: 260))
+        defer { fixture.window.close() }
+
+        fixture.settle { fixture.sidebarWidth == 260 }
+        let splitView = try #require(fixture.splitView)
+        let controller = try #require(splitView.delegate as? NSSplitViewController)
+        #expect(splitView.isVertical && splitView.dividerStyle == .thin)
+        #expect(fixture.sidebarWidth == 260)
+        #expect(controller.splitViewItems[0].minimumThickness == 150)
+        #expect(controller.splitViewItems[0].maximumThickness == 300)
+        #expect(controller.splitViewItems[1].minimumThickness == 120)
+
+        // The first request wins, and a single width fixes all three.
+        fixture.host.rootView = WidthColumns(ideal: 280, fixed: 240)
+        fixture.settle { fixture.sidebarWidth == 240 }
+        #expect(fixture.sidebarWidth == 240)
+        #expect(controller.splitViewItems[0].minimumThickness == 240)
+        #expect(controller.splitViewItems[0].maximumThickness == 240)
+    }
+
+    @Test
+    @available(macOS 13.0, *)
+    func draggedDividerSurvivesAnUpdate() throws {
+        let fixture = SplitFixture(rootView: WidthColumns(ideal: 260))
+        defer { fixture.window.close() }
+        fixture.settle { fixture.sidebarWidth == 260 }
+
+        try fixture.dragDivider(to: 180)
+        #expect(fixture.sidebarWidth == 180)
+
+        fixture.host.rootView = WidthColumns(ideal: 280)
+        fixture.settle { false }
+        #expect(fixture.sidebarWidth == 180)
+    }
+
+    @Test
+    @available(macOS 13.0, *)
+    func hiddenSidebarGetsItsWidthWhenFirstShown() {
+        let store = VisibilityStore(.detailOnly)
+        let fixture = SplitFixture(rootView: WidthColumns(ideal: 260, store: store))
+        defer { fixture.window.close() }
+
+        fixture.settle { false }
+        #expect(fixture.isSidebarCollapsed == true)
+        #expect(store.writes.isEmpty)
+
+        store.value = .all
+        fixture.host.rootView = WidthColumns(ideal: 260, store: store)
+        fixture.settle { fixture.sidebarWidth == 260 }
+        #expect(fixture.sidebarWidth == 260)
+        #expect(store.writes.isEmpty)
+    }
+
+    @Test
+    @available(macOS 13.0, *)
+    func nestedSplitViewKeepsItsWidthsToItself() throws {
+        let fixture = SplitFixture(rootView: NavigationSplitView {
+            Color.red
+        } detail: {
+            NavigationSplitView {
+                Color.blue.navigationSplitViewColumnWidth(160)
+            } detail: {
+                Color.green.navigationSplitViewColumnWidth(min: 170, ideal: 180)
+            }
+        })
+        defer { fixture.window.close() }
+
+        fixture.settle { false }
+        let controller = try #require(fixture.splitView?.delegate as? NSSplitViewController)
+        #expect(controller.splitViewItems[1].minimumThickness < 0)
+        #expect(fixture.sidebarWidth == 200)
+    }
+
+    // Ideal, minimum, and the width and minimum that result.
+    @Test(arguments: [[60, -1, 60, 60], [90, 200, 200, 200]] as [[CGFloat]])
+    @available(macOS 13.0, *)
+    func idealBelowTheMinimumKeepsTheSidebarShown(values: [CGFloat]) throws {
+        let store = VisibilityStore(.all)
+        let minimum = values[1] < 0 ? nil : values[1]
+        let fixture = SplitFixture(rootView: WidthColumns(
+            ideal: values[0], store: store, minimum: minimum, maximum: .infinity
+        ))
+        defer { fixture.window.close() }
+
+        fixture.settle { fixture.sidebarWidth == values[2] }
+        fixture.settle { false }
+        let controller = try #require(fixture.splitView?.delegate as? NSSplitViewController)
+        #expect(fixture.sidebarWidth == values[2])
+        #expect(fixture.isSidebarCollapsed == false)
+        #expect(controller.splitViewItems[0].minimumThickness == values[3])
+        #expect(controller.splitViewItems[0].maximumThickness == -1)
+        #expect(store.writes.isEmpty)
+    }
+
+    @Test
+    @available(macOS 13.0, *)
+    func narrowSplitViewGetsTheIdealWidthWhenWidened() throws {
+        let store = VisibilityStore(.all)
+        let fixture = SplitFixture(rootView: WidthColumns(ideal: 260, store: store), width: 300)
+        defer { fixture.window.close() }
+        fixture.settle { fixture.sidebarWidth != nil }
+        fixture.settle { false }
+        #expect(try #require(fixture.sidebarWidth) < 260)
+
+        fixture.window.setContentSize(NSSize(width: 800, height: 400))
+        fixture.settle { fixture.sidebarWidth == 260 }
+        #expect(fixture.sidebarWidth == 260)
+        #expect(store.writes.isEmpty)
+    }
+
+    @Test
+    @available(macOS 13.0, *)
+    func resizeAfterTheIdealWidthLeavesTheDividerAlone() throws {
+        let store = VisibilityStore(.all)
+        let fixture = SplitFixture(rootView: WidthColumns(ideal: 260, store: store))
+        defer { fixture.window.close() }
+        fixture.settle { fixture.sidebarWidth == 260 }
+        // Moved by the program, which does not count as a drag.
+        try #require(fixture.splitView).setPosition(180, ofDividerAt: 0)
+        fixture.settle { fixture.sidebarWidth == 180 }
+
+        fixture.window.setContentSize(NSSize(width: 900, height: 400))
+        fixture.settle { false }
+        #expect(fixture.sidebarWidth == 180)
+        #expect(store.writes.isEmpty)
     }
 }
 #endif

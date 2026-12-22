@@ -25,6 +25,11 @@ nonisolated struct AppKitNavigationSplitView<Sidebar: View, Detail: View>: NSVie
         self.isVisibilityBound = isVisibilityBound
     }
 
+    // A split view nested in a column must not size the column around it.
+    static func _modifyBridgedViewInputs(_ inputs: inout _ViewInputs) {
+        inputs.preferences.remove(SplitColumnWidthKey.self)
+    }
+
     @MainActor
     func makeCoordinator() -> AppKitSplitViewCoordinator {
         AppKitSplitViewCoordinator()
@@ -65,13 +70,42 @@ nonisolated struct AppKitNavigationSplitView<Sidebar: View, Detail: View>: NSVie
     }
 }
 
+/// Remembers that the user moved the divider, which the resize notification cannot tell.
+private final class ColumnSplitView: NSSplitView {
+    private(set) var userMovedDivider = false
+
+    // Zero for a collapsed sidebar, which keeps its frame.
+    private var sidebarWidth: CGFloat {
+        guard let sidebar = arrangedSubviews.first, !isSubviewCollapsed(sidebar) else { return 0 }
+        return sidebar.frame.width
+    }
+
+    // The divider is tracked inside this call.
+    override func mouseDown(with event: NSEvent) {
+        let width = sidebarWidth
+        super.mouseDown(with: event)
+        if sidebarWidth != width {
+            userMovedDivider = true
+        }
+    }
+}
+
+// NSSplitViewItemUnspecifiedDimension, which Darling's headers and Apple's name differently in Swift.
+private let unspecifiedThickness: CGFloat = -1
+private let defaultSidebarWidth: CGFloat = 200
+
 @available(OpenSwiftUI_v4_0, *)
 @preconcurrency
 @MainActor
 final class AppKitSplitViewCoordinator: NSObject {
     private let controller = NSSplitViewController()
     private var columns: [NSHostingController<AnyView>] = []
+    private let splitView = ColumnSplitView(frame: .zero)
     private var sidebarItem: NSSplitViewItem!
+    private var idealSidebarWidth = defaultSidebarWidth
+    private var appliedSidebarWidth: CGFloat?
+    // The ideal and the split view width of the last attempt.
+    private var attemptedSidebarWidth: [CGFloat] = []
     private var visibility: Binding<NavigationSplitViewVisibility> = .constant(.all)
     // The state last taken from the binding or written to it.
     private var isSidebarCollapsed = false
@@ -79,9 +113,13 @@ final class AppKitSplitViewCoordinator: NSObject {
     func makeView(sidebar: AnyView, detail: AnyView, isSidebarCollapsed: Bool) -> NSView {
         // The hosts are made here, during the representable's update, which is what
         // connects them to its preference bridge.
-        columns = [sidebar, detail].map { NSHostingController(rootView: $0) }
+        columns = [sidebar, detail].enumerated().map { NSHostingController(rootView: root($1, column: $0)) }
         // The split view sizes the columns, not their content.
         columns.forEach { $0.sizingOptions = [] }
+        // The controller sets the orientation only of a split view it made itself.
+        splitView.isVertical = true
+        splitView.dividerStyle = .thin
+        controller.splitView = splitView
         sidebarItem = NSSplitViewItem(sidebarWithViewController: columns[0])
         self.isSidebarCollapsed = isSidebarCollapsed
         // Set before the controller's view exists, so that the sidebar is never laid out open.
@@ -93,15 +131,15 @@ final class AppKitSplitViewCoordinator: NSObject {
             self,
             selector: #selector(splitViewDidResize(_:)),
             name: NSSplitView.didResizeSubviewsNotification,
-            object: controller.splitView
+            object: splitView
         )
         return view
     }
 
     func update(sidebar: AnyView, detail: AnyView, environment: EnvironmentValues, transaction: Transaction) {
-        for (column, root) in zip(columns, [sidebar, detail]) {
-            column.host.environmentOverride = environment
-            column.host.setRootView(root, transaction: transaction)
+        for (index, content) in [sidebar, detail].enumerated() {
+            columns[index].host.environmentOverride = environment
+            columns[index].host.setRootView(root(content, column: index), transaction: transaction)
         }
     }
 
@@ -116,7 +154,57 @@ final class AppKitSplitViewCoordinator: NSObject {
         sidebarItem.isCollapsed = collapsed
     }
 
+    private func root(_ content: AnyView, column: Int) -> AnyView {
+        AnyView(content.onPreferenceChange(SplitColumnWidthKey.self) { [weak self] width in
+            self?.setColumnWidth(width, column: column)
+        })
+    }
+
+    private func setColumnWidth(_ width: SplitColumnWidth?, column: Int) {
+        let item = controller.splitViewItems[column]
+        let isSidebar = item === sidebarItem
+        // A default minimum above the ideal would let the ideal hide the sidebar.
+        item.minimumThickness = width?.min ?? (isSidebar ? min(140, width?.ideal ?? 140) : unspecifiedThickness)
+        item.maximumThickness = width?.max.flatMap { $0.isFinite ? $0 : nil } ?? unspecifiedThickness
+        // The detail column takes what the sidebar leaves, so only the sidebar has an ideal width.
+        if isSidebar {
+            idealSidebarWidth = width?.ideal ?? defaultSidebarWidth
+            scheduleSidebarWidth()
+        }
+    }
+
+    // A turn later: the caller can be inside a layout pass.
+    private func scheduleSidebarWidth() {
+        DispatchQueue.main.async { [weak self] in
+            self?.applySidebarWidth()
+        }
+    }
+
+    private func applySidebarWidth() {
+        // Moving the divider shows a collapsed neighbor, so a hidden sidebar waits until it is shown.
+        guard !splitView.userMovedDivider, splitView.bounds.width > 0,
+              controller.splitViewItems.allSatisfy({ !$0.isCollapsed }),
+              appliedSidebarWidth != idealSidebarWidth else { return }
+        // Kept within the limits: a position far below the minimum hides the sidebar.
+        var target = idealSidebarWidth
+        if sidebarItem.maximumThickness >= 0 {
+            target = min(target, sidebarItem.maximumThickness)
+        }
+        target = max(target, sidebarItem.minimumThickness)
+        // A move that ends short still posts a resize, so it is tried once for each split view width.
+        let attempt = [idealSidebarWidth, splitView.bounds.width]
+        guard attempt != attemptedSidebarWidth else { return }
+        attemptedSidebarWidth = attempt
+        // Called through a reference: Darling's header types the index differently, which can change its label.
+        let setPosition = splitView.setPosition
+        setPosition(target, 0)
+        if let width = splitView.arrangedSubviews.first?.frame.width, abs(width - target) <= 1 {
+            appliedSidebarWidth = idealSidebarWidth
+        }
+    }
+
     @objc private func splitViewDidResize(_ notification: Notification) {
+        scheduleSidebarWidth()
         let collapsed = sidebarItem.isCollapsed
         guard collapsed != isSidebarCollapsed else { return }
         isSidebarCollapsed = collapsed
