@@ -46,6 +46,24 @@ extension View {
         }
     }
 
+    @_disfavoredOverload
+    public nonisolated func alert<S: StringProtocol, A: View, M: View>(
+        _ title: S,
+        isPresented: Binding<Bool>,
+        @ViewBuilder actions: () -> A,
+        @ViewBuilder message: () -> M
+    ) -> some View {
+        background {
+            AlertHost(
+                isPresented: isPresented,
+                title: Text(title),
+                message: message() as? Text,
+                buttons: [],
+                actions: actions()
+            )
+        }
+    }
+
     public nonisolated func alert<S: StringProtocol, A: View, M: View, T>(
         _ title: S,
         isPresented: Binding<Bool>,
