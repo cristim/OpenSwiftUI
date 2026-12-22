@@ -127,6 +127,9 @@ struct CommandMenuTests {
         showsTools.wrappedValue = false
         Update.ensure { graph.flushTransactions() }
         #expect(titles(menus(of: graph)) == ["Debug"])
+        showsTools.wrappedValue = true
+        Update.ensure { graph.flushTransactions() }
+        #expect(titles(menus(of: graph)) == ["Tools", "Debug"])
     }
 
     @Test
