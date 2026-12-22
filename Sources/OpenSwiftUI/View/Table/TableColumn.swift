@@ -157,10 +157,17 @@ public struct _TableColumnDescription<Row> {
 }
 
 /// An ordered tuple of columns produced by TableColumnBuilder.
+///
+/// Apps build this value with builder code emitted into them, so `value` is the whole layout.
 @available(OpenSwiftUI_v3_0, *)
-public nonisolated struct TupleTableColumnContent<RowValue: Identifiable, Sort: SortComparator, Content> {
-    let content: Content
-    let makeColumns: @MainActor (Content) -> [_TableColumnDescription<RowValue>]
+@frozen
+public nonisolated struct TupleTableColumnContent<RowValue: Identifiable, Sort: SortComparator, T> {
+    public var value: T
+
+    @inlinable
+    init(_ value: T, valueType: RowValue.Type, sortType: Sort.Type) {
+        self.value = value
+    }
 }
 
 @available(OpenSwiftUI_v3_0, *)
@@ -170,7 +177,72 @@ extension TupleTableColumnContent: TableColumnContent {
     public typealias TableColumnSortComparator = Sort
 
     @MainActor public func _tableColumns() -> [_TableColumnDescription<RowValue>] {
-        makeColumns(content)
+        Mirror(reflecting: value).children.flatMap { child -> [_TableColumnDescription<RowValue>] in
+            guard let column = child.value as? any TableColumnContent else {
+                preconditionFailure("\(type(of: child.value)) is not table column content")
+            }
+            return columnDescriptions(column, for: RowValue.self)
+        }
+    }
+}
+
+// Each column has its own sort comparator type, so only the row type can be required.
+@available(OpenSwiftUI_v3_0, *)
+@MainActor
+private func columnDescriptions<Content: TableColumnContent, Row>(
+    _ content: Content, for _: Row.Type
+) -> [_TableColumnDescription<Row>] {
+    guard let columns = content._tableColumns() as? [_TableColumnDescription<Row>] else {
+        preconditionFailure("\(Content.self) does not supply columns for \(Row.self)")
+    }
+    return columns
+}
+
+@available(OpenSwiftUI_v5_4, *)
+extension Optional: TableColumnContent where Wrapped: TableColumnContent {
+    public typealias TableColumnBody = Never
+    public typealias TableRowValue = Wrapped.TableRowValue
+    public typealias TableColumnSortComparator = Wrapped.TableColumnSortComparator
+
+    @MainActor public func _tableColumns() -> [_TableColumnDescription<Wrapped.TableRowValue>] {
+        map { $0._tableColumns() } ?? []
+    }
+}
+
+@available(OpenSwiftUI_v5_4, *)
+extension _ConditionalContent: TableColumnContent
+where TrueContent: TableColumnContent, FalseContent: TableColumnContent {
+    public typealias TableColumnBody = Never
+    public typealias TableRowValue = TrueContent.TableRowValue
+    public typealias TableColumnSortComparator = TrueContent.TableColumnSortComparator
+
+    @usableFromInline
+    init(storage: Storage) {
+        self.init(__storage: storage)
+    }
+
+    @MainActor public func _tableColumns() -> [_TableColumnDescription<TrueContent.TableRowValue>] {
+        switch storage {
+        case let .trueContent(content): content._tableColumns()
+        case let .falseContent(content): columnDescriptions(content, for: TrueContent.TableRowValue.self)
+        }
+    }
+}
+
+@available(OpenSwiftUI_v3_0, *)
+extension Group: TableColumnContent where Content: TableColumnContent {
+    public typealias TableColumnBody = Never
+    public typealias TableRowValue = Content.TableRowValue
+    public typealias TableColumnSortComparator = Content.TableColumnSortComparator
+
+    @inlinable
+    nonisolated public init<R, C>(@TableColumnBuilder<R, C> content: () -> Content)
+    where R == Content.TableRowValue, C == Content.TableColumnSortComparator {
+        self = Self._make(content: content())
+    }
+
+    @MainActor public func _tableColumns() -> [_TableColumnDescription<Content.TableRowValue>] {
+        content._tableColumns()
     }
 }
 
@@ -182,22 +254,20 @@ public struct TableColumnBuilder<RowValue: Identifiable, Sort: SortComparator> {
         content
     }
 
+    @_alwaysEmitIntoClient
     public static func buildBlock<C0: TableColumnContent, C1: TableColumnContent>(
         _ c0: C0, _ c1: C1
     ) -> TupleTableColumnContent<RowValue, Sort, (C0, C1)>
     where C0.TableRowValue == RowValue, C1.TableRowValue == RowValue {
-        TupleTableColumnContent(content: (c0, c1)) { content in
-            content.0._tableColumns() + content.1._tableColumns()
-        }
+        TupleTableColumnContent((c0, c1), valueType: RowValue.self, sortType: Sort.self)
     }
 
+    @_alwaysEmitIntoClient
     public static func buildBlock<C0: TableColumnContent, C1: TableColumnContent, C2: TableColumnContent>(
         _ c0: C0, _ c1: C1, _ c2: C2
     ) -> TupleTableColumnContent<RowValue, Sort, (C0, C1, C2)>
     where C0.TableRowValue == RowValue, C1.TableRowValue == RowValue, C2.TableRowValue == RowValue {
-        TupleTableColumnContent(content: (c0, c1, c2)) { content in
-            content.0._tableColumns() + content.1._tableColumns() + content.2._tableColumns()
-        }
+        TupleTableColumnContent((c0, c1, c2), valueType: RowValue.self, sortType: Sort.self)
     }
 }
 #endif

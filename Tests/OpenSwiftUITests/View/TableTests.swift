@@ -6,6 +6,7 @@
 import CoreGraphics
 import Foundation
 @testable import OpenSwiftUI
+import OpenSwiftUICore
 import OpenSwiftUITestsSupport
 import Testing
 
@@ -49,6 +50,71 @@ struct TableTests {
         #expect(TableColumnWidth.widths(columns, resized: [:], available: 100) == [60, 120])
         #expect(TableColumnWidth.widths(columns, resized: [0: 160], available: 100) == [100, 120])
         #expect(TableColumnWidth.widths(columns, resized: [0: 1], available: 180) == [30, 150])
+    }
+
+    @Test
+    func tupleColumnContentIsLaidOutAsItsValue() {
+        typealias Plain = TableColumn<Row, Never, Text, Text>
+        typealias Sorted = TableColumn<Row, KeyPathComparator<Row>, Text, Text>
+        typealias Content = TupleTableColumnContent<Row, KeyPathComparator<Row>, (Sorted, Plain)>
+
+        #expect(MemoryLayout<Content>.size == MemoryLayout<(Sorted, Plain)>.size)
+        #expect(MemoryLayout<Content>.stride == MemoryLayout<(Sorted, Plain)>.stride)
+    }
+
+    @Test
+    func tupleColumnsKeepSourceOrderAcrossNestingAndSortTypes() {
+        typealias Builder = TableColumnBuilder<Row, KeyPathComparator<Row>>
+        var cells: [String] = []
+        func cell(_ name: String) -> Text {
+            cells.append(name)
+            return Text(verbatim: name)
+        }
+        let nested = Builder.buildBlock(
+            TableColumn("ID", value: \Row.id) { _ in cell("id") },
+            TableColumn("Plain") { (_: Row) in cell("plain") }
+        )
+        let content = Builder.buildBlock(
+            nested,
+            TableColumn("Score", value: \Row.score) { _ in cell("score") },
+            TableColumn("Last") { (_: Row) in cell("last") }
+        )
+
+        let columns = content._tableColumns()
+        for column in columns {
+            _ = column.makeCell(Row(id: 1, score: 2))
+        }
+        #expect(cells == ["id", "plain", "score", "last"])
+        #expect(columns.map { $0.comparator as? KeyPathComparator<Row> } == [
+            KeyPathComparator(\Row.id), nil, KeyPathComparator(\Row.score), nil,
+        ])
+    }
+
+    @Test
+    func optionalConditionalAndGroupColumnsSupplyTheirActiveColumns() {
+        typealias Column = TableColumn<Row, Never, Text, Text>
+        var cells: [String] = []
+        func column(_ name: String) -> Column {
+            TableColumn(LocalizedStringKey(name)) { (_: Row) in
+                cells.append(name)
+                return Text(verbatim: name)
+            }
+        }
+        let content = TableColumnBuilder<Row, Never>.buildBlock(
+            Column?.none,
+            _ConditionalContent<Column, Column>(__storage: .falseContent(column("else"))),
+            Group<TupleTableColumnContent<Row, Never, (Column, Column)>> {
+                column("first")
+                column("second")
+            }
+        )
+
+        let columns = content._tableColumns()
+        for column in columns {
+            _ = column.makeCell(Row(id: 1, score: 2))
+        }
+        #expect(cells == ["else", "first", "second"])
+        #expect(Column?.some(column("some"))._tableColumns().count == 1)
     }
 }
 #endif
