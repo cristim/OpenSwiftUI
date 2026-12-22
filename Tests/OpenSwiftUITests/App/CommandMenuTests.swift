@@ -14,6 +14,7 @@ import Testing
 struct CommandMenuTests {
     // The app's own state, for a test to change.
     private static var title: Binding<String>?
+    private static var showsTools: Binding<Bool>?
 
     private struct MenusApp: App {
         @State private var name = "Tools"
@@ -28,11 +29,36 @@ struct CommandMenuTests {
         }
     }
 
+    private struct ConditionalApp: App {
+        @State private var showsTools = true
+
+        var body: some Scene {
+            CommandMenuTests.showsTools = $showsTools
+            return WindowGroup { EmptyView() }
+                .commands {
+                    if showsTools {
+                        CommandMenu("Tools") { EmptyView() }
+                    }
+                    CommandMenu("Debug") { EmptyView() }
+                }
+        }
+    }
+
     private struct RemovedApp: App {
         var body: some Scene {
             WindowGroup { EmptyView() }
                 .commands { CommandMenu("Tools") { EmptyView() } }
                 .commandsRemoved()
+        }
+    }
+
+    private final class Observer: AppGraphObserver {
+        var commandChanges = 0
+
+        func scenesDidChange(phaseChanged: Bool) {}
+
+        func commandsDidChange() {
+            commandChanges += 1
         }
     }
 
@@ -74,6 +100,33 @@ struct CommandMenuTests {
         let after = menus(of: graph)
         #expect(titles(after) == ["Gadgets", "Debug"])
         #expect(after.map(\.id) == before.map(\.id))
+    }
+
+    @Test
+    func observersHearOfChangedCommandsOnly() throws {
+        let graph = AppGraph(app: MenusApp())
+        graph.instantiate()
+        let observer = Observer()
+        graph.addObserver(observer)
+        Update.ensure { graph.graphDidChange() }
+        let initial = observer.commandChanges
+        Update.ensure { graph.graphDidChange() }
+        #expect(observer.commandChanges == initial)
+        let title = try #require(Self.title)
+        title.wrappedValue = "Gadgets"
+        Update.ensure { graph.flushTransactions() }
+        #expect(observer.commandChanges == initial + 1)
+    }
+
+    @Test
+    func removingAnOlderMenuByStateRemovesIt() throws {
+        let graph = AppGraph(app: ConditionalApp())
+        graph.instantiate()
+        #expect(titles(menus(of: graph)) == ["Tools", "Debug"])
+        let showsTools = try #require(Self.showsTools)
+        showsTools.wrappedValue = false
+        Update.ensure { graph.flushTransactions() }
+        #expect(titles(menus(of: graph)) == ["Debug"])
     }
 
     @Test
