@@ -151,6 +151,8 @@ extension SceneList {
             init(rawValue: UInt8) {
                 self.rawValue = rawValue
             }
+
+            static let commandsRemoved = Options(rawValue: 1 << 0)
         }
     }
 }

@@ -50,7 +50,7 @@ struct SettingsSceneTests {
     func mainMenuOpensSettingsAndQuits() throws {
         let target = NSObject()
         let action = #selector(NSObject.copy)
-        let menu = makeSettingsMainMenu(appName: "Fonts", target: target, action: action)
+        let menu = makeSettingsMainMenu(appName: "Fonts", showsSettings: true, target: target, action: action)
         let appMenu = try #require(menu.items.first?.submenu)
         let settings = try #require(appMenu.items.first)
         #expect(settings.title == "Settings\u{2026}")
@@ -61,6 +61,18 @@ struct SettingsSceneTests {
         let quit = try #require(appMenu.items.last)
         #expect(quit.action == #selector(NSApplication.terminate(_:)))
         #expect(quit.keyEquivalent == "q")
+    }
+
+    @Test
+    func mainMenuWithoutSettingsItemOnlyQuits() throws {
+        let menu = makeSettingsMainMenu(
+            appName: "Fonts",
+            showsSettings: false,
+            target: NSObject(),
+            action: #selector(NSObject.copy)
+        )
+        let appMenu = try #require(menu.items.first?.submenu)
+        #expect(appMenu.items.map(\.action) == [#selector(NSApplication.terminate(_:))])
     }
 }
 #endif

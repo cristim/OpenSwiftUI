@@ -66,8 +66,8 @@ class AppDelegate: NSResponder, NSApplicationDelegate {
         // FIXME
         let sceneList = graph.rootSceneList
         // Before any window, so that each one is sized with the menu in place.
-        if sceneList?.settingsItem != nil {
-            installSettingsMenu()
+        if let settings = sceneList?.settingsItem {
+            installSettingsMenu(showsSettings: !settings.options.contains(.commandsRemoved))
         }
         guard let item = sceneList?.primaryItem else {
             // An app with only a Settings scene launches without a window.
@@ -86,7 +86,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate {
         appDelegate?.applicationShouldTerminateAfterLastWindowClosed?(sender) ?? primarySceneIsWindow
     }
 
-    private func installSettingsMenu() {
+    private func installSettingsMenu(showsSettings: Bool) {
         let application = NSApplication.shared
         guard application.mainMenu == nil else {
             Log.runtimeIssues("The app has its own main menu, so no menu item opens its Settings scene")
@@ -94,6 +94,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate {
         }
         application.mainMenu = makeSettingsMainMenu(
             appName: currentAppName(),
+            showsSettings: showsSettings,
             target: settingsMenuTarget,
             action: #selector(SettingsMenuTarget.showSettingsWindow(_:))
         )
