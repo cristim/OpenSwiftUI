@@ -4,7 +4,7 @@
 
 import Foundation
 import Numerics
-import OpenSwiftUICore
+@_spi(Private) import OpenSwiftUICore
 import Testing
 
 // MARK: - AlignmentIDTests
@@ -95,5 +95,15 @@ struct AlignmentKeyTests {
         let key2 = AlignmentKey(id: SumAlignment.self, axis: .horizontal)
         #expect(key1.fraction.isApproximatelyEqual(to: .zero))
         #expect(key2.fraction.isApproximatelyEqual(to: 2.0))
+    }
+}
+
+// MARK: - VerticalAlignmentTests
+
+struct VerticalAlignmentTests {
+    @Test
+    func firstTextLineCenterIsTheGuideThatTextReports() {
+        #expect(VerticalAlignment.firstTextLineCenter == ._firstTextLineCenter)
+        #expect(VerticalAlignment.firstTextLineCenter != .center)
     }
 }
