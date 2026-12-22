@@ -219,24 +219,23 @@ extension LabeledContent where Label == Text, Content == Text {
     }
 }
 
-//@available(OpenSwiftUI_v4_0, *)
-//extension LabeledContent where Label == Text, Content: View {
-//    public init(
-//        _ titleKey: LocalizedStringKey,
-//        @ViewBuilder content: () -> Content
-//    ) {
-//        _openSwiftUIUnimplementedFailure()
-//    }
-//    
-//    @_disfavoredOverload
-//    public init<S>(
-//        _ title: S,
-//        @ViewBuilder content: () -> Content
-//    ) where S: StringProtocol {
-//        _openSwiftUIUnimplementedFailure()
-//    }
-//}
-//
+@available(OpenSwiftUI_v4_0, *)
+extension LabeledContent where Label == Text, Content: View {
+    /// Creates a labeled view that generates its label from a localized string
+    /// key.
+    nonisolated public init(_ titleKey: LocalizedStringKey, @ViewBuilder content: () -> Content) {
+        self.init(content: content) { Text(titleKey) }
+        accessibilityPresentation = .merged
+    }
+
+    /// Creates a labeled view that generates its label from a string.
+    @_disfavoredOverload
+    nonisolated public init<S>(_ title: S, @ViewBuilder content: () -> Content) where S: StringProtocol {
+        self.init(content: content) { Text(title) }
+        accessibilityPresentation = .merged
+    }
+}
+
 //@available(OpenSwiftUI_v4_0, *)
 //extension LabeledContent where Label == Text, Content == Text {
 //    public init<F>(
