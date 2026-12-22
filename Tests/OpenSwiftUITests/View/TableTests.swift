@@ -116,5 +116,42 @@ struct TableTests {
         #expect(cells == ["else", "first", "second"])
         #expect(Column?.some(column("some"))._tableColumns().count == 1)
     }
+
+    @Test
+    func stringTitledColumnsSortByValueAndByStandardStringOrder() throws {
+        struct File: Identifiable {
+            let id: Int
+            let name: String
+        }
+        let title = "Name"
+        let files = [File(id: 1, name: "file10"), File(id: 2, name: "file2")]
+        let named = TableColumn(title, value: \File.name)
+        let numbered = TableColumn(title, value: \File.id) { (file: File) in Text(verbatim: file.name) }
+
+        let byName = try #require(named._tableColumns()[0].comparator as? KeyPathComparator<File>)
+        #expect(files.sorted(using: byName).map(\.id) == [2, 1])
+        let byID = try #require(numbered._tableColumns()[0].comparator as? KeyPathComparator<File>)
+        #expect(files.reversed().sorted(using: byID).map(\.id) == [1, 2])
+    }
+
+    @Test
+    func tableKeepsSelectionAndSortOrderBindings() throws {
+        var selection: Set<Int> = [2]
+        var order = [KeyPathComparator(\Row.id)]
+        let table = Table(
+            [Row(id: 1, score: 2)],
+            selection: Binding(get: { selection }, set: { selection = $0 }),
+            sortOrder: Binding(get: { order }, set: { order = $0 })
+        ) {
+            TableColumn("Score", value: \Row.score) { Text(verbatim: String($0.score)) }
+        }
+        let fields = Dictionary(uniqueKeysWithValues: Mirror(reflecting: table).children.map { ($0.label, $0.value) })
+        let kept = try #require(fields["selection"] as? Binding<Set<Int>>)
+        let sorting = try #require(fields["sorting"] as? TableSorting)
+
+        sorting.activate(KeyPathComparator(\Row.score))
+        #expect(order.first == KeyPathComparator(\Row.score))
+        #expect(kept.wrappedValue == [2])
+    }
 }
 #endif

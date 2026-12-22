@@ -145,6 +145,27 @@ extension TableColumn where Sort == KeyPathComparator<RowValue>, Label == Text {
     ) {
         self.init(label: Text(titleKey), comparator: KeyPathComparator(value), content: content)
     }
+
+    @_disfavoredOverload
+    public init<S: StringProtocol, V: Comparable>(
+        _ title: S,
+        value: KeyPath<RowValue, V>,
+        @ViewBuilder content: @escaping (RowValue) -> Content
+    ) {
+        self.init(label: Text(title), comparator: KeyPathComparator(value), content: content)
+    }
+
+    /// Creates a sortable column that shows a string property as text.
+    @_disfavoredOverload
+    public init<S: StringProtocol>(
+        _ title: S,
+        value: KeyPath<RowValue, String>,
+        comparator: String.StandardComparator = .localizedStandard
+    ) where Content == Text {
+        self.init(label: Text(title), comparator: KeyPathComparator(value, comparator: comparator)) {
+            Text($0[keyPath: value])
+        }
+    }
 }
 
 @available(OpenSwiftUI_v3_0, *)
