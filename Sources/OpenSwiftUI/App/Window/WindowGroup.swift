@@ -301,6 +301,20 @@ public struct WindowGroup<Content>: Scene where Content: View {
 @available(*, unavailable)
 extension WindowGroup: Sendable {}
 
+// MARK: - WindowGroup + lazyContent
+
+@available(OpenSwiftUI_v5_5, *)
+extension WindowGroup {
+    // Apps do not call this by name: the initializers that SwiftUI's interface
+    // inlines into an app do, from macOS 14.5.
+    @usableFromInline
+    nonisolated internal init(id: String? = nil, title: Text? = nil, @ViewBuilder lazyContent: @escaping () -> Content) {
+        self.id = id
+        self.title = title
+        self.content = .lazy(lazyContent)
+    }
+}
+
 // MARK: - WindowGroupConfigurationAttributes
 
 struct WindowGroupConfigurationAttributes: WindowSceneConfigurationAttributes {
