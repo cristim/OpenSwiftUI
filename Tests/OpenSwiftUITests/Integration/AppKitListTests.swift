@@ -4,6 +4,7 @@
 
 #if os(macOS)
 import AppKit
+import Combine
 import OpenAttributeGraphShims
 @_spi(ForOpenSwiftUIOnly)
 @testable import OpenSwiftUI
@@ -25,13 +26,15 @@ private func listViewport(inside parent: NSView) -> NSScrollView? {
 @MainActor
 private func withList<Content: View>(
     _ content: Content,
+    height: CGFloat = listSize.height,
     check: (NSWindow, NSView, NSScrollView) throws -> Void
 ) throws {
     _ = NSApplication.shared
-    let frame = CGRect(origin: .zero, size: listSize)
+    let size = CGSize(width: listSize.width, height: height)
+    let frame = CGRect(origin: .zero, size: size)
     let window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false
-    let host = NSHostingView(rootView: content.frame(width: listSize.width, height: listSize.height))
+    let host = NSHostingView(rootView: content.frame(width: size.width, height: size.height))
     host.frame = frame
     window.contentView = host
     defer { window.close() }
@@ -212,6 +215,181 @@ func alternatingBorderedRowsDiffer() throws {
             let rows = try [16.0, 46.0, 76.0].map { try color(image, x: 70, y: $0) }
             #expect((rows[0] != rows[1]) == alternates)
             #expect(rows[0] == rows[2])
+        }
+    }
+}
+
+/// A sidebar section: a 30 pt header at y 6, then two 20 pt red rows.
+@available(macOS 14.0, *)
+private struct SidebarSection: View {
+    @State var expanded: Bool
+    var collapsible = true
+    var headerHeight: CGFloat = 30
+
+    var body: some View {
+        List {
+            Section(isExpanded: $expanded) {
+                ForEach(0..<2, id: \.self) { _ in Color.red.frame(height: 20) }
+            } header: {
+                Color.clear.frame(height: 10)
+            }
+            .collapsible(collapsible)
+        }
+        .listStyle(.sidebar)
+        .environment(\.defaultMinListHeaderHeight, headerHeight)
+    }
+}
+
+@MainActor
+private func isDrawn(_ host: NSView, x: CGFloat, y: CGFloat) throws -> Bool {
+    try color(bitmap(of: host), x: x, y: y).alphaComponent > 0.9
+}
+
+/// Whether anything is drawn where the header's chevron goes.
+@MainActor
+private func hasChevron(_ host: NSView) throws -> Bool {
+    let image = try bitmap(of: host)
+    return try (108...124).contains { x in
+        try (13...29).contains { y in
+            try color(image, x: CGFloat(x), y: CGFloat(y)).alphaComponent > 0
+        }
+    }
+}
+
+@Test(.tags(.aigc))
+@MainActor
+@available(macOS 14.0, *)
+func collapsedSidebarSectionHidesItsRows() throws {
+    for expanded in [true, false] {
+        try withList(SidebarSection(expanded: expanded)) { _, host, _ in
+            #expect(try isDrawn(host, x: 70, y: 48) == expanded)
+            #expect(try hasChevron(host))
+        }
+    }
+}
+
+@Test(.tags(.aigc))
+@MainActor
+@available(macOS 14.0, *)
+func nonCollapsibleSectionKeepsItsRowsAndHasNoChevron() throws {
+    try withList(SidebarSection(expanded: false, collapsible: false)) { _, host, _ in
+        #expect(try isDrawn(host, x: 70, y: 48))
+        #expect(try !hasChevron(host))
+    }
+}
+
+@Test(.tags(.aigc))
+@MainActor
+@available(macOS 14.0, *)
+func headerHasTheMinimumHeaderHeight() throws {
+    try withList(SidebarSection(expanded: true, headerHeight: 50)) { _, host, _ in
+        #expect(try !isDrawn(host, x: 70, y: 48))
+        #expect(try isDrawn(host, x: 70, y: 68))
+    }
+}
+
+@Test(.disabled(if: attributeGraphVendor == .oag), .tags(.aigc))
+@MainActor
+@available(macOS 14.0, *)
+func chevronClickTogglesTheSection() throws {
+    try Semantics.v6.test {
+        try withList(SidebarSection(expanded: true)) { window, host, viewport in
+            for expanded in [false, true] {
+                try click(CGPoint(x: 116, y: 21), in: viewport, window: window)
+                RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.1))
+                host.layoutSubtreeIfNeeded()
+                #expect(try isDrawn(host, x: 70, y: 48) == expanded)
+            }
+        }
+    }
+}
+
+private final class Expansion: ObservableObject {
+    @Published var sections = [true, true]
+    var secondSectionAppearances = 0
+}
+
+/// Two sections whose rows have the same IDs: red ones, then blue ones.
+@available(macOS 14.0, *)
+private struct TwoSections: View {
+    @ObservedObject var model: Expansion
+    let inForEach: Bool
+
+    var body: some View {
+        List {
+            if inForEach {
+                ForEach(0..<2, id: \.self) { section($0) }
+            } else {
+                section(0)
+                section(1)
+            }
+        }
+        .listStyle(.sidebar)
+        .environment(\.defaultMinListHeaderHeight, 30)
+    }
+
+    private func section(_ number: Int) -> some View {
+        Section(isExpanded: $model.sections[number]) {
+            ForEach(0..<2, id: \.self) { _ in
+                (number == 0 ? Color.red : Color.blue)
+                    .frame(height: 20)
+                    .onAppear {
+                        if number == 1 { model.secondSectionAppearances += 1 }
+                    }
+            }
+        } header: {
+            Color.clear.frame(height: 10)
+        }
+    }
+}
+
+@MainActor
+private func update(_ host: NSView) {
+    RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.1))
+    host.layoutSubtreeIfNeeded()
+}
+
+@MainActor
+private func isBlue(_ host: NSView, y: CGFloat) throws -> Bool {
+    let image = try bitmap(of: host)
+    let scale = CGFloat(image.pixelsWide) / listSize.width
+    let pixel = try #require(image.colorAt(x: Int(70 * scale), y: Int(y * scale)))
+    return pixel.alphaComponent > 0.9 && pixel.blueComponent > pixel.redComponent + 0.4
+}
+
+// The binding changes from outside the list here, without a click.
+@Test(.tags(.aigc), arguments: [false, true])
+@MainActor
+@available(macOS 14.0, *)
+func collapsingASectionKeepsTheRowsOfTheNext(inForEach: Bool) throws {
+    let model = Expansion()
+    try withList(TwoSections(model: model, inForEach: inForEach), height: 180) { _, host, _ in
+        update(host)
+        #expect(try isBlue(host, y: 124))
+        #expect(model.secondSectionAppearances == 2)
+        model.sections[0] = false
+        update(host)
+        #expect(try isBlue(host, y: 80))
+        #expect(try isBlue(host, y: 102))
+        #expect(try !isDrawn(host, x: 70, y: 146))
+        #expect(model.secondSectionAppearances == 2)
+        model.sections[0] = true
+        update(host)
+        #expect(try !isBlue(host, y: 48))
+        #expect(try isDrawn(host, x: 70, y: 48))
+        #expect(try isBlue(host, y: 124))
+    }
+}
+
+@Test(.disabled(if: attributeGraphVendor == .oag), .tags(.aigc))
+@MainActor
+@available(macOS 14.0, *)
+func disabledListIgnoresTheChevron() throws {
+    try Semantics.v6.test {
+        try withList(SidebarSection(expanded: true).disabled(true)) { window, host, viewport in
+            try click(CGPoint(x: 116, y: 21), in: viewport, window: window)
+            update(host)
+            #expect(try isDrawn(host, x: 70, y: 48))
         }
     }
 }

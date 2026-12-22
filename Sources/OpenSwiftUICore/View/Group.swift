@@ -198,6 +198,7 @@ extension _ViewListOutputs {
         parent: _GraphValue<Parent>,
         footer: Attribute<Footer>,
         inputs: _ViewListInputs,
+        isExpanded: Attribute<Binding<Bool>?>? = nil,
         body: @escaping (_Graph, _ViewListInputs) -> _ViewListOutputs
     ) -> _ViewListOutputs where Parent: View, Footer: View {
         let options = inputs.options
@@ -214,6 +215,9 @@ extension _ViewListOutputs {
             headerInputs.options.insert(.isNonEmptyParent)
             headerInputs.traits = Attribute(SectionHeaderTrait(traits: headerInputs._traits))
             headerInputs.addTraitKey(IsSectionHeaderTraitKey.self)
+            if let isExpanded {
+                headerInputs.addExpansionTrait(isExpanded)
+            }
         }
         if options.contains(.resetHeaderStyleContext) {
             headerInputs.base.resetStyleContext()
@@ -229,6 +233,10 @@ extension _ViewListOutputs {
         if options.contains(.requiresDepthAndSections) {
             contentInputs.traits = Attribute(DepthTrait(traits: headerInputs._traits))
             contentInputs.addTraitKey(DepthTraitKey.self)
+        }
+        // The rows carry the binding too, so a list needs no section boundaries to hide them.
+        if let isExpanded, options.contains(.requiresNonEmptyGroupParent) {
+            contentInputs.addExpansionTrait(isExpanded)
         }
         let contentOutputs = body(.init(), contentInputs)
 
@@ -347,6 +355,26 @@ package struct SectionHeaderTrait: Rule {
         var traits = traits ?? .init()
         traits.isSectionHeader = true
         return traits
+    }
+}
+
+// MARK: - SectionExpansionTrait
+
+private struct SectionExpansionTrait: Rule {
+    @Attribute var isExpanded: Binding<Bool>?
+    @OptionalAttribute var traits: ViewTraitCollection?
+
+    var value: ViewTraitCollection {
+        var traits = traits ?? .init()
+        traits[IsExpandedTraitKey.self] = isExpanded
+        return traits
+    }
+}
+
+extension _ViewListInputs {
+    fileprivate mutating func addExpansionTrait(_ isExpanded: Attribute<Binding<Bool>?>) {
+        traits = Attribute(SectionExpansionTrait(isExpanded: isExpanded, traits: _traits))
+        addTraitKey(IsExpandedTraitKey.self)
     }
 }
 
