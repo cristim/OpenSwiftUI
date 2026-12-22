@@ -18,6 +18,17 @@ import AppKit
 #endif
 import OpenSwiftUI_SPI
 
+#if os(macOS)
+// Darling's AppKit has `current` read-only and a setter method; the macOS SDK has a settable property.
+private func setCurrentGraphicsContext(_ context: NSGraphicsContext?) {
+    #if OPENSWIFTUI_DARLING
+    NSGraphicsContext.setCurrent(context)
+    #else
+    NSGraphicsContext.current = context
+    #endif
+}
+#endif
+
 // MARK: - PlatformDrawable
 
 @_spi(DisplayList_ViewSystem)
@@ -113,9 +124,7 @@ public struct PlatformDrawableContent: @unchecked Sendable {
             // The bitmap context can have either vertical direction. Keep
             // AppKit's flipped flag in sync with the actual CGContext so
             // text layout and its glyph baseline use the same coordinates.
-            NSGraphicsContext.setCurrent(
-                NSGraphicsContext(cgContext: ctx, flipped: ctx.ctm.d < 0)
-            )
+            setCurrentGraphicsContext(NSGraphicsContext(cgContext: ctx, flipped: ctx.ctm.d < 0))
             #endif
             callback(size)
             cgContext.pop()

@@ -95,7 +95,8 @@ typedef NS_ENUM(NSInteger, NSTextHorizontalAlignment) {
 
 // NSTextTab
 typedef NSString * NSTextTabOptionKey NS_TYPED_ENUM API_AVAILABLE(macos(10.0), ios(7.0), tvos(9.0), watchos(2.0), visionos(1.0));
-#if !__has_include(<AppKit/NSTextTab.h>)
+// The macOS SDK declares it in NSParagraphStyle.h, Darling in a header of its own.
+#if !__has_include(<AppKit/NSTextTab.h>) && !__has_include(<AppKit/NSParagraphStyle.h>)
 OPENSWIFTUI_EXPORT NSTextTabOptionKey NSTabColumnTerminatorsAttributeName API_AVAILABLE(macos(10.0), ios(7.0), tvos(9.0), watchos(2.0), visionos(1.0)); // An attribute for NSTextTab options.  The value is NSCharacterSet.  The character set is used to determine the tab column terminating character.  The tab and newline characters are implied even if not included in the character set.
 
 OPENSWIFTUI_EXPORT API_AVAILABLE(macos(10.0), ios(7.0), tvos(9.0), watchos(2.0), visionos(1.0))
