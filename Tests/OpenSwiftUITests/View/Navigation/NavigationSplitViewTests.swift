@@ -290,6 +290,22 @@ extension SplitFixture {
     }
 }
 
+private let toggleSidebar = #selector(NSSplitViewController.toggleSidebar(_:))
+
+private final class KeyView: NSView {
+    override var acceptsFirstResponder: Bool { true }
+}
+
+// Sends the action as a menu item without a target does.
+@MainActor
+private func sendToggleSidebar(in window: NSWindow, from responder: NSView?) throws {
+    try #require(window.makeFirstResponder(responder))
+    let target = sequence(first: window.firstResponder ?? window, next: \.nextResponder).lazy.compactMap {
+        $0.responds(to: toggleSidebar) ? $0 : $0.supplementalTarget(forAction: toggleSidebar, sender: nil)
+    }.first
+    try #require(target as? NSSplitViewController).toggleSidebar(nil)
+}
+
 @MainActor
 @Suite(.disabled(if: attributeGraphVendor == .oag), .tags(.aigc))
 struct NavigationSplitViewTests {
@@ -666,6 +682,78 @@ struct NavigationSplitViewTests {
         fixture.settle { false }
         #expect(fixture.sidebarWidth == 180)
         #expect(store.writes.isEmpty)
+    }
+
+    @Test(arguments: ["column", "sibling"])
+    @available(macOS 13.0, *)
+    func toggleSidebarFromTheContentView(focus: String) throws {
+        let store = VisibilityStore(.all)
+        let fixture = SplitFixture(rootView: BoundColumns(store: store, recorder: Recorder()))
+        defer { fixture.window.close() }
+        fixture.settle { fixture.isSidebarCollapsed != nil }
+        let detail = try #require(fixture.splitView?.arrangedSubviews.last?.subviews.first)
+        let view = KeyView()
+        (focus == "column" ? detail : fixture.host).addSubview(view)
+
+        try sendToggleSidebar(in: fixture.window, from: view)
+        fixture.settle { !store.writes.isEmpty }
+        #expect(fixture.isSidebarCollapsed == true)
+        #expect(store.writes == [.detailOnly])
+    }
+
+    @Test
+    @available(macOS 13.0, *)
+    func toggleSidebarWithTheWindowAsFirstResponder() throws {
+        _ = NSApplication.shared
+        let store = VisibilityStore(.all)
+        let controller = WindowController(NSHostingController(
+            rootView: BoundColumns(store: store, recorder: Recorder())
+        ), item: SceneList.Item(
+            value: .settings(AnyView(EmptyView())), id: .string("split"), version: .init(), environment: .init()
+        ))
+        let window = try #require(controller.window)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.setContentSize(NSSize(width: 800, height: 400))
+        let end = Date().addingTimeInterval(3)
+        while descendants(of: NSSplitView.self, in: controller.hostingVC.host).isEmpty && Date() < end {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.02))
+        }
+
+        try sendToggleSidebar(in: window, from: nil)
+        RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        #expect(store.writes == [.detailOnly])
+    }
+
+    @Test
+    @available(macOS 13.0, *)
+    func onlyToggleSidebarAndOnlyTheContentViewFindTheSplitView() throws {
+        let fixture = SplitFixture(rootView: BoundColumns(store: VisibilityStore(.all), recorder: Recorder()))
+        defer { fixture.window.close() }
+        fixture.settle { fixture.splitView != nil }
+        let controller = try #require(fixture.splitView?.delegate as? NSSplitViewController)
+        let host = fixture.host
+
+        #expect(host.supplementalTarget(forAction: toggleSidebar, sender: nil) as? NSSplitViewController === controller)
+        #expect(host.supplementalTarget(forAction: Selector(("otherAction:")), sender: nil) == nil)
+        let container = NSView(frame: host.frame)
+        fixture.window.contentView = container
+        container.addSubview(host)
+        #expect(host.supplementalTarget(forAction: toggleSidebar, sender: nil) == nil)
+    }
+
+    @Test
+    func withoutASidebarThereIsNoTarget() {
+        let fixture = SplitFixture(rootView: Color.red)
+        defer { fixture.window.close() }
+        fixture.settle { false }
+        #expect(fixture.host.supplementalTarget(forAction: toggleSidebar, sender: nil) == nil)
+
+        let controller = NSSplitViewController()
+        let child = NSViewController()
+        child.view = NSView()
+        controller.addSplitViewItem(NSSplitViewItem(viewController: child))
+        #expect(sidebarTarget(forAction: toggleSidebar, in: controller.view) == nil)
     }
 }
 #endif

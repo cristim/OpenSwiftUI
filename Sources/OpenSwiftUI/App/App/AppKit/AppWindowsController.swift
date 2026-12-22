@@ -204,6 +204,14 @@ final class WindowController<Content>: NSWindowController where Content: View {
 
     override var windowNibName: NSNib.Name? { "" }
 
+    // With the window as first responder the chain skips its content view and comes here.
+    override func supplementalTarget(forAction action: Selector, sender: Any?) -> Any? {
+        if let target = sidebarTarget(forAction: action, in: hostingVC.host) {
+            return target
+        }
+        return super.supplementalTarget(forAction: action, sender: sender)
+    }
+
     let hostingVC: NSHostingController<Content>
 
     let item: SceneList.Item

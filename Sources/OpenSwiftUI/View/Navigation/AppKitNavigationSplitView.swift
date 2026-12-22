@@ -70,6 +70,25 @@ nonisolated struct AppKitNavigationSplitView<Sidebar: View, Detail: View>: NSVie
     }
 }
 
+/// The object in `view` that answers an action sent to nil from outside a split view's columns:
+/// for `toggleSidebar:`, the first split view controller with a sidebar.
+@preconcurrency
+@MainActor
+func sidebarTarget(forAction action: Selector, in view: NSView) -> NSSplitViewController? {
+    guard action == #selector(NSSplitViewController.toggleSidebar(_:)) else { return nil }
+    if let splitView = view as? NSSplitView,
+       let controller = splitView.delegate as? NSSplitViewController,
+       controller.splitViewItems.contains(where: { $0.behavior == .sidebar }) {
+        return controller
+    }
+    for subview in view.subviews {
+        if let controller = sidebarTarget(forAction: action, in: subview) {
+            return controller
+        }
+    }
+    return nil
+}
+
 /// Remembers that the user moved the divider, which the resize notification cannot tell.
 private final class ColumnSplitView: NSSplitView {
     private(set) var userMovedDivider = false
@@ -130,7 +149,8 @@ final class AppKitSplitViewCoordinator: NSObject {
         NotificationCenter.default.addObserver(
             self,
             selector: #selector(splitViewDidResize(_:)),
-            name: NSSplitView.didResizeSubviewsNotification,
+            // Darling's AppKit declares the constant as a plain string.
+            name: NSNotification.Name("NSSplitViewDidResizeSubviewsNotification"),
             object: splitView
         )
         return view
