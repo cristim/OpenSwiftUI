@@ -79,6 +79,18 @@ where Value == Rows.TableRowValue, Value == Columns.TableRowValue {
         self.sorting = TableSorting(sortOrder)
     }
 
+    public init<Data: RandomAccessCollection, Sort: SortComparator>(
+        _ data: Data,
+        selection: Binding<Set<Value.ID>>,
+        sortOrder: Binding<[Sort]>,
+        @TableColumnBuilder<Value, Sort> columns: () -> Columns
+    ) where Rows == TableForEachContent<Data>, Columns.TableRowValue == Data.Element, Data.Element == Sort.Compared {
+        self.rows = TableForEachContent(data: data)
+        self.columns = columns()
+        self.selection = selection
+        self.sorting = TableSorting(sortOrder)
+    }
+
     @MainActor
     public var body: some View {
         TableContent(values: rows._tableRows(), columns: columns._tableColumns(),
