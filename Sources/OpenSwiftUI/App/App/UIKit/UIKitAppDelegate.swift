@@ -577,10 +577,16 @@ extension AppSceneDelegate: AppGraphObserver {
     func scenesDidChange(phaseChanged: Bool) {
         Update.begin()
         defer { Update.end() }
-        let item = sceneItem()
+        // Heard on every change of the app graph, also after the app's state
+        // removed this scene, where sceneItem() would trap.
+        let items = AppGraph.shared?.rootSceneList?.items ?? []
+        guard let item = items.first(where: { $0.id == sceneItemID }) else {
+            return
+        }
         guard phaseChanged || item.version != lastVersion else {
             return
         }
+        lastVersion = item.version
         let view = item.value.view
         if let window,
            let rootVC = window.rootViewController as? UIHostingController<ModifiedContent<AnyView, RootModifier>> {
