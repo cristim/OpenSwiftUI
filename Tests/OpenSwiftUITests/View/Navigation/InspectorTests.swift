@@ -35,6 +35,17 @@ private struct Inspected: View {
     }
 }
 
+@available(macOS 14.0, *)
+private struct WidthInspected: View {
+    let store: PresentationStore
+
+    var body: some View {
+        Color.red.inspector(isPresented: store.binding) {
+            Color.blue.inspectorColumnWidth(min: 200, ideal: 320, max: 400)
+        }
+    }
+}
+
 extension SplitFixture {
     fileprivate var isInspectorCollapsed: Bool? {
         guard let splitView, let inspector = splitView.arrangedSubviews.last else { return nil }
@@ -121,6 +132,48 @@ struct InspectorTests {
         fixture.host.rootView = Inspected(name: "d", store: store)
         fixture.settle { fixture.toolbarItemCount == 0 }
         #expect(fixture.toolbarItemCount == 0)
+    }
+
+    @Test
+    @available(macOS 14.0, *)
+    func widthAppliesAtFirstOpen() throws {
+        let store = PresentationStore(false)
+        let fixture = SplitFixture(rootView: WidthInspected(store: store))
+        defer { fixture.window.close() }
+        fixture.settle { fixture.isInspectorCollapsed != nil }
+
+        store.value = true
+        fixture.host.rootView = WidthInspected(store: store)
+        fixture.settle { fixture.inspectorWidth == 320 }
+        #expect(fixture.inspectorWidth == 320)
+        let controller = try #require(fixture.splitView?.delegate as? NSSplitViewController)
+        #expect(controller.splitViewItems[1].minimumThickness == 200)
+        #expect(controller.splitViewItems[1].maximumThickness == 400)
+        #expect(store.writes.isEmpty)
+    }
+
+    @Test(arguments: ["inspector", "splitView"])
+    @available(macOS 14.0, *)
+    func nestedWidthDoesNotSizeTheOuterInspector(container: String) throws {
+        let fixture = SplitFixture(rootView: Color.red.inspector(isPresented: .constant(true)) {
+            if container == "inspector" {
+                Color.blue.inspector(isPresented: .constant(true)) {
+                    Color.green.inspectorColumnWidth(min: 100, ideal: 120)
+                }
+            } else {
+                NavigationSplitView {
+                    Color.blue.inspectorColumnWidth(min: 100, ideal: 120)
+                } detail: {
+                    Color.green
+                }
+            }
+        })
+        defer { fixture.window.close() }
+
+        fixture.settle { false }
+        let controller = try #require(fixture.splitView?.delegate as? NSSplitViewController)
+        #expect(controller.splitViewItems[1].minimumThickness == 270)
+        #expect(fixture.inspectorWidth == 270)
     }
 
     @Test

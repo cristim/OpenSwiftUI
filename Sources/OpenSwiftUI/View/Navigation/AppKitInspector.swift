@@ -22,6 +22,11 @@ nonisolated struct AppKitInspector<Content: View, Inspector: View>: NSViewRepres
         self._isPresented = isPresented
     }
 
+    // An inspector nested in another one must not size it.
+    static func _modifyBridgedViewInputs(_ inputs: inout _ViewInputs) {
+        inputs.preferences.remove(InspectorColumnWidthKey.self)
+    }
+
     @MainActor
     func makeCoordinator() -> AppKitInspectorCoordinator {
         AppKitInspectorCoordinator()
@@ -89,6 +94,14 @@ final class AppKitInspectorCoordinator: AppKitSidePaneCoordinator {
         // A hidden hosting view withdraws its preferences, so a closed inspector has no toolbar items.
         panes[sideIndex].host.isHiddenForReuse = !isPresented
         return view
+    }
+
+    override func root(_ content: AnyView, pane: Int) -> AnyView {
+        // The request of the content beside the inspector is not for it.
+        guard pane == sideIndex else { return content }
+        return AnyView(content.onPreferenceChange(InspectorColumnWidthKey.self) { [weak self] width in
+            self?.setSideWidth(width)
+        })
     }
 
     func update(isPresented: Binding<Bool>) {
