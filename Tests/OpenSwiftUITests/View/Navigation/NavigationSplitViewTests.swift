@@ -1,0 +1,267 @@
+// Copyright (C) 2026 Lubos Dolezel
+
+#if os(macOS)
+import AppKit
+import OpenAttributeGraphShims
+import OpenSwiftUI
+import OpenSwiftUITestsSupport
+import Testing
+
+@MainActor
+private func descendants<View: NSView>(of type: View.Type, in view: NSView) -> [View] {
+    ((view as? View).map { [$0] } ?? []) + view.subviews.flatMap { descendants(of: type, in: $0) }
+}
+
+@MainActor
+private struct SplitFixture<Content: View> {
+    let window: NSWindow
+    let host: NSHostingView<Content>
+
+    init(rootView: Content) {
+        _ = NSApplication.shared
+        let frame = CGRect(x: 0, y: 0, width: 800, height: 400)
+        window = NSWindow(contentRect: frame, styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        host = NSHostingView(rootView: rootView)
+        host.sizingOptions = []
+        host.frame = frame
+        window.contentView = host
+    }
+
+    var splitView: NSSplitView? {
+        descendants(of: NSSplitView.self, in: host).first
+    }
+
+    func settle(until condition: () -> Bool) {
+        let end = Date().addingTimeInterval(3)
+        repeat {
+            host.layoutSubtreeIfNeeded()
+            descendants(of: NSView.self, in: host).forEach { $0.layoutSubtreeIfNeeded() }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.02))
+        } while !condition() && Date() < end
+    }
+}
+
+private final class Recorder {
+    var sidebar = ""
+    var detail = ""
+    var parentBodies = 0
+    var change: (() -> Void)?
+}
+
+private struct LabelKey: EnvironmentKey {
+    static var defaultValue: String { "none" }
+}
+
+extension EnvironmentValues {
+    fileprivate var splitLabel: String {
+        get { self[LabelKey.self] }
+        set { self[LabelKey.self] = newValue }
+    }
+}
+
+private struct EnvironmentReader: View {
+    @Environment(\.splitLabel) private var label
+    let report: (String) -> Void
+
+    var body: some View {
+        report(label)
+        return Color.red
+    }
+}
+
+private struct ValueReader: View {
+    let value: String
+    let report: (String) -> Void
+
+    var body: some View {
+        report(value)
+        return Color.red
+    }
+}
+
+@available(macOS 13.0, *)
+private struct Columns: View {
+    var name: String
+    let recorder: Recorder
+
+    var body: some View {
+        NavigationSplitView {
+            ValueReader(value: "sidebar \(name)") { recorder.sidebar = $0 }
+        } detail: {
+            ValueReader(value: "detail \(name)") { recorder.detail = $0 }
+        }
+    }
+}
+
+@available(macOS 13.0, *)
+private struct EnvironmentColumns: View {
+    let recorder: Recorder
+
+    var body: some View {
+        recorder.parentBodies += 1
+        return NavigationSplitView {
+            EnvironmentReader { recorder.sidebar = $0 }
+        } detail: {
+            EnvironmentReader { recorder.detail = $0 }
+        }
+    }
+}
+
+@available(macOS 13.0, *)
+private struct EnvironmentSource: View {
+    @State private var label = "initial"
+    let recorder: Recorder
+
+    var body: some View {
+        EnvironmentColumns(recorder: recorder)
+            .environment(\.splitLabel, label)
+            .onAppear { recorder.change = { label = "changed" } }
+    }
+}
+
+private struct Writer: View {
+    @Binding var count: Int
+    let recorder: Recorder
+
+    var body: some View {
+        Color.red.onAppear { recorder.change = { count += 1 } }
+    }
+}
+
+private struct Reader: View {
+    @Binding var count: Int
+    let recorder: Recorder
+
+    var body: some View {
+        recorder.detail = "\(count)"
+        return Color.blue
+    }
+}
+
+@available(macOS 13.0, *)
+private struct SharedState: View {
+    @State private var count = 0
+    let recorder: Recorder
+
+    var body: some View {
+        // The parent only passes the binding on.
+        NavigationSplitView {
+            Writer(count: $count, recorder: recorder)
+        } detail: {
+            Reader(count: $count, recorder: recorder)
+        }
+    }
+}
+
+@MainActor
+@Suite(.disabled(if: attributeGraphVendor == .oag), .tags(.aigc))
+struct NavigationSplitViewTests {
+    @Test
+    @available(macOS 13.0, *)
+    func columnsFollowTheParent() throws {
+        let recorder = Recorder()
+        let fixture = SplitFixture(rootView: Columns(name: "first", recorder: recorder))
+        defer { fixture.window.close() }
+
+        fixture.settle { recorder.sidebar == "sidebar first" && recorder.detail == "detail first" }
+        #expect(try #require(fixture.splitView).arrangedSubviews.count == 2)
+        // With other sizing options a column's content would constrain the split view.
+        for column in try #require(fixture.splitView).arrangedSubviews {
+            #expect(descendants(of: NSHostingView<AnyView>.self, in: column).first?.sizingOptions == [])
+        }
+
+        fixture.host.rootView = Columns(name: "second", recorder: recorder)
+        fixture.settle { recorder.sidebar == "sidebar second" && recorder.detail == "detail second" }
+        #expect(recorder.sidebar == "sidebar second")
+        #expect(recorder.detail == "detail second")
+    }
+
+    @Test
+    @available(macOS 13.0, *)
+    func environmentChangeAloneReachesTheColumns() throws {
+        let recorder = Recorder()
+        let fixture = SplitFixture(rootView: EnvironmentSource(recorder: recorder))
+        defer { fixture.window.close() }
+
+        fixture.settle { recorder.detail == "initial" && recorder.change != nil }
+        let parentBodies = recorder.parentBodies
+        try #require(recorder.change)()
+        fixture.settle { recorder.sidebar == "changed" && recorder.detail == "changed" }
+        #expect(recorder.sidebar == "changed")
+        #expect(recorder.detail == "changed")
+        #expect(recorder.parentBodies == parentBodies)
+    }
+
+    @Test
+    @available(macOS 13.0, *)
+    func columnsShareStateTheParentDoesNotRead() throws {
+        let recorder = Recorder()
+        let fixture = SplitFixture(rootView: SharedState(recorder: recorder))
+        defer { fixture.window.close() }
+
+        fixture.settle { recorder.detail == "0" && recorder.change != nil }
+        try #require(recorder.change)()
+        fixture.settle { recorder.detail == "1" }
+        #expect(recorder.detail == "1")
+    }
+
+    @Test
+    @available(macOS 13.0, *)
+    func toolbarItemsOfBothColumnsReachTheWindow() {
+        let fixture = SplitFixture(rootView: NavigationSplitView {
+            Color.red.toolbar { ToolbarItem { Color.blue.frame(width: 20, height: 20) } }
+        } detail: {
+            Color.red.toolbar { ToolbarItem { Color.blue.frame(width: 20, height: 20) } }
+        })
+        defer { fixture.window.close() }
+
+        fixture.settle { fixture.window.toolbar?.items.count == 2 }
+        #expect(fixture.window.toolbar?.items.count == 2)
+    }
+
+    @Test
+    @available(macOS 13.0, *)
+    func unspecifiedProposalHasADefaultSize() throws {
+        let fixture = SplitFixture(rootView: NavigationSplitView {
+            Color.red
+        } detail: {
+            Color.blue
+        }.fixedSize())
+        defer { fixture.window.close() }
+
+        fixture.settle { fixture.splitView?.frame.size == CGSize(width: 900, height: 450) }
+        #expect(try #require(fixture.splitView).frame.size == CGSize(width: 900, height: 450))
+    }
+
+    @Test
+    @available(macOS 13.0, *)
+    func removedSplitViewReleasesItsColumns() {
+        struct Removable: View {
+            var shown: Bool
+
+            var body: some View {
+                if shown {
+                    NavigationSplitView {
+                        Color.red
+                    } detail: {
+                        Color.blue
+                    }
+                }
+            }
+        }
+        let fixture = SplitFixture(rootView: Removable(shown: true))
+        defer { fixture.window.close() }
+        weak var column: NSView?
+        autoreleasepool {
+            fixture.settle { fixture.splitView != nil }
+            column = fixture.splitView?.arrangedSubviews.first?.subviews.first
+        }
+        #expect(column != nil)
+
+        fixture.host.rootView = Removable(shown: false)
+        fixture.settle { column == nil }
+        #expect(column == nil)
+    }
+}
+#endif
