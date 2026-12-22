@@ -87,6 +87,7 @@ extension SceneList {
         var unifiedToolbarShowsTitle: Bool?
         var windowLevel: WindowLevelRole?
         var isMovableByBackground: Bool?
+        var windowShouldClose: (() -> Bool)?
         // var restorationBehavior: SceneRestorationBehavior.Role
         // var windowManagerRole: WindowManagerRole
         #if os(iOS) || os(visionOS)

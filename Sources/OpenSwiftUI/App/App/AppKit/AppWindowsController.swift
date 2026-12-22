@@ -145,8 +145,12 @@ final class AppWindowsController {
         // Only the root asks: a nested host that did would keep its values from the root.
         hostingController.host.viewGraph.addPreference(FocusedValueList.Key.self)
         let windowController = WindowController(hostingController, item: item)
-        guard let window = windowController.window else {
+        guard let window = windowController.window as? SceneWindow else {
             preconditionFailure("loadWindow() made no window")
+        }
+        let sceneID = item.id
+        window.mayClose = { [weak self] in
+            self?.mayCloseWindow(of: sceneID) ?? true
         }
         // The window controller owns the window.
         window.isReleasedWhenClosed = false
@@ -181,6 +185,17 @@ final class AppWindowsController {
             host: hostingController.host
         ))
         windowController.showWindow(nil)
+    }
+
+    private func mayCloseWindow(of sceneID: SceneID) -> Bool {
+        // The window's own item is from its creation; the closure of the newest App.body is asked.
+        let shouldClose = Update.ensure {
+            // A state change made just before may still be pending.
+            graph.flushTransactions()
+            return graph.rootSceneList?.items.first { $0.id == sceneID }?.windowShouldClose
+        }
+        // Called outside the update, so that it may change state.
+        return shouldClose?() ?? true
     }
 
     private func windowWillClose(_ key: Int) {
@@ -322,7 +337,7 @@ final class WindowController<Content>: NSWindowController where Content: View {
     let item: SceneList.Item
 
     override func loadWindow() {
-        window = NSWindow(contentViewController: hostingVC)
+        window = SceneWindow(contentViewController: hostingVC)
     }
 
     override func windowDidLoad() {
@@ -393,6 +408,20 @@ final class WindowController<Content>: NSWindowController where Content: View {
         let topLeft = CGPoint(x: previous.minX + 20, y: previous.maxY - 20)
         let frame = CGRect(origin: CGPoint(x: topLeft.x, y: topLeft.y - size.height), size: size)
         return visibleFrame.contains(frame) ? topLeft : CGPoint(x: visibleFrame.minX, y: visibleFrame.maxY)
+    }
+}
+
+// MARK: - SceneWindow
+
+/// performClose(_:) asks the window itself when its delegate has no answer, so an app's delegate stays in place.
+@preconcurrency
+@MainActor
+final class SceneWindow: NSWindow {
+    var mayClose: (@MainActor () -> Bool)?
+
+    @objc
+    func windowShouldClose(_ sender: Any?) -> Bool {
+        mayClose?() ?? true
     }
 }
 
