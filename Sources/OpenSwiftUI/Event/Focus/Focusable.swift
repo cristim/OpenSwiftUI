@@ -189,6 +189,7 @@ final class AppKitFocusBinding {
 private struct FocusableModifier: ViewModifier {
     @Environment(\.appKitDeleteAction) private var deleteAction
     @Environment(\.appKitExitAction) private var exitAction
+    @Environment(\.focusEffectDisabled) private var focusEffectDisabled
     @FocusState private var focused: Bool
     var isFocusable: Bool
     var interactions: FocusInteractions
@@ -208,7 +209,8 @@ private struct FocusableModifier: ViewModifier {
                     isFocusable: isFocusable,
                     interactions: interactions,
                     deleteAction: deleteAction,
-                    exitAction: exitAction
+                    exitAction: exitAction,
+                    focusEffectDisabled: focusEffectDisabled
                 )
                 .transformEnvironment(\.focusObservers) { observers in
                     if let observer {
@@ -225,6 +227,7 @@ private struct FocusResponder: NSViewRepresentable {
     var interactions: FocusInteractions
     var deleteAction: (() -> Void)?
     var exitAction: (() -> Void)?
+    var focusEffectDisabled: Bool
 
     static func _modifyBridgedViewInputs(_ inputs: inout _ViewInputs) {
         inputs.preferences.keys = PreferenceKeys()
@@ -243,18 +246,27 @@ private struct FocusResponder: NSViewRepresentable {
             interactions: interactions,
             request: context.environment.observedFocusRequest,
             deleteAction: enabled ? deleteAction : nil,
-            exitAction: enabled ? exitAction : nil
+            exitAction: enabled ? exitAction : nil,
+            focusEffectDisabled: focusEffectDisabled
         )
     }
 
     static func dismantleNSView(_ view: ResponderView, coordinator: ()) {
-        view.configure(isFocusable: false, interactions: [], request: nil, deleteAction: nil, exitAction: nil)
+        view.configure(
+            isFocusable: false,
+            interactions: [],
+            request: nil,
+            deleteAction: nil,
+            exitAction: nil,
+            focusEffectDisabled: false
+        )
     }
 
     final class ResponderView: NSView {
         private var isFocusable = false
         private var interactions: FocusInteractions = []
         private var deleteAction: (() -> Void)?
+        private var disablesFocusEffect = false
         private lazy var focus = AppKitFocusBinding(view: self)
 
         // The Darling SDK imports this Objective-C selector as a method.
@@ -275,10 +287,12 @@ private struct FocusResponder: NSViewRepresentable {
 
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
-        override var focusRingMaskBounds: NSRect { bounds }
+        override var focusRingMaskBounds: NSRect { disablesFocusEffect ? .zero : bounds }
 
         override func drawFocusRingMask() {
-            NSBezierPath(rect: bounds).fill()
+            if !disablesFocusEffect {
+                NSBezierPath(rect: bounds).fill()
+            }
         }
 
         override func viewDidMoveToWindow() {
@@ -290,14 +304,14 @@ private struct FocusResponder: NSViewRepresentable {
         override func becomeFirstResponder() -> Bool {
             guard isFocusable, super.becomeFirstResponder() else { return false }
             focus.reportFocus(true)
-            setKeyboardFocusRingNeedsDisplay(bounds)
+            if !disablesFocusEffect { setKeyboardFocusRingNeedsDisplay(bounds) }
             return true
         }
 
         override func resignFirstResponder() -> Bool {
             guard super.resignFirstResponder() else { return false }
             focus.reportFocus(false)
-            setKeyboardFocusRingNeedsDisplay(bounds)
+            if !disablesFocusEffect { setKeyboardFocusRingNeedsDisplay(bounds) }
             return true
         }
 
@@ -342,9 +356,14 @@ private struct FocusResponder: NSViewRepresentable {
             interactions: FocusInteractions,
             request: FocusRequest?,
             deleteAction: (() -> Void)?,
-            exitAction: (() -> Void)?
+            exitAction: (() -> Void)?,
+            focusEffectDisabled: Bool
         ) {
             self.deleteAction = deleteAction
+            if self.disablesFocusEffect != focusEffectDisabled {
+                self.disablesFocusEffect = focusEffectDisabled
+                setKeyboardFocusRingNeedsDisplay(bounds)
+            }
             if self.isFocusable != isFocusable || self.interactions != interactions {
                 self.isFocusable = isFocusable
                 self.interactions = interactions
