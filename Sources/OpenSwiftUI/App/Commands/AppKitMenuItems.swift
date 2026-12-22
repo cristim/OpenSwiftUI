@@ -17,7 +17,13 @@ import OpenSwiftUICore
 // MARK: - MenuEntry
 
 enum MenuEntry {
-    case item(title: String, shortcut: KeyboardShortcut?, isEnabled: Bool, action: () -> Void)
+    enum Action {
+        case perform(() -> Void)
+        /// Sent to nil, for the responder chain to answer.
+        case send(Selector)
+    }
+
+    case item(title: String, shortcut: KeyboardShortcut?, isEnabled: Bool, action: Action)
     case separator
 }
 
@@ -141,7 +147,7 @@ private struct MenuButtonEntry<Label: View>: Rule {
         guard let title = list.items.lazy.compactMap({ $0.text?.string }).first, !title.isEmpty else {
             return []
         }
-        return [.item(title: title, shortcut: shortcut, isEnabled: isEnabled, action: modifier.action)]
+        return [.item(title: title, shortcut: shortcut, isEnabled: isEnabled, action: .perform(modifier.action))]
     }
 }
 
