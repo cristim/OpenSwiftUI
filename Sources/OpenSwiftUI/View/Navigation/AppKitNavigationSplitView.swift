@@ -127,7 +127,7 @@ private func maximumThickness(_ width: CGFloat?) -> CGFloat {
 @preconcurrency
 @MainActor
 class AppKitSidePaneCoordinator: NSObject {
-    let controller = NSSplitViewController()
+    private(set) lazy var controller: NSSplitViewController = self.makeController()
     private(set) var panes: [NSHostingController<AnyView>] = []
     private(set) var sideItem: NSSplitViewItem!
     private let splitView = ColumnSplitView(frame: .zero)
@@ -141,6 +141,8 @@ class AppKitSidePaneCoordinator: NSObject {
     var sideIndex: Int { 0 }
 
     var defaultWidth: SplitColumnWidth { SplitColumnWidth(min: 140, ideal: 200, max: nil) }
+
+    func makeController() -> NSSplitViewController { NSSplitViewController() }
 
     func root(_ content: AnyView, pane: Int) -> AnyView { content }
 

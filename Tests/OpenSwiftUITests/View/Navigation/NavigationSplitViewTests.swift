@@ -9,12 +9,12 @@ import OpenSwiftUITestsSupport
 import Testing
 
 @MainActor
-private func descendants<View: NSView>(of type: View.Type, in view: NSView) -> [View] {
+func descendants<View: NSView>(of type: View.Type, in view: NSView) -> [View] {
     ((view as? View).map { [$0] } ?? []) + view.subviews.flatMap { descendants(of: type, in: $0) }
 }
 
 @MainActor
-private struct SplitFixture<Content: View> {
+struct SplitFixture<Content: View> {
     let window: NSWindow
     let host: NSHostingView<Content>
 
@@ -71,7 +71,7 @@ private struct EnvironmentReader: View {
     }
 }
 
-private struct ValueReader: View {
+struct ValueReader: View {
     let value: String
     let report: (String) -> Void
 
@@ -292,13 +292,13 @@ extension SplitFixture {
 
 private let toggleSidebar = #selector(NSSplitViewController.toggleSidebar(_:))
 
-private final class KeyView: NSView {
+final class KeyView: NSView {
     override var acceptsFirstResponder: Bool { true }
 }
 
 // Sends the action as a menu item without a target does.
 @MainActor
-private func sendToggleSidebar(in window: NSWindow, from responder: NSView?) throws {
+func sendToggleSidebar(in window: NSWindow, from responder: NSView?) throws {
     try #require(window.makeFirstResponder(responder))
     let target = sequence(first: window.firstResponder ?? window, next: \.nextResponder).lazy.compactMap {
         $0.responds(to: toggleSidebar) ? $0 : $0.supplementalTarget(forAction: toggleSidebar, sender: nil)
