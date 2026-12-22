@@ -176,7 +176,17 @@ final class WindowController<Content>: NSWindowController where Content: View {
 
     override func windowDidLoad() {
         super.windowDidLoad()
+        applySceneProperties()
         sizeAndPlaceWindow()
+    }
+
+    private func applySceneProperties() {
+        guard let window else {
+            return
+        }
+        if case let .windowGroup(configuration) = item.value, let title = configuration.title {
+            window.title = title.resolveString(in: item.environment)
+        }
     }
 
     private func sizeAndPlaceWindow() {
