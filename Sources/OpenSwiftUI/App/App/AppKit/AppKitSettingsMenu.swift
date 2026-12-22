@@ -24,13 +24,21 @@ final class SettingsMenuTarget: NSObject {
 // MARK: - makeSettingsMainMenu
 
 /// The main menu of an app with a Settings scene: an app menu with an item that
-/// opens the settings window and one that quits.
+/// opens the settings window, unless the scene's commands are removed, and one
+/// that quits.
 @preconcurrency
 @MainActor
-func makeSettingsMainMenu(appName: String, target: AnyObject, action: Selector) -> NSMenu {
+func makeSettingsMainMenu(
+    appName: String,
+    showsSettings: Bool,
+    target: AnyObject,
+    action: Selector
+) -> NSMenu {
     let appMenu = NSMenu(title: appName)
-    appMenu.addItem(withTitle: "Settings\u{2026}", action: action, keyEquivalent: ",").target = target
-    appMenu.addItem(.separator())
+    if showsSettings {
+        appMenu.addItem(withTitle: "Settings\u{2026}", action: action, keyEquivalent: ",").target = target
+        appMenu.addItem(.separator())
+    }
     appMenu.addItem(
         withTitle: "Quit \(appName)",
         action: #selector(NSApplication.terminate(_:)),

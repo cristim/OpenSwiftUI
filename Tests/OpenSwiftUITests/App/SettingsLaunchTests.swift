@@ -19,6 +19,13 @@ struct SettingsLaunchTests {
         }
     }
 
+    private struct RemovedCommandsApp: App {
+        var body: some Scene {
+            Settings { EmptyView() }
+                .commandsRemoved()
+        }
+    }
+
     private final class RejectingDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
             false
@@ -54,6 +61,17 @@ struct SettingsLaunchTests {
         application.mainMenu = nil
         _ = launch(SettingsApp())
         _ = try settingsItem()
+    }
+
+    @Test
+    func launchLeavesOutTheItemOfRemovedCommands() throws {
+        let application = NSApplication.shared
+        let previousMenu = application.mainMenu
+        defer { application.mainMenu = previousMenu }
+        application.mainMenu = nil
+        _ = launch(RemovedCommandsApp())
+        let appMenu = try #require(application.mainMenu?.items.first?.submenu)
+        #expect(appMenu.items.map(\.action) == [#selector(NSApplication.terminate(_:))])
     }
 
     @Test
