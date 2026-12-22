@@ -92,7 +92,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate {
             Log.runtimeIssues("The app has its own main menu, so no menu item opens its Settings scene")
             return
         }
-        application.mainMenu = makeSettingsMainMenu(
+        application.mainMenu = makeMainMenu(
             appName: currentAppName(),
             showsSettings: showsSettings,
             target: settingsMenuTarget,
