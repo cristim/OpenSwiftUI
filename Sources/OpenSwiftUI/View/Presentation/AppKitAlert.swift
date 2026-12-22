@@ -132,6 +132,10 @@ private struct AlertHost<Actions: View>: NSViewRepresentable {
     var buttons: [Alert.Button]
     var actions: Actions?
 
+    static func _modifyBridgedViewInputs(_ inputs: inout _ViewInputs) {
+        inputs.preferences.keys = PreferenceKeys()
+    }
+
     func makeNSView(context: Context) -> AnchorView {
         AnchorView()
     }

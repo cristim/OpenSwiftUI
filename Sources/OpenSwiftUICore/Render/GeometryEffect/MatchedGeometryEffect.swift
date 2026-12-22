@@ -131,6 +131,10 @@ extension _ViewInputs {
             self[MatchedGeometryScope.self] = MatchedGeometryScope(inputs: self)
         }
     }
+
+    package mutating func resetMatchedGeometryScope() {
+        self[MatchedGeometryScope.self] = nil
+    }
 }
 
 // MARK: - _MatchedGeometryEffect
