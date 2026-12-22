@@ -263,5 +263,23 @@ struct NavigationSplitViewTests {
         fixture.settle { column == nil }
         #expect(column == nil)
     }
+
+    @Test
+    @available(macOS 13.0, *)
+    func styledViewKeepsItsContent() {
+        let recorder = Recorder()
+        let plain = Recorder()
+        let fixture = SplitFixture(rootView: VStack {
+            Columns(name: "balanced", recorder: recorder)
+                .navigationSplitViewStyle(.balanced)
+            ValueReader(value: "styled") { plain.sidebar = $0 }
+                .navigationSplitViewStyle(.prominentDetail)
+        })
+        defer { fixture.window.close() }
+
+        fixture.settle { recorder.detail == "detail balanced" && plain.sidebar == "styled" }
+        #expect(recorder.detail == "detail balanced")
+        #expect(plain.sidebar == "styled")
+    }
 }
 #endif
