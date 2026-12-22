@@ -98,7 +98,6 @@ private struct AppKitColorWell: NSViewRepresentable {
     static func dismantleNSView(_ well: NSColorWell, coordinator: Coordinator) {
         well.deactivate()
         well.target = nil
-        well.action = nil
     }
 
     @MainActor
