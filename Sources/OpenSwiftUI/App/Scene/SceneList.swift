@@ -41,6 +41,16 @@ struct SceneList {
         }
     }
 
+    var settingsItem: SceneList.Item? {
+        items.first { item in
+            if case .settings = item.value {
+                true
+            } else {
+                false
+            }
+        }
+    }
+
     func windowGroup(presenting: Any.Type) -> SceneList.Item? {
         preconditionFailure("TODO")
     }

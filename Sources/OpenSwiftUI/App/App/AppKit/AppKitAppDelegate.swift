@@ -64,8 +64,12 @@ class AppDelegate: NSResponder, NSApplicationDelegate {
         defer { Update.end() }
         AppWindowsController.shared = windowsController
         // FIXME
-        guard let item = graph.rootSceneList?.primaryItem else {
-            Log.runtimeIssues("The app declares no scene to show")
+        let sceneList = graph.rootSceneList
+        guard let item = sceneList?.primaryItem else {
+            // An app with only a Settings scene launches without a window.
+            if sceneList?.settingsItem == nil {
+                Log.runtimeIssues("The app declares no scene to show")
+            }
             return
         }
         if case .singleWindow = item.value {
