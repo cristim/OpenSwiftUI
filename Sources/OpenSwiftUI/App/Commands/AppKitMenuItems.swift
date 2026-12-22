@@ -83,7 +83,7 @@ final class AppKitEntriesMenu: NSObject, NSMenuDelegate {
     let menu = NSMenu()
     let reader = MenuReader()
     private let willUpdate: (MenuReader) -> Void
-    private var actions: [() -> Void] = []
+    private var actions: [(perform: () -> Void, isEnabled: Bool)] = []
 
     /// `willUpdate` runs before a request of AppKit reads the content.
     init(autoenablesItems: Bool = false, willUpdate: @escaping (MenuReader) -> Void) {
@@ -116,9 +116,9 @@ final class AppKitEntriesMenu: NSObject, NSMenuDelegate {
         for entry in entries {
             let item = makeMenuItem(entry, tag: actions.count, target: self, action: #selector(performEntry(_:)))
             switch entry {
-            case let .item(_, _, _, action):
+            case let .item(_, _, isEnabled, action):
                 if case let .perform(perform) = action {
-                    actions.append(perform)
+                    actions.append((perform, isEnabled))
                 }
             case let .submenu(title, _, children):
                 let submenu = NSMenu(title: title)
@@ -159,14 +159,36 @@ final class AppKitEntriesMenu: NSObject, NSMenuDelegate {
         return false
     }
 
+    // Asked by a menu that enables its items itself, which would otherwise
+    // enable every button: this object has its action. Darling declares the
+    // method on NSObject and macOS in a protocol, see below.
+    #if OPENSWIFTUI_DARLING
+    override func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        let tag = menuItem.tag
+        return MainActor.assumeIsolated { isEntryEnabled(tag) }
+    }
+    #endif
+
+    private func isEntryEnabled(_ tag: Int) -> Bool {
+        actions.indices.contains(tag) && actions[tag].isEnabled
+    }
+
     @objc
     func performEntry(_ sender: NSMenuItem) {
         guard actions.indices.contains(sender.tag) else {
             return
         }
-        actions[sender.tag]()
+        actions[sender.tag].perform()
     }
 }
+
+#if !OPENSWIFTUI_DARLING
+extension AppKitEntriesMenu: NSMenuItemValidation {
+    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        isEntryEnabled(menuItem.tag)
+    }
+}
+#endif
 
 // MARK: - Inputs of the collected content
 

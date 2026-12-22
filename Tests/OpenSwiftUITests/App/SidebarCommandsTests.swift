@@ -30,6 +30,20 @@ struct SidebarCommandsTests {
         }
     }
 
+    private struct ViewButtonsApp: App {
+        var body: some Scene {
+            Settings { EmptyView() }
+                .commands {
+                    SidebarCommands()
+                    CommandGroup(after: .sidebar) {
+                        Button("On") {}
+                        Button("Off") {}
+                            .disabled(true)
+                    }
+                }
+        }
+    }
+
     private struct RemovedApp: App {
         var body: some Scene {
             Settings { EmptyView() }
@@ -118,6 +132,16 @@ struct SidebarCommandsTests {
         #expect(delegate.toggled == 1)
         viewMenu.update()
         #expect(viewMenu.items.first?.isEnabled == true)
+        withExtendedLifetime(menus) {}
+    }
+
+    @Test
+    func buttonsInTheViewMenuKeepTheirState() throws {
+        let menus = commandMenus(ViewButtonsApp())
+        let viewMenu = try #require(mainMenu(menus).items[1].submenu)
+        viewMenu.update()
+        #expect(viewMenu.items.map(\.title) == ["Toggle Sidebar", "On", "Off"])
+        #expect(viewMenu.items.dropFirst().map(\.isEnabled) == [true, false])
         withExtendedLifetime(menus) {}
     }
 
