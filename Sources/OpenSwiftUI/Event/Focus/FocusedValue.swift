@@ -1,13 +1,18 @@
 //
-//  FocusedValueKey.swift
+//  FocusedValue.swift
 //  OpenSwiftUI
 //
 //  Audited for 6.5.4
 //  Status: WIP
+//  ID: B1EDB9B13C46E98882FF0F0DFA69F617 (SwiftUI)
 
-import OpenSwiftUICore
 import OpenAttributeGraphShims
+import OpenSwiftUICore
 
+// MARK: - FocusedValue
+
+/// A property wrapper for observing values from the focused view or one of its
+/// ancestors.
 @available(OpenSwiftUI_v2_0, *)
 @propertyWrapper
 public struct FocusedValue<Value>: DynamicProperty {
@@ -21,10 +26,12 @@ public struct FocusedValue<Value>: DynamicProperty {
     @usableFromInline
     internal var content: FocusedValue<Value>.Content
 
+    /// A new property wrapper for the given key path.
     public init(_ keyPath: KeyPath<FocusedValues, Value?>) {
-        _openSwiftUIUnimplementedFailure()
+        content = .keyPath(keyPath)
     }
 
+    /// The published value, or `nil` when nothing publishes one.
     @inlinable
     public var wrappedValue: Value? {
         if case .value(let value) = content {
@@ -40,7 +47,7 @@ public struct FocusedValue<Value>: DynamicProperty {
         fieldOffset: Int,
         inputs: inout _GraphInputs
     ) {
-        _openSwiftUIUnimplementedFailure()
+        buffer.append(FocusedValueBox<Value>(inputs: inputs), fieldOffset: fieldOffset)
     }
 }
 
@@ -49,6 +56,65 @@ extension FocusedValue: Sendable {}
 
 @available(*, unavailable)
 extension FocusedValue.Content: Sendable {}
+
+// MARK: - FocusedBinding
+
+/// A convenience property wrapper for observing and automatically unwrapping
+/// state bindings from the focused view or one of its ancestors.
+@available(OpenSwiftUI_v2_0, *)
+@propertyWrapper
+public struct FocusedBinding<Value>: DynamicProperty {
+    @usableFromInline
+    @frozen
+    internal enum Content {
+        case keyPath(KeyPath<FocusedValues, Binding<Value>?>)
+        case value(Binding<Value>?)
+    }
+
+    @usableFromInline
+    internal var content: FocusedBinding<Value>.Content
+
+    /// A new property wrapper for the given key path.
+    public init(_ keyPath: KeyPath<FocusedValues, Binding<Value>?>) {
+        content = .keyPath(keyPath)
+    }
+
+    /// The unwrapped value of the published binding. Setting it does nothing
+    /// when no binding is published.
+    @inlinable
+    public var wrappedValue: Value? {
+        get {
+            if case .value(let value) = content {
+                return value?.wrappedValue
+            } else {
+                return nil
+            }
+        }
+        nonmutating set {
+            if case .value(let value) = content, let newValue = newValue {
+                value?.wrappedValue = newValue
+            }
+        }
+    }
+
+    public static func _makeProperty<V>(
+        in buffer: inout _DynamicPropertyBuffer,
+        container: _GraphValue<V>,
+        fieldOffset: Int,
+        inputs: inout _GraphInputs
+    ) {
+        // Content has the same layout as FocusedValue<Binding<Value>>.Content.
+        buffer.append(FocusedValueBox<Binding<Value>>(inputs: inputs), fieldOffset: fieldOffset)
+    }
+}
+
+@available(*, unavailable)
+extension FocusedBinding: Sendable {}
+
+@available(*, unavailable)
+extension FocusedBinding.Content: Sendable {}
+
+// MARK: - FocusedValueKey
 
 /// A protocol for identifier types used when publishing and observing focused
 /// values.
@@ -59,6 +125,8 @@ extension FocusedValue.Content: Sendable {}
 public protocol FocusedValueKey {
     associatedtype Value
 }
+
+// MARK: - FocusedValues
 
 /// A collection of state exported by the focused view and its ancestors.
 @available(OpenSwiftUI_v2_0, *)
@@ -86,8 +154,13 @@ public struct FocusedValues {
     /// Reads and writes values associated with a given focused value key.
 
     public subscript<Key>(key: Key.Type) -> Key.Value? where Key: FocusedValueKey {
-        get { _openSwiftUIUnimplementedFailure() }
-        set { _openSwiftUIUnimplementedFailure() }
+        get { plist[FocusedValuePropertyKey<Key>.self] }
+        set {
+            guard let newValue else {
+                return
+            }
+            plist[FocusedValuePropertyKey<Key>.self] = newValue
+        }
     }
 }
 
@@ -101,7 +174,56 @@ extension FocusedValues: Equatable {
     }
 }
 
-// FIXME
+// MARK: - FocusedValuePropertyKey
+
+private struct FocusedValuePropertyKey<Key>: PropertyKey where Key: FocusedValueKey {
+    static var defaultValue: Key.Value? { nil }
+}
+
+// MARK: - FocusedValueBox
+
+private let missingFocusedValuesInput: Void = Log.runtimeIssues("This view graph does not provide focused values")
+
+private struct FocusedValueBox<Value>: DynamicPropertyBox {
+    @OptionalAttribute var focusedValues: FocusedValues?
+    var keyPath: KeyPath<FocusedValues, Value?>?
+    var value: Value?
+
+    typealias Property = FocusedValue<Value>
+
+    init(inputs: _GraphInputs) {
+        let attribute = inputs.focusedValues
+        if attribute == nil {
+            _ = missingFocusedValuesInput
+        }
+        _focusedValues = OptionalAttribute(attribute)
+    }
+
+    mutating func update(property: inout Property, phase _: ViewPhase) -> Bool {
+        guard case let .keyPath(propertyKeyPath) = property.content else {
+            return false
+        }
+        let (focusedValues, focusedValuesChanged) = $focusedValues?.changedValue() ?? (.init(), false)
+        let keyPathChanged = propertyKeyPath != keyPath
+        if keyPathChanged {
+            keyPath = propertyKeyPath
+        }
+        var valueChanged = keyPathChanged || focusedValuesChanged
+        if valueChanged {
+            let newValue = focusedValues[keyPath: propertyKeyPath]
+            if let value, compareValues(value, newValue) {
+                valueChanged = false
+            } else {
+                value = newValue
+            }
+        }
+        property.content = .value(value)
+        return valueChanged
+    }
+}
+
+// MARK: - FocusedValuesInputKey
+
 struct FocusedValuesInputKey: ViewInput {
     static var defaultValue: OptionalAttribute<FocusedValues> {
         .init()
