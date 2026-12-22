@@ -6,7 +6,7 @@
 //  Audited for 6.0.87
 //  Status: Empty
 
-public import CoreGraphics
+public import OpenCoreGraphicsShims
 
 package struct ResolvedGradient: Equatable {
     package enum Kind: Equatable {

@@ -1,4 +1,4 @@
-public import CoreGraphics
+public import OpenCoreGraphicsShims
 
 public struct LinearGradient: PrimitiveShapeStyle, View {
     public var gradient: Gradient

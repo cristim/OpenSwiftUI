@@ -25,6 +25,48 @@ private extension CGPath {
 
     var currentPoint: CGPoint { CGPathGetCurrentPoint(self) }
 }
+#elseif !canImport(CoreGraphics)
+// OpenCoreGraphics has no arcs, dashes, strokes or path composition.
+private extension CGPath {
+    func addPath(_: CGPath, transform _: CGAffineTransform = .identity) { _openSwiftUIPlatformUnimplementedFailure() }
+    func addRect(_: CGRect, transform _: CGAffineTransform) { _openSwiftUIPlatformUnimplementedFailure() }
+    func addEllipse(in _: CGRect, transform _: CGAffineTransform) { _openSwiftUIPlatformUnimplementedFailure() }
+    func addRects(_: [CGRect], transform _: CGAffineTransform) { _openSwiftUIPlatformUnimplementedFailure() }
+    func addLines(between _: [CGPoint]) { _openSwiftUIPlatformUnimplementedFailure() }
+
+    func addRoundedRect(in _: CGRect, cornerWidth _: CGFloat, cornerHeight _: CGFloat, transform _: CGAffineTransform) {
+        _openSwiftUIPlatformUnimplementedFailure()
+    }
+
+    func addRelativeArc(
+        center _: CGPoint, radius _: CGFloat, startAngle _: CGFloat, delta _: CGFloat, transform _: CGAffineTransform
+    ) {
+        _openSwiftUIPlatformUnimplementedFailure()
+    }
+
+    func addArc(
+        center _: CGPoint, radius _: CGFloat, startAngle _: CGFloat, endAngle _: CGFloat, clockwise _: Bool,
+        transform _: CGAffineTransform
+    ) {
+        _openSwiftUIPlatformUnimplementedFailure()
+    }
+
+    func addArc(tangent1End _: CGPoint, tangent2End _: CGPoint, radius _: CGFloat, transform _: CGAffineTransform = .identity) {
+        _openSwiftUIPlatformUnimplementedFailure()
+    }
+
+    func copy(dashingWithPhase _: CGFloat, lengths _: [CGFloat]) -> CGPath? {
+        _openSwiftUIPlatformUnimplementedFailure()
+    }
+
+    func copy(strokingWithWidth _: CGFloat, lineCap _: CGLineCap, lineJoin _: CGLineJoin, miterLimit _: CGFloat) -> CGPath? {
+        _openSwiftUIPlatformUnimplementedFailure()
+    }
+
+    var currentPoint: CGPoint {
+        _openSwiftUIPlatformUnimplementedFailure()
+    }
+}
 #endif
 
 // MARK: - Path [WIP]
@@ -628,6 +670,7 @@ public struct Path: Equatable, LosslessStringConvertible, @unchecked Sendable {
     /// Calls `body` with each element in the path.
     public func forEach(_ body: (Path.Element) -> Void) {
         guard !isEmpty else { return }
+        #if canImport(CoreGraphics)
         cgPath.applyWithBlock { element in
             // Optional in Darling's headers only.
             let elementPoints: UnsafeMutablePointer<CGPoint>? = element.pointee.points
@@ -650,6 +693,9 @@ public struct Path: Equatable, LosslessStringConvertible, @unchecked Sendable {
                 break
             }
         }
+        #else
+        _openSwiftUIPlatformUnimplementedFailure()
+        #endif
     }
 
     /// Returns a stroked copy of the path using `style` to define how the
