@@ -64,7 +64,19 @@ extension View {
     /// Controls whether this view can accept keyboard focus.
     nonisolated public func focusable(_ isFocusable: Bool = true) -> some View {
         #if os(macOS)
-        modifier(FocusableModifier(isFocusable: isFocusable))
+        modifier(FocusableModifier(isFocusable: isFocusable, interactions: .automatic))
+        #else
+        self
+        #endif
+    }
+}
+
+@available(OpenSwiftUI_v5_0, *)
+extension View {
+    /// Controls whether this view can accept keyboard focus, and for which interactions.
+    nonisolated public func focusable(_ isFocusable: Bool = true, interactions: FocusInteractions) -> some View {
+        #if os(macOS)
+        modifier(FocusableModifier(isFocusable: isFocusable, interactions: interactions))
         #else
         self
         #endif
@@ -88,12 +100,21 @@ extension View {
 }
 
 #if os(macOS)
+enum FullKeyboardAccess {
+    // Tests replace this: a process cannot switch the system setting.
+    nonisolated(unsafe) static var isEnabled: () -> Bool = {
+        MainActor.assumeIsolated { NSApplication.shared.isFullKeyboardAccessEnabled }
+    }
+}
+
 @MainActor
 final class AppKitFocusBinding {
     // Set during construction and read only by main-actor methods.
     nonisolated(unsafe) private weak var view: NSView?
     private var request: FocusRequest?
     private var exitAction: (() -> Void)?
+    /// Takes a `FocusState` request although the view does not accept first responder.
+    var takesRequestedFocusOnly = false
 
     nonisolated init(view: NSView) {
         self.view = view
@@ -123,9 +144,9 @@ final class AppKitFocusBinding {
         DispatchQueue.main.async { [weak self] in
             guard let self, let view = self.view, let window = view.window else { return }
             #if OPENSWIFTUI_DARLING
-            let acceptsFocus = view.acceptsFirstResponder()
+            let acceptsFocus = self.takesRequestedFocusOnly || view.acceptsFirstResponder()
             #else
-            let acceptsFocus = view.acceptsFirstResponder
+            let acceptsFocus = self.takesRequestedFocusOnly || view.acceptsFirstResponder
             #endif
             if acceptsFocus, self.request?.matches() == true {
                 if !self.hasFocus {
@@ -166,27 +187,42 @@ final class AppKitFocusBinding {
 
 @available(OpenSwiftUI_v1_0, *)
 private struct FocusableModifier: ViewModifier {
-    @Environment(\.observedFocusRequest) private var request
     @Environment(\.appKitDeleteAction) private var deleteAction
     @Environment(\.appKitExitAction) private var exitAction
+    @FocusState private var focused: Bool
     var isFocusable: Bool
+    var interactions: FocusInteractions
 
     func body(content: Content) -> some View {
-        content.background {
-            FocusResponder(
-                isFocusable: isFocusable,
-                request: request,
-                deleteAction: deleteAction,
-                exitAction: exitAction
-            )
-        }
+        let isFocused = focused
+        // An observer of this view's own responder only: focus inside the content is not this view's.
+        let observer = $focused.focusRequest(matching: true)
+        return content
+            .transformEnvironment(\.isFocused) { value in
+                if isFocusable {
+                    value = isFocused
+                }
+            }
+            .background {
+                FocusResponder(
+                    isFocusable: isFocusable,
+                    interactions: interactions,
+                    deleteAction: deleteAction,
+                    exitAction: exitAction
+                )
+                .transformEnvironment(\.focusObservers) { observers in
+                    if let observer {
+                        observers.append(observer)
+                    }
+                }
+            }
     }
 }
 
 @available(OpenSwiftUI_v1_0, *)
 private struct FocusResponder: NSViewRepresentable {
     var isFocusable: Bool
-    var request: FocusRequest?
+    var interactions: FocusInteractions
     var deleteAction: (() -> Void)?
     var exitAction: (() -> Void)?
 
@@ -200,27 +236,38 @@ private struct FocusResponder: NSViewRepresentable {
         let enabled = context.environment.isEnabled
         view.configure(
             isFocusable: isFocusable && enabled,
-            request: request,
+            interactions: interactions,
+            request: context.environment.observedFocusRequest,
             deleteAction: enabled ? deleteAction : nil,
             exitAction: enabled ? exitAction : nil
         )
     }
 
     static func dismantleNSView(_ view: ResponderView, coordinator: ()) {
-        view.configure(isFocusable: false, request: nil, deleteAction: nil, exitAction: nil)
+        view.configure(isFocusable: false, interactions: [], request: nil, deleteAction: nil, exitAction: nil)
     }
 
     final class ResponderView: NSView {
         private var isFocusable = false
+        private var interactions: FocusInteractions = []
         private var deleteAction: (() -> Void)?
         private lazy var focus = AppKitFocusBinding(view: self)
 
         // The Darling SDK imports this Objective-C selector as a method.
         #if OPENSWIFTUI_DARLING
-        override func acceptsFirstResponder() -> Bool { isFocusable }
+        override func acceptsFirstResponder() -> Bool { acceptsKeyboardFocus }
         #else
-        override var acceptsFirstResponder: Bool { isFocusable }
+        override var acceptsFirstResponder: Bool { acceptsKeyboardFocus }
         #endif
+
+        // Asked each time: the keyboard access setting can change while the view exists.
+        private var acceptsKeyboardFocus: Bool {
+            guard isFocusable else { return false }
+            if interactions.contains(.edit) || interactions.contains(.navigate) {
+                return true
+            }
+            return interactions.contains(.activate) && FullKeyboardAccess.isEnabled()
+        }
 
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
@@ -288,15 +335,18 @@ private struct FocusResponder: NSViewRepresentable {
         @MainActor
         func configure(
             isFocusable: Bool,
+            interactions: FocusInteractions,
             request: FocusRequest?,
             deleteAction: (() -> Void)?,
             exitAction: (() -> Void)?
         ) {
             self.deleteAction = deleteAction
-            if self.isFocusable != isFocusable {
+            if self.isFocusable != isFocusable || self.interactions != interactions {
                 self.isFocusable = isFocusable
+                self.interactions = interactions
                 window?.recalculateKeyViewLoop()
             }
+            focus.takesRequestedFocusOnly = isFocusable && interactions.isEmpty
             focus.configure(request, relinquish: !isFocusable, exitAction: isFocusable ? exitAction : nil)
         }
     }
