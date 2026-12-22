@@ -1,0 +1,101 @@
+//
+//  SettingsLaunchTests.swift
+//  OpenSwiftUITests
+
+#if os(macOS)
+import AppKit
+@testable import OpenSwiftUI
+import OpenSwiftUITestsSupport
+import Testing
+
+// The runtime issues of the launch aren't checked: they are only observable in
+// builds with OPENSWIFTUI_LINK_TESTING, which no test relies on.
+@MainActor
+@Suite(.serialized, .tags(.aigc))
+struct SettingsLaunchTests {
+    private struct SettingsApp: App {
+        var body: some Scene {
+            Settings { EmptyView() }
+        }
+    }
+
+    private final class RejectingDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
+        func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+            false
+        }
+    }
+
+    private func launch(_ app: some App) -> AppDelegate {
+        let graph = AppGraph(app: app)
+        graph.instantiate()
+        let delegate = AppDelegate(appGraph: graph)
+        delegate.applicationWillFinishLaunching(
+            Notification(name: NSApplication.willFinishLaunchingNotification)
+        )
+        return delegate
+    }
+
+    private func settingsItem() throws -> NSMenuItem {
+        let appMenu = try #require(NSApplication.shared.mainMenu?.items.first?.submenu)
+        return try #require(appMenu.items.first { $0.title == "Settings\\u{2026}" })
+    }
+
+    @Test
+    func launchInstallsAMenuOnlyWhenTheAppHasNone() throws {
+        let application = NSApplication.shared
+        let previousMenu = application.mainMenu
+        defer { application.mainMenu = previousMenu }
+
+        let ownMenu = NSMenu(title: "Own")
+        application.mainMenu = ownMenu
+        _ = launch(SettingsApp())
+        #expect(application.mainMenu === ownMenu)
+
+        application.mainMenu = nil
+        _ = launch(SettingsApp())
+        _ = try settingsItem()
+    }
+
+    @Test
+    func userDelegateDoesNotValidateTheSettingsItem() throws {
+        let application = NSApplication.shared
+        let previousMenu = application.mainMenu
+        let previousBox = AppGraph.delegateBox
+        defer {
+            application.mainMenu = previousMenu
+            AppGraph.delegateBox = previousBox
+        }
+        application.mainMenu = nil
+        AppGraph.delegateBox = FallbackDelegateBox<RejectingDelegate>(nil)
+        let delegate = launch(SettingsApp())
+        let item = try settingsItem()
+        item.menu?.update()
+        #expect(item.isEnabled)
+        withExtendedLifetime(delegate) {}
+    }
+
+    @Test
+    func choosingSettingsTwiceMakesOneWindow() async throws {
+        let application = NSApplication.shared
+        let previousMenu = application.mainMenu
+        defer { application.mainMenu = previousMenu }
+        application.mainMenu = nil
+        let delegate = launch(SettingsApp())
+        let item = try settingsItem()
+        let action = try #require(item.action)
+        let existing = Set(application.windows.map(ObjectIdentifier.init))
+        application.sendAction(action, to: item.target, from: item)
+        application.sendAction(action, to: item.target, from: item)
+        // The windows are shown by blocks queued ahead of this one.
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            DispatchQueue.main.async { continuation.resume() }
+        }
+        let opened = application.windows.filter {
+            !existing.contains(ObjectIdentifier($0)) && $0.title.hasSuffix(" Settings")
+        }
+        #expect(opened.count == 1)
+        opened.forEach { $0.close() }
+        withExtendedLifetime(delegate) {}
+    }
+}
+#endif
