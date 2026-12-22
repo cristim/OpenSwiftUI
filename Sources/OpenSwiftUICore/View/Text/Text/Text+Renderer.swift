@@ -13,8 +13,6 @@ import OpenAttributeGraphShims
 public import OpenCoreGraphicsShims
 import UIFoundation_Private
 
-// TODO: TextRenderer
-
 /// A proxy for a text view that custom text renderers use.
 @available(OpenSwiftUI_v6_0, *)
 public struct TextProxy {
@@ -31,8 +29,6 @@ public struct TextProxy {
         _openSwiftUIUnimplementedFailure()
     }
 }
-
-// TODO: View + textRenderer
 
 // MARK: - TextAttribute
 
@@ -138,7 +134,87 @@ extension Text {
     }
 }
 
-// TODO: _TextRendererViewModifier
+// MARK: - TextRenderer
+
+/// A value that can replace the default text view rendering behavior.
+@available(OpenSwiftUI_v5_0, *)
+public protocol TextRenderer: Animatable {
+    /// Draws `layout` into `ctx`.
+    func draw(layout: Text.Layout, in ctx: inout GraphicsContext)
+
+    /// Returns the size required to draw the text for `proposal`.
+    @available(OpenSwiftUI_v6_0, *)
+    func sizeThatFits(proposal: ProposedViewSize, text: TextProxy) -> CGSize
+
+    /// The extra padding the renderer draws into around the text.
+    @available(OpenSwiftUI_v6_0, *)
+    var displayPadding: EdgeInsets { get }
+}
+
+@available(OpenSwiftUI_v6_0, *)
+extension TextRenderer {
+    @_alwaysEmitIntoClient
+    public func sizeThatFits(proposal: ProposedViewSize, text: TextProxy) -> CGSize {
+        text.sizeThatFits(proposal)
+    }
+
+    @_alwaysEmitIntoClient
+    public var displayPadding: EdgeInsets {
+        EdgeInsets()
+    }
+}
+
+// MARK: - _TextRendererViewModifier
+
+/// The renderer is not used yet: the content is drawn as it is.
+@frozen
+@available(OpenSwiftUI_v5_0, *)
+public struct _TextRendererViewModifier<Renderer>: ViewModifier where Renderer: TextRenderer {
+    @usableFromInline
+    var renderer: Renderer
+
+    @_alwaysEmitIntoClient
+    init(renderer: Renderer) {
+        self.renderer = renderer
+    }
+
+    public typealias Body = Never
+}
+
+@available(*, unavailable)
+extension _TextRendererViewModifier: Sendable {}
+
+@available(OpenSwiftUI_v5_0, *)
+extension _TextRendererViewModifier: MultiViewModifier, PrimitiveViewModifier {
+    nonisolated public static func _makeView(
+        modifier: _GraphValue<Self>,
+        inputs: _ViewInputs,
+        body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
+    ) -> _ViewOutputs {
+        _ = textRendererIgnored
+        return body(_Graph(), inputs)
+    }
+}
+
+/// Logs when it is first read.
+private let textRendererIgnored: Void = Log.externalWarning(
+    "textRenderer(_:) is not implemented: text is drawn without the renderer."
+)
+
+private let lineDrawingIgnored: Void = Log.externalWarning(
+    "Drawing a Text.Layout.Line is not implemented: nothing is drawn."
+)
+
+// MARK: - View + textRenderer
+
+@available(OpenSwiftUI_v6_0, *)
+extension View {
+    /// Returns a view in which `renderer` draws the text views.
+    @_alwaysEmitIntoClient
+    nonisolated public func textRenderer<T>(_ renderer: T) -> some View where T: TextRenderer {
+        modifier(_TextRendererViewModifier(renderer: renderer))
+    }
+}
 
 // MARK: - TextRendererBoxBase
 
@@ -537,7 +613,15 @@ extension Text.Layout {
     }
 }
 
-// TODO: GraphicsContext + draw for Text.Layout
+// MARK: - GraphicsContext + Text.Layout
+
+@available(OpenSwiftUI_v5_0, *)
+extension GraphicsContext {
+    /// Draws `line` into the graphics context. Not implemented: draws nothing.
+    public func draw(_ line: Text.Layout.Line, options: Text.Layout.DrawingOptions = .init()) {
+        _ = lineDrawingIgnored
+    }
+}
 
 // TODO: Text.Layout + foregroundColor
 
