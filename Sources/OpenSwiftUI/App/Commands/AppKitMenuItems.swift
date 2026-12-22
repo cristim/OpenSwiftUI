@@ -4,8 +4,8 @@
 //
 //  Status: WIP
 //
-//  Reads the views of a CommandMenu as menu items. They are built in a hosting
-//  view without a window, where they write what they are to a preference.
+//  Reads the views of a menu as menu items. They are built in a hosting view
+//  without a window, where they write what they are to a preference.
 
 #if os(macOS)
 import AppKit
@@ -18,6 +18,7 @@ import OpenSwiftUICore
 
 enum MenuEntry {
     case item(title: String, shortcut: KeyboardShortcut?, isEnabled: Bool, action: () -> Void)
+    case submenu(title: String, isEnabled: Bool, entries: [MenuEntry])
     case separator
 }
 
@@ -57,6 +58,100 @@ struct MenuReader {
             host.updateGraph()
             return host.viewGraph.preferenceValue(MenuEntriesKey.self)
         }
+    }
+}
+
+// MARK: - AppKitEntriesMenu
+
+/// An NSMenu of some content. It builds its items again only when AppKit asks
+/// before showing the menu or searching it for a key equivalent: AppKit
+/// validates and walks a copy of the items, which must not change under it.
+@preconcurrency
+@MainActor
+final class AppKitEntriesMenu: NSObject, NSMenuDelegate {
+    let menu = NSMenu()
+    let reader = MenuReader()
+    private let willUpdate: () -> Void
+    private var actions: [() -> Void] = []
+
+    /// `willUpdate` runs before a request of AppKit reads the content.
+    init(willUpdate: @escaping () -> Void) {
+        self.willUpdate = willUpdate
+        super.init()
+        menu.delegate = self
+        // rebuild() sets what is enabled.
+        menu.autoenablesItems = false
+    }
+
+    /// Cuts the menu's unretained references to this object, which may still be
+    /// on screen.
+    func detach() {
+        menu.delegate = nil
+        // An item that is being tracked outlives its removal.
+        removeTargets(menu)
+        menu.removeAllItems()
+    }
+
+    func rebuild() {
+        guard menu.delegate === self else {
+            return
+        }
+        actions.removeAll()
+        menu.removeAllItems()
+        add(reader.entries(), to: menu)
+    }
+
+    private func add(_ entries: [MenuEntry], to menu: NSMenu) {
+        for entry in entries {
+            let item = makeMenuItem(entry, tag: actions.count, target: self, action: #selector(performEntry(_:)))
+            switch entry {
+            case let .item(_, _, _, action):
+                actions.append(action)
+            case let .submenu(title, _, children):
+                let submenu = NSMenu(title: title)
+                submenu.autoenablesItems = false
+                add(children, to: submenu)
+                item.submenu = submenu
+            case .separator:
+                break
+            }
+            menu.addItem(item)
+        }
+    }
+
+    private func removeTargets(_ menu: NSMenu) {
+        for item in menu.items {
+            item.target = nil
+            item.submenu.map(removeTargets)
+        }
+    }
+
+    @objc(menuNeedsUpdate:)
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        willUpdate()
+        rebuild()
+    }
+
+    // Asked before a search for a key equivalent, which sends no
+    // menuNeedsUpdate(_:). The search itself then finds the new items.
+    @objc(menuHasKeyEquivalent:forEvent:target:action:)
+    func menuHasKeyEquivalent(
+        _ menu: NSMenu,
+        for event: NSEvent,
+        target: AutoreleasingUnsafeMutablePointer<AnyObject?>,
+        action: UnsafeMutablePointer<Selector?>
+    ) -> Bool {
+        willUpdate()
+        rebuild()
+        return false
+    }
+
+    @objc
+    func performEntry(_ sender: NSMenuItem) {
+        guard actions.indices.contains(sender.tag) else {
+            return
+        }
+        actions[sender.tag]()
     }
 }
 
