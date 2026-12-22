@@ -37,6 +37,7 @@ private struct TabViewRoot: _VariadicView.UnaryViewRoot {
 
 @available(OpenSwiftUI_v1_0, *)
 private struct ResolvedTabView {
+    @State private var titles: [AnyHashable: String] = [:]
     let children: _VariadicView.Children
 
     nonisolated init(children: _VariadicView.Children) {
@@ -54,7 +55,20 @@ extension ResolvedTabView: View {
             occurrences[child.id] = occurrence + 1
             return TabChild(id: AnyHashable([child.id, AnyHashable(occurrence)]), element: child)
         }
-        AppKitTabView(children: tabs)
+        // The labels are read here, not in the tabs' hosts, because a hidden host does not update.
+        // The preference action is inside the background so that a tab view in a tab cannot reach it.
+        AppKitTabView(children: tabs, titles: titles)
+            .background(
+                ZStack {
+                    ForEach(tabs) { tab in
+                        Color.clear.modifier(
+                            TabTitleReader(id: tab.id, label: tab.element[TabItemTraitKey.self] ?? AnyView(EmptyView()))
+                        )
+                    }
+                }
+                .onPreferenceChange(TabTitlesKey.self) { titles = $0 },
+                alignment: .center
+            )
     }
 }
 

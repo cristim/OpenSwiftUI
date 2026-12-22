@@ -48,6 +48,7 @@ struct TabViewTests {
     private func show(_ names: [String]) {
         coordinator.update(
             tabs: names.map { (id: AnyHashable($0), content: AnyView(Text($0))) },
+            titles: [AnyHashable("a"): "First"],
             environment: EnvironmentValues(),
             transaction: Transaction()
         )
@@ -68,6 +69,31 @@ struct TabViewTests {
         #expect(hidden == [false, true])
         coordinator.tabView.selectTabViewItem(at: 1)
         #expect(hidden == [true, false])
+    }
+
+    /// The titles a tab view's label reader reports for a label.
+    private func titles(of label: some View) -> [AnyHashable: String] {
+        let host = NSHostingView(
+            rootView: Color.clear.modifier(TabTitleReader(id: AnyHashable("a"), label: AnyView(label)))
+        )
+        host.viewGraph.addPreference(TabTitlesKey.self)
+        return Update.ensure {
+            host.updateGraph()
+            return host.viewGraph.preferenceValue(TabTitlesKey.self)
+        }
+    }
+
+    @Test
+    func theReaderGivesTheLabelsText() {
+        #expect(titles(of: Text("Fonts")) == [AnyHashable("a"): "Fonts"])
+        #expect(titles(of: Label("Fonts", systemImage: "folder")) == [AnyHashable("a"): "Fonts"])
+    }
+
+    @Test
+    func itemsShowTheirTitles() {
+        _ = coordinator.makeView()
+        show(["a", "b"])
+        #expect(coordinator.tabView.tabViewItems.map(\.label) == ["First", ""])
     }
 
     // AppKit selects the neighbor while removing, which must not be taken for the user's choice.

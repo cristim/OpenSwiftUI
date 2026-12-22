@@ -17,13 +17,15 @@ struct TabChild: Identifiable {
 @available(OpenSwiftUI_v1_0, *)
 nonisolated struct AppKitTabView: NSViewRepresentable {
     var children: [TabChild]
+    var titles: [AnyHashable: String]
 
     // Reading the whole environment makes a change to it alone reach the tabs.
     @Environment(\.self) private var environment
 
     // The private property rules out the memberwise initializer.
-    init(children: [TabChild]) {
+    init(children: [TabChild], titles: [AnyHashable: String]) {
         self.children = children
+        self.titles = titles
     }
 
     @MainActor
@@ -40,6 +42,7 @@ nonisolated struct AppKitTabView: NSViewRepresentable {
     func updateNSView(_ view: NSTabView, context: Context) {
         context.coordinator.update(
             tabs: children.map { (id: $0.id, content: AnyView($0.element)) },
+            titles: titles,
             environment: environment,
             transaction: context.transaction
         )
@@ -90,6 +93,7 @@ final class AppKitTabViewCoordinator: NSObject {
 
     func update(
         tabs contents: [(id: AnyHashable, content: AnyView)],
+        titles: [AnyHashable: String],
         environment: EnvironmentValues,
         transaction: Transaction
     ) {
@@ -99,7 +103,14 @@ final class AppKitTabViewCoordinator: NSObject {
         for (tab, content) in zip(tabs, contents) {
             tab.host.environmentOverride = environment
             tab.host.setRootView(content.content, transaction: transaction)
+            #if OPENSWIFTUI_DARLING
+            tab.item.setLabel(titles[tab.id] ?? "")
+            #else
+            tab.item.label = titles[tab.id] ?? ""
+            #endif
         }
+        // Not every AppKit redraws the tabs for a new label by itself.
+        tabView.needsDisplay = true
     }
 
     // Items are only added at the end. Darling's API notes name neither insertion nor removal, so the
