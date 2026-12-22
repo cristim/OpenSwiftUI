@@ -89,7 +89,8 @@ private struct AppKitTextEditor: NSViewRepresentable {
 
     // Built here: nothing says that `NSTextView.scrollableTextView` uses the receiving class.
     private static func scrollableTextView() -> NSScrollView {
-        let textView = FocusTextView(frame: .zero)
+        // Darling's initializer is failable.
+        let textView: FocusTextView! = FocusTextView(frame: .zero)
         textView.usesFontPanel = false
         textView.minSize = .zero
         textView.maxSize = CGSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
