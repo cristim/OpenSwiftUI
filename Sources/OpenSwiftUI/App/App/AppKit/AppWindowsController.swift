@@ -187,6 +187,19 @@ final class WindowController<Content>: NSWindowController where Content: View {
         if case let .windowGroup(configuration) = item.value, let title = configuration.title {
             window.title = title.resolveString(in: item.environment)
         }
+        if item.hidesTitleBar {
+            window.styleMask.insert(.fullSizeContentView)
+            window.titlebarAppearsTransparent = true
+            window.titleVisibility = .hidden
+        }
+        if let showsTitle = item.unifiedToolbarShowsTitle {
+            if #available(macOS 11.0, *) {
+                window.toolbarStyle = .unified
+            }
+            if !showsTitle {
+                window.titleVisibility = .hidden
+            }
+        }
     }
 
     private func sizeAndPlaceWindow() {

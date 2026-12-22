@@ -192,10 +192,12 @@ extension Scene {
 
 @available(tvOS, unavailable)
 @available(watchOS, unavailable)
-private struct WindowDefaultsPropertyModifier: PrimitiveSceneModifier {
+struct WindowDefaultsPropertyModifier: PrimitiveSceneModifier {
     enum Property {
         case position(UnitPoint)
         case size(CGSize)
+        case hidesTitleBar(Bool)
+        case unifiedToolbarShowsTitle(Bool?)
     }
 
     var property: Property
@@ -232,6 +234,10 @@ private struct WindowDefaultsPropertyModifier: PrimitiveSceneModifier {
                     item.defaultPosition = position
                 case let .size(size):
                     item.defaultSize = size
+                case let .hidesTitleBar(hidesTitleBar):
+                    item.hidesTitleBar = hidesTitleBar
+                case let .unifiedToolbarShowsTitle(showsTitle):
+                    item.unifiedToolbarShowsTitle = showsTitle
                 }
                 return item
             })
