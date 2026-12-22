@@ -200,6 +200,12 @@ final class WindowController<Content>: NSWindowController where Content: View {
                 window.titleVisibility = .hidden
             }
         }
+        if let level = item.windowLevel {
+            window.level = level.windowLevel
+        }
+        if let isMovable = item.isMovableByBackground {
+            window.isMovableByWindowBackground = isMovable
+        }
     }
 
     private func sizeAndPlaceWindow() {
@@ -227,6 +233,20 @@ final class WindowController<Content>: NSWindowController where Content: View {
         let topLeft = CGPoint(x: previous.minX + 20, y: previous.maxY - 20)
         let frame = CGRect(origin: CGPoint(x: topLeft.x, y: topLeft.y - size.height), size: size)
         return visibleFrame.contains(frame) ? topLeft : CGPoint(x: visibleFrame.minX, y: visibleFrame.maxY)
+    }
+}
+
+extension WindowLevelRole {
+    var windowLevel: NSWindow.Level {
+        switch self {
+        case .desktop:
+            // 2 is kCGDesktopWindowLevelKey. Apple's and Darling's headers give the case different Swift names.
+            NSWindow.Level(rawValue: Int(CGWindowLevelForKey(CGWindowLevelKey(rawValue: 2)!)))
+        case .floating:
+            .floating
+        case .normal:
+            .normal
+        }
     }
 }
 

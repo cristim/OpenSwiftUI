@@ -52,6 +52,42 @@ struct WindowStyleTests {
         }
     }
 
+    private struct FloatingApp: App {
+        var body: some Scene {
+            WindowGroup { EmptyView() }
+                .windowLevel(.floating)
+                .windowBackgroundDragBehavior(.enabled)
+        }
+    }
+
+    // The outer modifier wins.
+    private struct NormalApp: App {
+        var body: some Scene {
+            WindowGroup { EmptyView() }
+                .windowLevel(.floating)
+                .windowLevel(.normal)
+                .windowBackgroundDragBehavior(.enabled)
+                .windowBackgroundDragBehavior(.disabled)
+        }
+    }
+
+    private struct DesktopApp: App {
+        var body: some Scene {
+            WindowGroup { EmptyView() }
+                .windowLevel(.desktop)
+        }
+    }
+
+    private struct AutomaticApp: App {
+        var body: some Scene {
+            WindowGroup { EmptyView() }
+                .windowLevel(.floating)
+                .windowBackgroundDragBehavior(.enabled)
+                .windowLevel(.automatic)
+                .windowBackgroundDragBehavior(.automatic)
+        }
+    }
+
     private func items(of app: some App) -> [SceneList.Item] {
         let graph = AppGraph(app: app)
         graph.instantiate()
@@ -105,6 +141,32 @@ struct WindowStyleTests {
         }
         #expect(titled.titleVisibility == .visible)
         #expect(untitled.titleVisibility == .hidden)
+    }
+
+    @Test
+    func windowLevelSetsTheWindowLevel() throws {
+        #expect(try window(for: FloatingApp()).level == .floating)
+        #expect(try window(for: NormalApp()).level == .normal)
+        #expect(try window(for: DesktopApp()).level.rawValue < NSWindow.Level.normal.rawValue)
+    }
+
+    @Test
+    func backgroundDragBehaviorSetsWhetherTheBackgroundMovesTheWindow() throws {
+        #expect(items(of: FloatingApp()).first?.isMovableByBackground == true)
+        #expect(items(of: NormalApp()).first?.isMovableByBackground == false)
+        #expect(try window(for: FloatingApp()).isMovableByWindowBackground)
+        #expect(try !window(for: NormalApp()).isMovableByWindowBackground)
+    }
+
+    @Test
+    func automaticLeavesTheWindowAsItIs() throws {
+        let item = try #require(items(of: AutomaticApp()).first)
+        #expect(item.windowLevel == nil)
+        #expect(item.isMovableByBackground == nil)
+
+        let window = try window(for: AutomaticApp())
+        #expect(window.level == .normal)
+        #expect(!window.isMovableByWindowBackground)
     }
 }
 #endif

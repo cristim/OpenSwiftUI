@@ -198,6 +198,8 @@ struct WindowDefaultsPropertyModifier: PrimitiveSceneModifier {
         case size(CGSize)
         case hidesTitleBar(Bool)
         case unifiedToolbarShowsTitle(Bool?)
+        case level(WindowLevelRole?)
+        case movableByBackground(Bool?)
     }
 
     var property: Property
@@ -238,6 +240,10 @@ struct WindowDefaultsPropertyModifier: PrimitiveSceneModifier {
                     item.hidesTitleBar = hidesTitleBar
                 case let .unifiedToolbarShowsTitle(showsTitle):
                     item.unifiedToolbarShowsTitle = showsTitle
+                case let .level(level):
+                    item.windowLevel = level
+                case let .movableByBackground(isMovable):
+                    item.isMovableByBackground = isMovable
                 }
                 return item
             })
