@@ -131,6 +131,7 @@ private struct AppKitTextField: NSViewRepresentable {
         context.coordinator.onCommit = onCommit
         context.coordinator.onSubmit = onSubmit
         view.configure(axis: axis)
+        view.configure(border: context.environment.textFieldBorder)
         view.isEnabled = context.environment.isEnabled
         let placeholder = prompt?.resolveString(in: context.environment)
         if view.placeholderString != placeholder { view.placeholderString = placeholder }
@@ -163,6 +164,7 @@ private struct AppKitTextField: NSViewRepresentable {
     final class FocusTextField: NSTextField {
         lazy var focus = AppKitFocusBinding(view: self)
         private var configuredAxis: Axis?
+        private var configuredBorder = TextFieldBorder.square
 
         // Darling declares the delegate as a pair of methods, macOS as a property.
         func connect(_ coordinator: Coordinator?) {
@@ -186,6 +188,16 @@ private struct AppKitTextField: NSViewRepresentable {
                 let textContainer: NSTextContainer? = editor.textContainer
                 textContainer?.widthTracksTextView = wraps
             }
+        }
+
+        // A new field has the square bezel, so nothing is touched without a style.
+        func configure(border: TextFieldBorder) {
+            guard configuredBorder != border else { return }
+            configuredBorder = border
+            isBezeled = border != .plain
+            drawsBackground = border != .plain
+            bezelStyle = border == .rounded ? .roundedBezel : .squareBezel
+            invalidateIntrinsicContentSize()
         }
 
         override func doCommand(by selector: Selector) {
