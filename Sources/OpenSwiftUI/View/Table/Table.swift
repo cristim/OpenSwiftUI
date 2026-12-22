@@ -143,6 +143,7 @@ private struct TableContent<Value: Identifiable>: View {
 
     @Environment(\.layoutDirection) private var layoutDirection
     @Environment(\.listAlternatesRows) private var alternatesRows
+    @Environment(\.insetTableStyle) private var style
     @State private var resizedWidths: [Int: CGFloat] = [:]
     @GestureState private var drag: ColumnDrag? = nil
 
@@ -156,7 +157,8 @@ private struct TableContent<Value: Identifiable>: View {
     var body: some View {
         GeometryReader { geometry in
             let limits = columns.map(\.width)
-            let baseWidths = TableColumnWidth.widths(limits, resized: resizedWidths, available: geometry.size.width)
+            let appearance = TableAppearance(style: style, alternatingRows: alternatesRows)
+            let baseWidths = appearance.columnWidths(limits, resized: resizedWidths, available: geometry.size.width)
             let widths = displayedWidths(baseWidths)
             ScrollView(.horizontal) {
                 VStack(alignment: .leading, spacing: 0) {
@@ -165,6 +167,7 @@ private struct TableContent<Value: Identifiable>: View {
                             header(index, width: widths[index], originalWidth: baseWidths[index])
                         }
                     }
+                    .padding(.horizontal, appearance.horizontalInset)
                     Divider()
                     List(selection: selection) {
                         ForEach(values) { row in
@@ -179,10 +182,10 @@ private struct TableContent<Value: Identifiable>: View {
                             .tag(row.id)
                         }
                     }
-                    .environment(\.appKitListStyle, .automatic)
-                    .environment(\.listAlternatesRows, alternatesRows ?? true)
+                    .environment(\.appKitListStyle, style == nil ? .automatic : AppKitListStyle(InsetListStyle()))
+                    .environment(\.listAlternatesRows, appearance.alternatesRows)
                 }
-                .frame(width: widths.reduce(0, +), height: geometry.size.height, alignment: .topLeading)
+                .frame(width: widths.reduce(0, +) + 2 * appearance.horizontalInset, height: geometry.size.height, alignment: .topLeading)
             }
         }
         // Dragged widths are kept by column position.
