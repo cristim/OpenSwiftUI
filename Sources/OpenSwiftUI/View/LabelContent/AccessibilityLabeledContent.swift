@@ -8,6 +8,7 @@
 
 import OpenAttributeGraphShims
 import OpenCoreGraphicsShims
+@_spi(ForOpenSwiftUIOnly)
 @_spi(Private)
 import OpenSwiftUICore
 

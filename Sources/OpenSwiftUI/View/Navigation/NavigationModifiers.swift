@@ -1,5 +1,6 @@
 // Copyright (C) 2026 Lubos Dolezel
 
+@_spi(Private)
 public import OpenSwiftUICore
 
 // MARK: - navigationTitle
