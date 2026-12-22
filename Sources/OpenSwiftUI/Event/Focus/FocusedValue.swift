@@ -8,6 +8,7 @@
 
 import OpenAttributeGraphShims
 @_spi(Private)
+@_spi(ForOpenSwiftUIOnly)
 import OpenSwiftUICore
 
 // MARK: - FocusedValue
