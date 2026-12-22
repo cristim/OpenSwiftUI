@@ -35,10 +35,37 @@ public nonisolated struct TextField<Label: View>: View {
         self.parses = parses
     }
 
+    private init<V>(
+        formatted value: Binding<V>,
+        formatter: Formatter,
+        label: Label,
+        prompt: Text? = nil,
+        onEditingChanged: @escaping (Bool) -> Void = { _ in },
+        onCommit: @escaping () -> Void = {}
+    ) {
+        let projection = FormatterText<V>(formatter: formatter)
+        self.init(
+            text: value.projecting(projection),
+            label: label,
+            prompt: prompt,
+            onEditingChanged: onEditingChanged,
+            onCommit: onCommit,
+            parses: { projection.parse($0) != nil }
+        )
+    }
+
     /// Creates a field with a custom label and an optional placeholder prompt.
     @available(OpenSwiftUI_v3_0, *)
     public init(text: Binding<String>, prompt: Text? = nil, @ViewBuilder label: () -> Label) {
         self.init(text: text, label: label(), prompt: prompt)
+    }
+
+    /// Creates a field with a custom label that shows a value through a formatter.
+    ///
+    /// The value is written on Return and when editing ends, and only if the changed text parses to a `V`.
+    @available(OpenSwiftUI_v3_0, *)
+    public init<V>(value: Binding<V>, formatter: Formatter, prompt: Text? = nil, @ViewBuilder label: () -> Label) {
+        self.init(formatted: value, formatter: formatter, label: label(), prompt: prompt)
     }
 
     @MainActor
@@ -108,6 +135,54 @@ extension TextField where Label == Text {
         )
     }
 
+    /// Creates a field with a localized title and a prompt that shows a value through a formatter.
+    @available(OpenSwiftUI_v3_0, *)
+    public init<V>(_ titleKey: LocalizedStringKey, value: Binding<V>, formatter: Formatter, prompt: Text?) {
+        self.init(formatted: value, formatter: formatter, label: Text(titleKey), prompt: prompt)
+    }
+
+    /// Creates a field with a string title and a prompt that shows a value through a formatter.
+    @available(OpenSwiftUI_v3_0, *)
+    @_disfavoredOverload
+    public init<S: StringProtocol, V>(_ title: S, value: Binding<V>, formatter: Formatter, prompt: Text?) {
+        self.init(formatted: value, formatter: formatter, label: Text(verbatim: String(title)), prompt: prompt)
+    }
+
+    /// Creates a field with a localized title, a formatted value and editing and submission callbacks.
+    public init<V>(
+        _ titleKey: LocalizedStringKey,
+        value: Binding<V>,
+        formatter: Formatter,
+        onEditingChanged: @escaping (Bool) -> Void = { _ in },
+        onCommit: @escaping () -> Void = {}
+    ) {
+        self.init(
+            formatted: value,
+            formatter: formatter,
+            label: Text(titleKey),
+            onEditingChanged: onEditingChanged,
+            onCommit: onCommit
+        )
+    }
+
+    /// Creates a field with a string title, a formatted value and editing and submission callbacks.
+    @_disfavoredOverload
+    public init<S: StringProtocol, V>(
+        _ title: S,
+        value: Binding<V>,
+        formatter: Formatter,
+        onEditingChanged: @escaping (Bool) -> Void = { _ in },
+        onCommit: @escaping () -> Void = {}
+    ) {
+        self.init(
+            formatted: value,
+            formatter: formatter,
+            label: Text(verbatim: String(title)),
+            onEditingChanged: onEditingChanged,
+            onCommit: onCommit
+        )
+    }
+
     /// Creates a field with a string title and a preferred axis for overflowing text.
     @available(OpenSwiftUI_v4_0, *)
     @_disfavoredOverload
@@ -138,6 +213,25 @@ private struct FormattedText<F: ParseableFormatStyle>: Projection where F.Format
 
     func set(base: inout F.FormatInput, newValue: String) {
         if let value = try? format.parseStrategy.parse(newValue) { base = value }
+    }
+}
+
+private struct FormatterText<V>: Projection {
+    let formatter: Formatter
+
+    func get(base: V) -> String {
+        formatter.string(for: base) ?? ""
+    }
+
+    func set(base: inout V, newValue: String) {
+        if let value = parse(newValue) { base = value }
+    }
+
+    /// Nil for a text the formatter rejects or reads as something other than a `V`.
+    func parse(_ text: String) -> V? {
+        var object: AnyObject?
+        guard formatter.getObjectValue(&object, for: text, errorDescription: nil) else { return nil }
+        return object as? V
     }
 }
 

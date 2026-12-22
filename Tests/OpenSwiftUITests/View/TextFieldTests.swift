@@ -54,6 +54,27 @@ private final class Record {
     }
 }
 
+@MainActor
+private final class Store<Value> {
+    var value: Value
+    var writes = 0
+
+    init(_ value: Value) {
+        self.value = value
+    }
+
+    var binding: Binding<Value> {
+        Binding(get: { self.value }, set: { self.value = $0; self.writes += 1 })
+    }
+}
+
+private func decimalFormatter() -> NumberFormatter {
+    let formatter = NumberFormatter()
+    formatter.numberStyle = .decimal
+    formatter.locale = Locale(identifier: "en_US")
+    return formatter
+}
+
 /// Focuses the field and replaces its whole text the way typing does.
 @MainActor
 private func enter(_ text: String, into field: NSTextField, of window: NSWindow) throws {
@@ -170,6 +191,72 @@ struct TextFieldTests {
             host.rootView = AnyView(record.field())
             try await settle(host)
             #expect(field.stringValue == "5")
+        }
+    }
+
+    // Mutation: write on every change, or drop either callback.
+    @Test
+    func aFormatterFieldWritesOnReturnAndReportsEditing() async throws {
+        let store = Store(3)
+        var editing: [Bool] = []
+        var commits = 0
+        let field = TextField(
+            "Count",
+            value: store.binding,
+            formatter: decimalFormatter(),
+            onEditingChanged: { editing.append($0) },
+            onCommit: { commits += 1 }
+        )
+        try await withField(field) { window, host, native in
+            #expect(native.stringValue == "3")
+            try enter("12", into: native, of: window)
+            #expect(store.writes == 0)
+            native.sendAction(native.action, to: native.target)
+            window.makeFirstResponder(nil)
+            try await settle(host)
+            #expect(store.writes == 1)
+            #expect(store.value == 12)
+            #expect(commits == 1)
+            #expect(editing == [true, false])
+        }
+    }
+
+    // Mutation: write whatever parses (1.5 truncated to Int), or keep the rejected draft.
+    @Test(arguments: ["x", "1.5"])
+    func aDraftThatIsNotTheValueTypeIsDropped(draft: String) async throws {
+        let store = Store(3)
+        let field = TextField("Count", value: store.binding, formatter: decimalFormatter())
+        try await withField(field) { window, host, native in
+            try enter(draft, into: native, of: window)
+            window.makeFirstResponder(nil)
+            try await settle(host)
+            #expect(store.writes == 0)
+            #expect(native.stringValue == "3")
+        }
+    }
+
+    // Mutation: cast the parsed object to the wrapped type only, or show "nil".
+    @Test
+    func anOptionalValueStartsEmptyAndTakesANumber() async throws {
+        let store = Store(Int?.none)
+        let title = "Count"
+        let field = TextField(title, value: store.binding, formatter: decimalFormatter(), prompt: Text("Required"))
+        try await withField(field) { window, host, native in
+            #expect(native.stringValue == "")
+            #expect(native.placeholderString == "Required")
+            try enter("7", into: native, of: window)
+            window.makeFirstResponder(nil)
+            try await settle(host)
+            #expect(store.value == 7)
+        }
+    }
+
+    // Mutation: describe the value when the formatter returns no string.
+    @Test
+    func aValueTheFormatterCannotShowLeavesTheFieldEmpty() async throws {
+        let field = TextField(value: .constant("abc"), formatter: decimalFormatter()) { Text("Count") }
+        try await withField(field) { _, _, native in
+            #expect(native.stringValue == "")
         }
     }
 }
