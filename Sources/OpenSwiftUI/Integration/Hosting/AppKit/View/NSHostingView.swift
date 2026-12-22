@@ -15,6 +15,23 @@ public import AppKit
 import OpenSwiftUI_SPI
 import COpenSwiftUI
 
+private final class AccessibilityPressElement: NSAccessibilityElement {
+    var press: (() -> Void)?
+
+    // Darling's NSAccessibilityElement does not declare the method.
+    #if OPENSWIFTUI_DARLING
+    @objc func accessibilityPerformPress() -> Bool {
+        press?()
+        return press != nil
+    }
+    #else
+    override func accessibilityPerformPress() -> Bool {
+        press?()
+        return press != nil
+    }
+    #endif
+}
+
 /// An AppKit view that hosts a OpenSwiftUI view hierarchy.
 ///
 /// You use `NSHostingView` objects to integrate OpenSwiftUI views into your
@@ -39,7 +56,7 @@ open class NSHostingView<Content>: NSView, XcodeViewDebugDataProvider where Cont
         let platformChildren = super.accessibilityChildren()
         guard let window else { return platformChildren }
         let tree = preferenceValue(AccessibilityAttachment.Key.self)
-        let elements = makeAccessibilityElements(in: tree, window: window, parent: self)
+        let elements = makeAccessibilityElements(in: tree.merged(), window: window, parent: self)
         guard !elements.isEmpty else { return platformChildren }
         return (platformChildren ?? []) + elements
     }
@@ -56,10 +73,40 @@ open class NSHostingView<Content>: NSView, XcodeViewDebugDataProvider where Cont
             return children.flatMap { makeAccessibilityElements(in: $0, window: window, parent: parent) }
         case let .attachment(attachment, child):
             guard !attachment.isHidden else { return [] }
-            guard let frame = attachment.frame, attachment.identifier != nil || attachment.label != nil else {
+            guard let frame = attachment.frame, attachment.needsElement else {
                 return makeAccessibilityElements(in: child, window: window, parent: parent)
             }
-            let element = NSAccessibilityElement()
+            var attachment = attachment
+            if attachment.behavior == .combine {
+                attachment = attachment.combined(with: child.combinableAttachments)
+                // Children that say nothing must not leave an empty group behind.
+                guard attachment.hasContent else { return [] }
+            }
+            let element: NSAccessibilityElement
+            if let action = attachment.actions.first(where: { $0.name == nil }) {
+                let pressable = AccessibilityPressElement()
+                pressable.press = action.handler
+                element = pressable
+            } else {
+                element = NSAccessibilityElement()
+            }
+            let customActions = attachment.actions.compactMap { action -> NSAccessibilityCustomAction? in
+                guard case let .verbatim(name) = action.name else { return nil }
+                #if OPENSWIFTUI_DARLING
+                return NSAccessibilityCustomAction(name: name) { _ in
+                    action.handler()
+                    return true
+                }
+                #else
+                return NSAccessibilityCustomAction(name: name) {
+                    action.handler()
+                    return true
+                }
+                #endif
+            }
+            if !customActions.isEmpty {
+                element.setAccessibilityCustomActions(customActions)
+            }
             #if OPENSWIFTUI_DARLING
             element.setAccessibilityRole("AXGroup")
             #else
@@ -72,10 +119,18 @@ open class NSHostingView<Content>: NSView, XcodeViewDebugDataProvider where Cont
             if case let .verbatim(label) = attachment.label {
                 element.setAccessibilityLabel(label)
             }
+            if case let .verbatim(hint) = attachment.hint {
+                element.setAccessibilityHelp(hint)
+            }
+            if case let .verbatim(value) = attachment.value {
+                element.setAccessibilityValue(value)
+            }
             element.setAccessibilityParent(parent)
             element.setAccessibilityFrame(window.convertToScreen(frame))
-            let children = makeAccessibilityElements(in: child, window: window, parent: element)
-            element.setAccessibilityChildren(children)
+            if attachment.behavior != .ignore, attachment.behavior != .combine {
+                let children = makeAccessibilityElements(in: child, window: window, parent: element)
+                element.setAccessibilityChildren(children)
+            }
             return [element]
         }
     }
