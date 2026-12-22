@@ -7,6 +7,7 @@
 //  ID: B1EDB9B13C46E98882FF0F0DFA69F617 (SwiftUI)
 
 import OpenAttributeGraphShims
+@_spi(Private)
 import OpenSwiftUICore
 
 // MARK: - FocusedValue
@@ -114,6 +115,26 @@ extension FocusedBinding: Sendable {}
 @available(*, unavailable)
 extension FocusedBinding.Content: Sendable {}
 
+// MARK: - View + focusedSceneValue
+
+extension View {
+    /// Publishes a value to the views and commands that read focused values,
+    /// wherever focus is in the scene.
+    ///
+    /// - Parameters:
+    ///   - keyPath: The key path to publish the value under.
+    ///   - value: The value to publish.
+    @available(OpenSwiftUI_v3_0, *)
+    nonisolated public func focusedSceneValue<T>(
+        _ keyPath: WritableKeyPath<FocusedValues, T?>,
+        _ value: T
+    ) -> some View {
+        transformPreference(FocusedValueList.Key.self) { list in
+            list.append { $0[keyPath: keyPath] = value }
+        }
+    }
+}
+
 // MARK: - FocusedValueKey
 
 /// A protocol for identifier types used when publishing and observing focused
@@ -219,6 +240,21 @@ private struct FocusedValueBox<Value>: DynamicPropertyBox {
         }
         property.content = .value(value)
         return valueChanged
+    }
+}
+
+// MARK: - FocusedValueList
+
+enum FocusedValueList {
+    struct Key: HostPreferenceKey {
+        static var defaultValue: [(inout FocusedValues) -> Void] { [] }
+
+        static func reduce(
+            value: inout [(inout FocusedValues) -> Void],
+            nextValue: () -> [(inout FocusedValues) -> Void]
+        ) {
+            value.append(contentsOf: nextValue())
+        }
     }
 }
 
