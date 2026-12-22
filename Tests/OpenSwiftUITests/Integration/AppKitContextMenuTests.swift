@@ -4,7 +4,12 @@
 
 #if os(macOS)
 import AppKit
+import OpenAttributeGraphShims
+@_spi(ForOpenSwiftUIOnly)
 @testable import OpenSwiftUI
+@_spi(ForOpenSwiftUIOnly)
+import OpenSwiftUICore
+import OpenSwiftUITestsSupport
 import Testing
 
 private let size = CGSize(width: 200, height: 150)
@@ -40,6 +45,27 @@ private func menu(at point: CGPoint, of viewport: NSScrollView) throws -> NSMenu
         eventNumber: 1, clickCount: 1, pressure: 1
     ))
     return viewport.menu(for: event)
+}
+
+/// A plain or modified left click at a point of the scroll view's document.
+@MainActor
+private func click(
+    _ point: CGPoint, of viewport: NSScrollView, at time: TimeInterval, modifiers: NSEvent.ModifierFlags = []
+) throws {
+    let document = try #require(viewport.contentView.subviews.first)
+    let hosted = try #require(document.subviews.first)
+    let recognizer = try #require(hosted.gestureRecognizers.first as? AppKitGestureRecognizer)
+    let events = try [NSEvent.EventType.leftMouseDown, .leftMouseUp].enumerated().map { index, type in
+        try #require(NSEvent.mouseEvent(
+            with: type, location: document.convert(point, to: nil), modifierFlags: modifiers,
+            timestamp: time + Double(index) / 100, windowNumber: viewport.window?.windowNumber ?? 0,
+            context: nil, eventNumber: index + 1, clickCount: 1, pressure: index == 0 ? 1 : 0
+        ))
+    }
+    Update.perform {
+        recognizer.mouseDown(with: events[0])
+        recognizer.mouseUp(with: events[1])
+    }
 }
 
 /// The list's scroll view: a Table has a horizontal one around it.
@@ -137,6 +163,57 @@ struct AppKitContextMenuTests {
         try withHost(table) { _, host in
             let viewport = try listViewport(in: host)
             #expect(try menu(at: CGPoint(x: 20, y: 45), of: viewport)?.items.map(\.title) == ["12"])
+        }
+    }
+
+    @Test(.disabled(if: attributeGraphVendor == .oag))
+    func aDoubleClickRunsThePrimaryActionOnce() throws {
+        try Semantics.v6.test {
+            var selected: Set<Int> = []
+            var runs: [Set<Int>] = []
+            let list = List(selection: Binding(get: { selected }, set: { selected = $0 })) { rows() }
+                .contextMenu(forSelectionType: Int.self) { _ in EmptyView() } primaryAction: { runs.append($0) }
+            try withHost(list) { _, host in
+                let viewport = try listViewport(in: host)
+                let first = CGPoint(x: 100, y: 15)
+                let second = CGPoint(x: 100, y: 45)
+                let interval = NSEvent.doubleClickInterval
+                try click(first, of: viewport, at: 10)
+                try click(first, of: viewport, at: 10 + interval * 2)
+                #expect(runs.isEmpty)
+                try click(first, of: viewport, at: 20)
+                try click(second, of: viewport, at: 20 + interval / 4)
+                #expect(runs.isEmpty)
+                for count in 0 ..< 3 {
+                    try click(second, of: viewport, at: 30 + Double(count) * interval / 4)
+                }
+                #expect(runs == [[1]])
+                try click(first, of: viewport, at: 40)
+                try click(first, of: viewport, at: 40 + interval / 4, modifiers: .command)
+                #expect(runs == [[1]])
+            }
+        }
+    }
+
+    @Test(.disabled(if: attributeGraphVendor == .oag))
+    func aDoubleClickOnATableRowGivesItsID() throws {
+        struct Item: Identifiable {
+            let id: Int
+        }
+        try Semantics.v6.test {
+            var selected: Int?
+            var runs: [Set<Int>] = []
+            let binding = Binding(get: { selected }, set: { selected = $0 })
+            let table = Table([Item(id: 11), Item(id: 12)], selection: binding) {
+                TableColumn("ID") { (item: Item) in Color.clear.frame(height: 30) }
+            }
+            .contextMenu(forSelectionType: Int.self) { _ in EmptyView() } primaryAction: { runs.append($0) }
+            try withHost(table) { _, host in
+                let viewport = try listViewport(in: host)
+                try click(CGPoint(x: 20, y: 45), of: viewport, at: 50)
+                try click(CGPoint(x: 20, y: 45), of: viewport, at: 50.1)
+                #expect(runs == [[12]])
+            }
         }
     }
 }
