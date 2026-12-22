@@ -1,0 +1,252 @@
+//
+//  ScrollAnchorRegistry.swift
+//  OpenSwiftUICore
+
+package import Foundation
+package import OpenAttributeGraphShims
+package import OpenCoreGraphicsShims
+
+/// A platform view whose pending updates a scroll request can apply early.
+@MainActor
+package protocol ScrollAnchorHost: AnyObject {
+    func layoutForScrolling()
+}
+
+/// A platform scroll view that a `ScrollViewProxy` can move.
+@MainActor
+package protocol ScrollAnchorViewport: ScrollAnchorHost {
+    /// The graph which hosts the scrolled content.
+    var anchorGraph: ViewGraph { get }
+    func updateAnchorGraph()
+    func scroll(to rect: CGRect, anchor: UnitPoint?)
+    func scroll(toContentOffset offset: CGPoint)
+}
+
+/// The scroll views and identified views reachable from one `ScrollViewReader`.
+package final class ScrollAnchorRegistry {
+    private struct Container {
+        weak var graph: ViewGraph?
+        var info: WeakAttribute<DynamicContainer.Info>
+        var geometries: WeakAttribute<[ViewGeometry]>
+        var transform: WeakAttribute<ViewTransform>
+    }
+
+    private struct Viewport {
+        weak var value: (any ScrollAnchorViewport)?
+    }
+
+    private struct Request {
+        var isRetry = false
+        let perform: @MainActor (any ScrollAnchorViewport) -> Bool
+    }
+
+    /// The registry of an enclosing reader, which also reaches everything registered here.
+    package weak var parent: ScrollAnchorRegistry?
+    /// The graph of the reader. Its pending update may create the scroll view.
+    package weak var readerGraph: ViewGraph?
+    private var containers: [Container] = []
+    private var liveContainerCount = 0
+    private var viewports: [Viewport] = []
+    private var requests: [Request] = []
+
+    package init() {}
+
+    package func register(
+        info: Attribute<DynamicContainer.Info>,
+        geometries: Attribute<[ViewGeometry]>,
+        transform: Attribute<ViewTransform>
+    ) {
+        guard let graph = GraphHost.currentHost as? ViewGraph else { return }
+        // Pruning only after the list doubles keeps registration linear.
+        if containers.count > 2 * liveContainerCount {
+            containers.removeAll { $0.graph == nil || $0.info.attribute == nil }
+            liveContainerCount = containers.count
+        }
+        containers.append(Container(
+            graph: graph,
+            info: WeakAttribute(info),
+            geometries: WeakAttribute(geometries),
+            transform: WeakAttribute(transform)
+        ))
+        parent?.register(info: info, geometries: geometries, transform: transform)
+    }
+
+    @MainActor
+    package func add(_ viewport: any ScrollAnchorViewport) {
+        viewports.removeAll { $0.value == nil }
+        if !viewports.contains(where: { $0.value === viewport }) {
+            viewports.append(Viewport(value: viewport))
+        }
+        parent?.add(viewport)
+    }
+
+    /// Scrolls the first scroll view whose content has a view identified by `id`.
+    package func scroll<ID>(toID id: ID, anchor: UnitPoint?) where ID: Hashable {
+        enqueue { viewport in
+            guard let rect = self.frame(of: id, in: viewport.anchorGraph) else { return false }
+            viewport.scroll(to: rect, anchor: anchor)
+            return true
+        }
+    }
+
+    package func scroll(toRect rect: CGRect, anchor: UnitPoint?) {
+        enqueue { viewport in
+            viewport.scroll(to: rect, anchor: anchor)
+            return true
+        }
+    }
+
+    package func scroll(toContentOffset offset: CGPoint) {
+        enqueue { viewport in
+            viewport.scroll(toContentOffset: offset)
+            return true
+        }
+    }
+
+    // The target may only exist after the pending update, for example a row appended
+    // by the same action, so requests wait for the next layout.
+    private func enqueue(_ perform: @escaping @MainActor (any ScrollAnchorViewport) -> Bool) {
+        if requests.isEmpty {
+            scheduleResolve()
+        }
+        requests.append(Request(perform: perform))
+    }
+
+    private func scheduleResolve() {
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated { self.resolve() }
+        }
+    }
+
+    @MainActor
+    private func resolve() {
+        (readerGraph?.delegate as? any ScrollAnchorHost)?.layoutForScrolling()
+        for viewport in viewports {
+            viewport.value?.layoutForScrolling()
+        }
+        // Layout can create scroll views and add requests.
+        let targets = viewports.compactMap(\.value)
+        let pending = requests
+        requests = []
+        var retries: [Request] = []
+        Update.ensure {
+            for viewport in targets {
+                viewport.updateAnchorGraph()
+            }
+            for request in pending {
+                var isMatched = false
+                for viewport in targets where !isMatched {
+                    isMatched = request.perform(viewport)
+                }
+                // One more turn for a view which the layout above did not create yet.
+                if !isMatched, !request.isRetry {
+                    retries.append(Request(isRetry: true, perform: request.perform))
+                }
+            }
+        }
+        guard !retries.isEmpty else { return }
+        if requests.isEmpty {
+            scheduleResolve()
+        }
+        // Ahead of newer requests, so those still win.
+        requests.insert(contentsOf: retries, at: 0)
+    }
+
+    /// The frame, in the hosted content's coordinates, of the view identified by `id`.
+    private func frame<ID>(of id: ID, in graph: ViewGraph) -> CGRect? where ID: Hashable {
+        for container in containers where container.graph === graph {
+            guard let info = container.info.attribute?.value,
+                  let geometries = container.geometries.attribute?.value,
+                  var transform = container.transform.attribute?.value
+            else { continue }
+            let activeCount = info.items.count - info.unusedCount - info.removedCount
+            for item in info.items.prefix(activeCount) {
+                guard item.id?.containsID(id) == true else { continue }
+                var frame = CGRect.null
+                for index in Int(item.precedingViewCount) ..< Int(item.count) where index < geometries.count {
+                    let geometry = geometries[index]
+                    var rect = CGRect(origin: .zero, size: geometry.dimensions.size.value)
+                    transform.appendPosition(geometry.origin)
+                    rect.convert(to: .global, transform: transform)
+                    frame = frame.union(rect)
+                }
+                guard !frame.isNull else { continue }
+                // Both points come from the same root transform, so the host's place in
+                // the window cancels out.
+                let root = graph.transform.convert(.localToSpace(.global), point: .zero)
+                return frame.offsetBy(dx: -root.x, dy: -root.y)
+            }
+        }
+        return nil
+    }
+
+    /// The content offset which places `rect` at `anchor`, or which moves the least
+    /// to reveal it when `anchor` is `nil`. Only the scrollable `axes` change.
+    package static func contentOffset(
+        showing rect: CGRect,
+        anchor: UnitPoint?,
+        visible: CGRect,
+        axes: Axis.Set
+    ) -> CGPoint {
+        func origin(
+            _ start: CGFloat, _ length: CGFloat,
+            _ visibleStart: CGFloat, _ visibleLength: CGFloat,
+            _ anchor: CGFloat?
+        ) -> CGFloat {
+            if let anchor {
+                return start + anchor * length - anchor * visibleLength
+            }
+            // Between these two, the view is wholly visible or fills the viewport.
+            let end = start + length - visibleLength
+            return min(max(visibleStart, min(start, end)), max(start, end))
+        }
+        var offset = visible.origin
+        if axes.contains(.horizontal) {
+            offset.x = origin(rect.minX, rect.width, visible.minX, visible.width, anchor?.x)
+        }
+        if axes.contains(.vertical) {
+            offset.y = origin(rect.minY, rect.height, visible.minY, visible.height, anchor?.y)
+        }
+        return offset
+    }
+
+    package static func clampedContentOffset(
+        _ offset: CGPoint,
+        visibleSize: CGSize,
+        contentSize: CGSize
+    ) -> CGPoint {
+        CGPoint(
+            x: max(0, min(offset.x, contentSize.width - visibleSize.width)),
+            y: max(0, min(offset.y, contentSize.height - visibleSize.height))
+        )
+    }
+}
+
+/// The scroll view around some content, for a reader placed inside it.
+package struct ScrollAnchorViewportReference {
+    package weak var value: (any ScrollAnchorViewport)?
+
+    package init(_ value: (any ScrollAnchorViewport)? = nil) {
+        self.value = value
+    }
+}
+
+private struct ScrollAnchorRegistryKey: EnvironmentKey {
+    static var defaultValue: ScrollAnchorRegistry? { nil }
+}
+
+private struct ScrollAnchorViewportKey: EnvironmentKey {
+    static var defaultValue: ScrollAnchorViewportReference { .init() }
+}
+
+extension EnvironmentValues {
+    package var scrollAnchorRegistry: ScrollAnchorRegistry? {
+        get { self[ScrollAnchorRegistryKey.self] }
+        set { self[ScrollAnchorRegistryKey.self] = newValue }
+    }
+
+    package var enclosingScrollViewport: ScrollAnchorViewportReference {
+        get { self[ScrollAnchorViewportKey.self] }
+        set { self[ScrollAnchorViewportKey.self] = newValue }
+    }
+}
