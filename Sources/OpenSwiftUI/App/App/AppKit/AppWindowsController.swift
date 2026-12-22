@@ -44,12 +44,21 @@ final class AppWindowsController {
                 return
             }
             // A Window scene has at most one window; a window group opens another.
-            if case .singleWindow = item.value,
-               let window = controller.entries.first(where: { $0.sceneID == item.id })?.windowController.window {
-                window.makeKeyAndOrderFront(nil)
+            if case .singleWindow = item.value {
+                controller.presentOnce(item)
             } else {
                 controller.present(item)
             }
+        }
+    }
+
+    static func openSettings() {
+        afterUpdate { controller in
+            guard let item = controller.graph.rootSceneList?.settingsItem else {
+                Log.runtimeIssues("The app declares no Settings scene")
+                return
+            }
+            controller.presentOnce(item)
         }
     }
 
@@ -87,6 +96,15 @@ final class AppWindowsController {
         }
     }
 
+    /// Brings the scene's window to the front, or shows one if it has none.
+    private func presentOnce(_ item: SceneList.Item) {
+        if let window = entries.first(where: { $0.sceneID == item.id })?.windowController.window {
+            window.makeKeyAndOrderFront(nil)
+        } else {
+            present(item)
+        }
+    }
+
     /// Shows a new window for a scene. The caller holds the update lock.
     func present(_ item: SceneList.Item, value: AnyHashable? = nil) {
         let presentedValue = PresentedWindowValue(value)
@@ -109,8 +127,15 @@ final class AppWindowsController {
         guard let window = windowController.window else {
             preconditionFailure("loadWindow() made no window")
         }
-        if case let .singleWindow(configuration) = item.value, let title = configuration.title {
-            window.title = title.resolveString(in: item.environment)
+        switch item.value {
+        case let .singleWindow(configuration):
+            if let title = configuration.title {
+                window.title = title.resolveString(in: item.environment)
+            }
+        case .settings:
+            window.title = "\(currentAppName()) Settings"
+        case .windowGroup:
+            break
         }
         // The window controller owns the window.
         window.isReleasedWhenClosed = false

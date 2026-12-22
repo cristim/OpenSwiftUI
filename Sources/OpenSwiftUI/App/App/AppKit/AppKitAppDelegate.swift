@@ -64,8 +64,16 @@ class AppDelegate: NSResponder, NSApplicationDelegate {
         defer { Update.end() }
         AppWindowsController.shared = windowsController
         // FIXME
-        guard let item = graph.rootSceneList?.primaryItem else {
-            Log.runtimeIssues("The app declares no scene to show")
+        let sceneList = graph.rootSceneList
+        // Before any window, so that each one is sized with the menu in place.
+        if let settings = sceneList?.settingsItem {
+            installSettingsMenu(showsSettings: !settings.options.contains(.commandsRemoved))
+        }
+        guard let item = sceneList?.primaryItem else {
+            // An app with only a Settings scene launches without a window.
+            if sceneList?.settingsItem == nil {
+                Log.runtimeIssues("The app declares no scene to show")
+            }
             return
         }
         if case .singleWindow = item.value {
@@ -77,6 +85,23 @@ class AppDelegate: NSResponder, NSApplicationDelegate {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
         appDelegate?.applicationShouldTerminateAfterLastWindowClosed?(sender) ?? primarySceneIsWindow
     }
+
+    private func installSettingsMenu(showsSettings: Bool) {
+        let application = NSApplication.shared
+        guard application.mainMenu == nil else {
+            Log.runtimeIssues("The app has its own main menu, so no menu item opens its Settings scene")
+            return
+        }
+        application.mainMenu = makeSettingsMainMenu(
+            appName: currentAppName(),
+            showsSettings: showsSettings,
+            target: settingsMenuTarget,
+            action: #selector(SettingsMenuTarget.showSettingsWindow(_:))
+        )
+    }
+
+    // A menu item doesn't retain its target.
+    private lazy var settingsMenuTarget = SettingsMenuTarget()
 
     private lazy var windowsController = AppWindowsController(graph: graph)
 }
