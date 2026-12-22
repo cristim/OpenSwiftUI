@@ -42,7 +42,10 @@ private nonisolated struct ToolbarPreferenceModifier<Items: ToolbarContent>: Vie
         let resolved = toolbarElements(items).map {
             ToolbarPreferenceKey.Item(element: $0, environment: environment)
         }
-        return content.preference(key: ToolbarPreferenceKey.self, value: resolved)
+        // Appending keeps the items of the modifiers inside this one.
+        return content.transformPreference(ToolbarPreferenceKey.self) {
+            $0.append(contentsOf: resolved)
+        }
     }
 }
 #endif
