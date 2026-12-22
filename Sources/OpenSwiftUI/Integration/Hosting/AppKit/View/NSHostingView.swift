@@ -665,6 +665,8 @@ open class NSHostingView<Content>: NSView, XcodeViewDebugDataProvider where Cont
 
     package var environmentOverride: EnvironmentValues? = nil {
         didSet {
+            // The hosted graph takes the property list, so whoever passed it must follow every key.
+            environmentOverride?.dependOnAllValues()
             invalidateProperties(.environment)
         }
     }

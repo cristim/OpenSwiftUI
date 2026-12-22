@@ -22,5 +22,22 @@ struct NSHostingViewTests {
 
         #expect(subview.superview === hostingView)
     }
+
+    @Test
+    func environmentOverrideDependsOnEveryValue() {
+        var values = EnvironmentValues()
+        values[OverrideLabelKey.self] = "a"
+        let tracker = PropertyList.Tracker()
+        let hostingView = NSHostingView(rootView: EmptyView())
+
+        hostingView.environmentOverride = EnvironmentValues(values.plist, tracker: tracker)
+        values[OverrideLabelKey.self] = "b"
+
+        #expect(tracker.hasDifferentUsedValues(values.plist))
+    }
+}
+
+private struct OverrideLabelKey: EnvironmentKey {
+    static let defaultValue = ""
 }
 #endif

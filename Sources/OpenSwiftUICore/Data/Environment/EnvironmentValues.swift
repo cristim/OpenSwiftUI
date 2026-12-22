@@ -140,6 +140,13 @@ public struct EnvironmentValues: CustomStringConvertible {
         tracker.formUnion(other)
     }
     
+    /// Makes a change to any value count for this environment's tracker.
+    ///
+    /// For an environment that is handed on whole, where no read of a key is recorded.
+    package func dependOnAllValues() {
+        tracker?.addUnrecordedDependencies()
+    }
+    
     /// Retrieves a value using a secondary lookup mechanism.
     ///
     /// - Parameter key: The lookup key type.
