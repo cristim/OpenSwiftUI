@@ -1,0 +1,121 @@
+name: CI proof
+
+on:
+  push:
+    branches: ['ci-proof/**']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-proof-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tests:
+    name: Tests (${{ matrix.ref }})
+    runs-on: macos-26
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - ref: feat/app-storage-initializers
+            filter: OpenSwiftUICoreTests.AppStorageTests
+          - ref: feat/open-window-action
+            filter: OpenSwiftUITests.OpenWindowSceneResolutionTests
+          - ref: feat/appkit-preference-bridge
+            filter: OpenSwiftUITests.AppKitPreferenceBridgeTests
+    env:
+      OPENSWIFTUI_WERROR: 0
+      OPENSWIFTUI_OPENATTRIBUTESHIMS_ATTRIBUTEGRAPH: 1
+      OPENSWIFTUI_COMPATIBILITY_TEST: 0
+      OPENSWIFTUI_SWIFT_LOG: 0
+      OPENSWIFTUI_SWIFT_CRYPTO: 0
+      OPENSWIFTUI_TARGET_RELEASE: 2024
+      OPENSWIFTUI_USE_LOCAL_DEPS: 1
+      OPENSWIFTUI_LINK_TESTING: 1
+      OS_ACTIVITY_DT_MODE: "YES"
+      NSUnbufferedIO: "YES"
+      GH_TOKEN: ${{ github.token }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.ref }}
+          persist-credentials: false
+      - name: Select Xcode
+        run: |
+          git log -1 --format='%H %s'
+          sudo xcode-select -s /Applications/Xcode_26.6.app
+          sw_vers
+          xcodebuild -version
+          swift --version
+      - name: Set up build environment
+        run: |
+          Scripts/CI/darwin_setup_build.sh
+          # The setup scripts do not stop on errors, so check what they should have left behind.
+          for dep in OpenAttributeGraph OpenCoreGraphics OpenRenderBox OpenObservation DarwinPrivateFrameworks; do
+            test -f "../$dep/Package.swift" || { echo "::error::missing dependency $dep"; exit 1; }
+            echo "$dep $(git -C "../$dep" rev-parse HEAD)"
+          done
+      - name: Build with tests
+        id: build
+        run: swift build --build-tests
+      - name: Branch tests
+        env:
+          FILTER: ${{ matrix.filter }}
+        run: |
+          log="$RUNNER_TEMP/branch-tests.log"
+          status=0
+          swift test --filter "$FILTER" 2>&1 | tee "$log" || status=$?
+          passed=$(grep -cE 'Test [A-Za-z0-9_]+\(.*\).* passed after' "$log" || true)
+          echo "filter=$FILTER exit=$status passed=$passed"
+          if [ "$passed" -eq 0 ]; then
+            echo "::error::no test matched by $FILTER passed (nothing matched, all skipped, or all failed)"
+            exit 1
+          fi
+          exit "$status"
+      - name: All OpenSwiftUITests
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        continue-on-error: true
+        run: |
+          log="$RUNNER_TEMP/OpenSwiftUITests.log"
+          status=0
+          swift test --filter 'OpenSwiftUITests\.' 2>&1 | tee "$log" || status=$?
+          echo "=== OpenSwiftUITests exit=$status, failed tests:"
+          grep -E "(Test .* failed after|Test Case .* failed|Suite .* failed after|Test run with )" "$log" || echo "(no result lines found)"
+          if [ "$status" -ne 0 ]; then echo "=== last lines"; tail -n 40 "$log"; fi
+          exit "$status"
+      - name: All OpenSwiftUICoreTests
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        continue-on-error: true
+        run: |
+          log="$RUNNER_TEMP/OpenSwiftUICoreTests.log"
+          status=0
+          swift test --filter 'OpenSwiftUICoreTests\.' 2>&1 | tee "$log" || status=$?
+          echo "=== OpenSwiftUICoreTests exit=$status, failed tests:"
+          grep -E "(Test .* failed after|Test Case .* failed|Suite .* failed after|Test run with )" "$log" || echo "(no result lines found)"
+          if [ "$status" -ne 0 ]; then echo "=== last lines"; tail -n 40 "$log"; fi
+          exit "$status"
+
+  probes:
+    name: SwiftUI behaviour probes
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build and run probes
+        shell: bash
+        run: |
+          sudo xcode-select -s /Applications/Xcode_26.6.app
+          bash ci-proof/probes.sh "$RUNNER_TEMP/probes"
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: swiftui-probes
+          path: ${{ runner.temp }}/probes/out
