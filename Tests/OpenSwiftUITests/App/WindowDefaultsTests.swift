@@ -63,5 +63,19 @@ struct WindowDefaultsTests {
         #expect(items.last?.defaultSize == nil)
         #expect(items.last?.defaultPosition == nil)
     }
+
+    @Test(arguments: [
+        (CGRect(x: 100, y: 100, width: 300, height: 200), CGPoint(x: 120, y: 280)),
+        (CGRect(x: 700, y: 100, width: 300, height: 200), CGPoint(x: 0, y: 800)),
+        (CGRect(x: 100, y: 0, width: 300, height: 200), CGPoint(x: 0, y: 800)),
+    ])
+    func nextWindowCascadesWhileItFits(previous: CGRect, expected: CGPoint) {
+        let topLeft = WindowController<EmptyView>.cascadedTopLeft(
+            after: previous,
+            size: previous.size,
+            in: CGRect(x: 0, y: 0, width: 1000, height: 800)
+        )
+        #expect(topLeft == expected)
+    }
 }
 #endif

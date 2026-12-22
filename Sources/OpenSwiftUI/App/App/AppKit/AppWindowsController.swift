@@ -106,8 +106,13 @@ final class AppWindowsController {
         // The window controller owns the window.
         window.isReleasedWhenClosed = false
         // Only further windows of a scene cascade, so that the first keeps the scene's position.
-        if let previous = entries.last(where: { $0.sceneID == item.id })?.windowController.window {
-            window.cascadeTopLeft(from: previous.cascadeTopLeft(from: .zero))
+        if let previous = entries.last(where: { $0.sceneID == item.id })?.windowController.window,
+           let visibleFrame = (previous.screen ?? NSScreen.main)?.visibleFrame {
+            window.setFrameTopLeftPoint(type(of: windowController).cascadedTopLeft(
+                after: previous.frame,
+                size: window.frame.size,
+                in: visibleFrame
+            ))
         }
         let key = nextKey
         nextKey += 1
@@ -193,6 +198,12 @@ final class WindowController<Content>: NSWindowController where Content: View {
             x: visibleFrame.minX + (visibleFrame.width - frame.width) * position.x,
             y: visibleFrame.maxY - frame.height - (visibleFrame.height - frame.height) * position.y
         ))
+    }
+
+    static func cascadedTopLeft(after previous: CGRect, size: CGSize, in visibleFrame: CGRect) -> CGPoint {
+        let topLeft = CGPoint(x: previous.minX + 20, y: previous.maxY - 20)
+        let frame = CGRect(origin: CGPoint(x: topLeft.x, y: topLeft.y - size.height), size: size)
+        return visibleFrame.contains(frame) ? topLeft : CGPoint(x: visibleFrame.minX, y: visibleFrame.maxY)
     }
 }
 
