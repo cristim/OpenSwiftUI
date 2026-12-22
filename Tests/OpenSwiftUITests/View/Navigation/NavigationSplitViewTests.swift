@@ -2,8 +2,9 @@
 
 #if os(macOS)
 import AppKit
+import Foundation
 import OpenAttributeGraphShims
-import OpenSwiftUI
+@testable import OpenSwiftUI
 import OpenSwiftUITestsSupport
 import Testing
 
@@ -155,6 +156,90 @@ private struct SharedState: View {
 }
 
 @MainActor
+private final class VisibilityStore {
+    var value: NavigationSplitViewVisibility
+    var writes: [NavigationSplitViewVisibility] = []
+
+    init(_ value: NavigationSplitViewVisibility) {
+        self.value = value
+    }
+
+    var binding: Binding<NavigationSplitViewVisibility> {
+        Binding(get: { self.value }, set: { self.value = $0; self.writes.append($0) })
+    }
+}
+
+@available(macOS 13.0, *)
+private struct BoundColumns: View {
+    var name = ""
+    let store: VisibilityStore
+    let recorder: Recorder
+
+    var body: some View {
+        NavigationSplitView(columnVisibility: store.binding) {
+            Color.red
+        } detail: {
+            ValueReader(value: name) { recorder.detail = $0 }
+        }
+    }
+}
+
+private final class CollapseTrigger {
+    var controller: NSSplitViewController?
+}
+
+private struct CollapseInUpdate: NSViewRepresentable {
+    var count: Int
+    let trigger: CollapseTrigger
+
+    func makeNSView(context: Context) -> NSView { NSView() }
+
+    func updateNSView(_ view: NSView, context: Context) {
+        trigger.controller?.splitViewItems[0].isCollapsed = true
+        trigger.controller = nil
+    }
+}
+
+// Has its own state, so that asking it does not update the split view.
+private struct CollapseWhenAsked: View {
+    @State private var count = 0
+    let trigger: CollapseTrigger
+    let recorder: Recorder
+
+    var body: some View {
+        CollapseInUpdate(count: count, trigger: trigger)
+            .onAppear { recorder.change = { count += 1 } }
+    }
+}
+
+@available(macOS 13.0, *)
+private struct StateColumns: View {
+    @State private var visibility = NavigationSplitViewVisibility.all
+    let trigger: CollapseTrigger
+    let recorder: Recorder
+
+    var body: some View {
+        recorder.detail = visibility == .detailOnly ? "detailOnly" : "all"
+        return VStack {
+            CollapseWhenAsked(trigger: trigger, recorder: recorder)
+                .frame(height: 1)
+            NavigationSplitView(columnVisibility: $visibility) {
+                Color.red
+            } detail: {
+                Color.blue
+            }
+        }
+    }
+}
+
+extension SplitFixture {
+    var isSidebarCollapsed: Bool? {
+        guard let splitView, let sidebar = splitView.arrangedSubviews.first else { return nil }
+        return splitView.isSubviewCollapsed(sidebar)
+    }
+}
+
+@MainActor
 @Suite(.disabled(if: attributeGraphVendor == .oag), .tags(.aigc))
 struct NavigationSplitViewTests {
     @Test
@@ -280,6 +365,126 @@ struct NavigationSplitViewTests {
         fixture.settle { recorder.detail == "detail balanced" && plain.sidebar == "styled" }
         #expect(recorder.detail == "detail balanced")
         #expect(plain.sidebar == "styled")
+    }
+
+    @Test
+    @available(macOS 13.0, *)
+    func visibilityValues() throws {
+        let values: [NavigationSplitViewVisibility] = [.detailOnly, .doubleColumn, .all]
+        for value in values {
+            let data = try JSONEncoder().encode(value)
+            #expect(try JSONDecoder().decode(NavigationSplitViewVisibility.self, from: data) == value)
+        }
+        #expect(values[0] != values[1] && values[1] != values[2] && values[0] != values[2])
+        #expect(NavigationSplitViewVisibility.automatic == .all)
+    }
+
+    @Test(arguments: ["detailOnly", "doubleColumn", "all"])
+    @available(macOS 13.0, *)
+    func initialVisibility(name: String) {
+        let value: NavigationSplitViewVisibility = name == "detailOnly" ? .detailOnly : name == "all" ? .all : .doubleColumn
+        let store = VisibilityStore(value)
+        let fixture = SplitFixture(rootView: BoundColumns(store: store, recorder: Recorder()))
+        defer { fixture.window.close() }
+
+        fixture.settle { fixture.isSidebarCollapsed != nil }
+        #expect(fixture.isSidebarCollapsed == (name == "detailOnly"))
+        #expect(store.writes.isEmpty)
+    }
+
+    @Test
+    @available(macOS 13.0, *)
+    func bindingChangesTheSidebarWithoutBeingWritten() {
+        let store = VisibilityStore(.all)
+        let recorder = Recorder()
+        let fixture = SplitFixture(rootView: BoundColumns(name: "a", store: store, recorder: recorder))
+        defer { fixture.window.close() }
+        fixture.settle { recorder.detail == "a" }
+
+        store.value = .detailOnly
+        fixture.host.rootView = BoundColumns(name: "b", store: store, recorder: recorder)
+        fixture.settle { fixture.isSidebarCollapsed == true }
+        #expect(fixture.isSidebarCollapsed == true)
+
+        store.value = .doubleColumn
+        fixture.host.rootView = BoundColumns(name: "c", store: store, recorder: recorder)
+        fixture.settle { fixture.isSidebarCollapsed == false && recorder.detail == "c" }
+        #expect(fixture.isSidebarCollapsed == false)
+        // Neither the changes nor an update that leaves the value alone writes it.
+        fixture.host.rootView = BoundColumns(name: "d", store: store, recorder: recorder)
+        fixture.settle { recorder.detail == "d" }
+        #expect(store.writes.isEmpty)
+    }
+
+    @Test
+    @available(macOS 13.0, *)
+    func collapsingTheSidebarWritesTheBinding() throws {
+        let store = VisibilityStore(.doubleColumn)
+        let fixture = SplitFixture(rootView: BoundColumns(store: store, recorder: Recorder()))
+        defer { fixture.window.close() }
+        fixture.settle { fixture.isSidebarCollapsed != nil }
+        let controller = try #require(fixture.splitView?.delegate as? NSSplitViewController)
+
+        controller.toggleSidebar(nil)
+        fixture.settle { !store.writes.isEmpty }
+        #expect(store.writes == [.detailOnly])
+
+        controller.toggleSidebar(nil)
+        fixture.settle { store.writes.count == 2 }
+        #expect(store.writes == [.detailOnly, .all])
+    }
+
+    @Test
+    @available(macOS 13.0, *)
+    func updateWithoutABindingKeepsACollapsedSidebar() throws {
+        let recorder = Recorder()
+        let fixture = SplitFixture(rootView: Columns(name: "first", recorder: recorder))
+        defer { fixture.window.close() }
+        fixture.settle { recorder.detail == "detail first" }
+        try #require(fixture.splitView?.delegate as? NSSplitViewController).toggleSidebar(nil)
+
+        fixture.host.rootView = Columns(name: "second", recorder: recorder)
+        fixture.settle { recorder.detail == "detail second" }
+        #expect(fixture.isSidebarCollapsed == true)
+    }
+
+    @Test
+    @available(macOS 13.0, *)
+    func collapseDuringAnUpdateStillReachesTheBinding() throws {
+        let trigger = CollapseTrigger()
+        let recorder = Recorder()
+        let fixture = SplitFixture(rootView: StateColumns(trigger: trigger, recorder: recorder))
+        defer { fixture.window.close() }
+        fixture.settle { fixture.isSidebarCollapsed != nil && recorder.change != nil }
+
+        trigger.controller = try #require(fixture.splitView?.delegate as? NSSplitViewController)
+        try #require(recorder.change)()
+        fixture.settle { recorder.detail == "detailOnly" }
+        #expect(recorder.detail == "detailOnly")
+    }
+
+    @Test
+    @available(macOS 13.0, *)
+    func dismantledSplitViewStopsWritingTheBinding() throws {
+        _ = NSApplication.shared
+        let store = VisibilityStore(.all)
+        let coordinator = AppKitSplitViewCoordinator()
+        let view = coordinator.makeView(
+            sidebar: AnyView(Color.red),
+            detail: AnyView(Color.blue),
+            isSidebarCollapsed: false
+        )
+        coordinator.update(visibility: store.binding, isBound: true)
+        let splitView = try #require(descendants(of: NSSplitView.self, in: view).first)
+        let controller = try #require(splitView.delegate as? NSSplitViewController)
+        controller.splitViewItems[0].isCollapsed = true
+        splitView.adjustSubviews()
+        #expect(store.writes == [.detailOnly])
+
+        AppKitNavigationSplitView<Color, Color>.dismantleNSView(view, coordinator: coordinator)
+        controller.splitViewItems[0].isCollapsed = false
+        splitView.adjustSubviews()
+        #expect(store.writes == [.detailOnly])
     }
 }
 #endif

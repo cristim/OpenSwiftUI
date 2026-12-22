@@ -2,6 +2,7 @@
 
 #if os(macOS)
 import AppKit
+import Dispatch
 import OpenSwiftUICore
 
 /// The columns of a navigation split view, each in a hosting view of its own.
@@ -9,14 +10,19 @@ import OpenSwiftUICore
 nonisolated struct AppKitNavigationSplitView<Sidebar: View, Detail: View>: NSViewRepresentable {
     var sidebar: Sidebar
     var detail: Detail
+    // Not optional, so that the graph sees the binding and follows its state.
+    @Binding var visibility: NavigationSplitViewVisibility
+    var isVisibilityBound: Bool
 
     // Reading the whole environment makes a change to it alone reach the columns.
     @Environment(\.self) private var environment
 
     // The private property rules out the memberwise initializer.
-    init(sidebar: Sidebar, detail: Detail) {
+    init(sidebar: Sidebar, detail: Detail, visibility: Binding<NavigationSplitViewVisibility>, isVisibilityBound: Bool) {
         self.sidebar = sidebar
         self.detail = detail
+        self._visibility = visibility
+        self.isVisibilityBound = isVisibilityBound
     }
 
     @MainActor
@@ -26,7 +32,11 @@ nonisolated struct AppKitNavigationSplitView<Sidebar: View, Detail: View>: NSVie
 
     @MainActor
     func makeNSView(context: Context) -> NSView {
-        context.coordinator.makeView(sidebar: AnyView(sidebar), detail: AnyView(detail))
+        context.coordinator.makeView(
+            sidebar: AnyView(sidebar),
+            detail: AnyView(detail),
+            isSidebarCollapsed: visibility == .detailOnly
+        )
     }
 
     @MainActor
@@ -37,6 +47,12 @@ nonisolated struct AppKitNavigationSplitView<Sidebar: View, Detail: View>: NSVie
             environment: environment,
             transaction: context.transaction
         )
+        context.coordinator.update(visibility: $visibility, isBound: isVisibilityBound)
+    }
+
+    @MainActor
+    static func dismantleNSView(_ view: NSView, coordinator: AppKitSplitViewCoordinator) {
+        NotificationCenter.default.removeObserver(coordinator)
     }
 
     @MainActor
@@ -55,16 +71,31 @@ nonisolated struct AppKitNavigationSplitView<Sidebar: View, Detail: View>: NSVie
 final class AppKitSplitViewCoordinator: NSObject {
     private let controller = NSSplitViewController()
     private var columns: [NSHostingController<AnyView>] = []
+    private var sidebarItem: NSSplitViewItem!
+    private var visibility: Binding<NavigationSplitViewVisibility> = .constant(.all)
+    // The state last taken from the binding or written to it.
+    private var isSidebarCollapsed = false
 
-    func makeView(sidebar: AnyView, detail: AnyView) -> NSView {
+    func makeView(sidebar: AnyView, detail: AnyView, isSidebarCollapsed: Bool) -> NSView {
         // The hosts are made here, during the representable's update, which is what
         // connects them to its preference bridge.
         columns = [sidebar, detail].map { NSHostingController(rootView: $0) }
         // The split view sizes the columns, not their content.
         columns.forEach { $0.sizingOptions = [] }
-        controller.addSplitViewItem(NSSplitViewItem(sidebarWithViewController: columns[0]))
+        sidebarItem = NSSplitViewItem(sidebarWithViewController: columns[0])
+        self.isSidebarCollapsed = isSidebarCollapsed
+        // Set before the controller's view exists, so that the sidebar is never laid out open.
+        sidebarItem.isCollapsed = isSidebarCollapsed
+        controller.addSplitViewItem(sidebarItem)
         controller.addSplitViewItem(NSSplitViewItem(viewController: columns[1]))
-        return controller.view
+        let view: NSView = controller.view
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(splitViewDidResize(_:)),
+            name: NSSplitView.didResizeSubviewsNotification,
+            object: controller.splitView
+        )
+        return view
     }
 
     func update(sidebar: AnyView, detail: AnyView, environment: EnvironmentValues, transaction: Transaction) {
@@ -72,6 +103,35 @@ final class AppKitSplitViewCoordinator: NSObject {
             column.host.environmentOverride = environment
             column.host.setRootView(root, transaction: transaction)
         }
+    }
+
+    func update(visibility: Binding<NavigationSplitViewVisibility>, isBound: Bool) {
+        self.visibility = visibility
+        // Without a binding the sidebar stays where the user left it.
+        guard isBound else { return }
+        let collapsed = visibility.wrappedValue == .detailOnly
+        guard collapsed != sidebarItem.isCollapsed else { return }
+        // Recorded first: collapsing posts the resize notification before it returns.
+        isSidebarCollapsed = collapsed
+        sidebarItem.isCollapsed = collapsed
+    }
+
+    @objc private func splitViewDidResize(_ notification: Notification) {
+        let collapsed = sidebarItem.isCollapsed
+        guard collapsed != isSidebarCollapsed else { return }
+        isSidebarCollapsed = collapsed
+        writeVisibility()
+    }
+
+    // A write made during a graph update is dropped, and a resize can be posted from one.
+    private func writeVisibility() {
+        guard !GraphHost.isUpdating else {
+            DispatchQueue.main.async { [weak self] in
+                self?.writeVisibility()
+            }
+            return
+        }
+        visibility.wrappedValue = isSidebarCollapsed ? .detailOnly : .all
     }
 }
 #endif
