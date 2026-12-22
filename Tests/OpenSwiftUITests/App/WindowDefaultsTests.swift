@@ -64,17 +64,20 @@ struct WindowDefaultsTests {
         #expect(items.last?.defaultPosition == nil)
     }
 
-    @Test(arguments: [
-        (CGRect(x: 100, y: 100, width: 300, height: 200), CGPoint(x: 120, y: 280)),
-        (CGRect(x: 700, y: 100, width: 300, height: 200), CGPoint(x: 0, y: 800)),
-        (CGRect(x: 100, y: 0, width: 300, height: 200), CGPoint(x: 0, y: 800)),
-    ])
-    func nextWindowCascadesWhileItFits(previous: CGRect, expected: CGPoint) {
-        let topLeft = WindowController<EmptyView>.cascadedTopLeft(
-            after: previous,
-            size: previous.size,
-            in: CGRect(x: 0, y: 0, width: 1000, height: 800)
-        )
+    private static let atZero = CGRect(x: 0, y: 0, width: 1000, height: 800)
+    private static let offset = CGRect(x: 1000, y: 50, width: 1000, height: 800)
+
+    private static let cascades: [(CGRect, CGSize, CGRect, CGPoint)] = [
+        (CGRect(x: 100, y: 100, width: 300, height: 200), CGSize(width: 300, height: 200), atZero, CGPoint(x: 120, y: 280)),
+        (CGRect(x: 700, y: 100, width: 300, height: 200), CGSize(width: 300, height: 200), atZero, CGPoint(x: 0, y: 800)),
+        (CGRect(x: 100, y: 0, width: 300, height: 200), CGSize(width: 300, height: 200), atZero, CGPoint(x: 0, y: 800)),
+        (CGRect(x: 1100, y: 200, width: 300, height: 200), CGSize(width: 400, height: 150), offset, CGPoint(x: 1120, y: 380)),
+        (CGRect(x: 1600, y: 200, width: 300, height: 200), CGSize(width: 500, height: 200), offset, CGPoint(x: 1000, y: 850)),
+    ]
+
+    @Test(arguments: cascades)
+    func nextWindowCascadesWhileItFits(previous: CGRect, size: CGSize, visibleFrame: CGRect, expected: CGPoint) {
+        let topLeft = WindowController<EmptyView>.cascadedTopLeft(after: previous, size: size, in: visibleFrame)
         #expect(topLeft == expected)
     }
 }
