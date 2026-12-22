@@ -12,6 +12,7 @@ import AppKit
 /// The target of the Settings menu item. The app delegate can't be it: it
 /// forwards to the user's delegate, whose menu validation would then decide
 /// whether the item is enabled.
+@preconcurrency
 @MainActor
 final class SettingsMenuTarget: NSObject {
     @objc
@@ -25,6 +26,7 @@ final class SettingsMenuTarget: NSObject {
 /// The main menu of an app with a Settings scene: an app menu with an item that
 /// opens the settings window, unless the scene's commands are removed, and one
 /// that quits.
+@preconcurrency
 @MainActor
 func makeSettingsMainMenu(
     appName: String,
