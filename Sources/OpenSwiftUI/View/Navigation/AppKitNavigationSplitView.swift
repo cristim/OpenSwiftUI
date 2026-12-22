@@ -150,7 +150,7 @@ final class AppKitSplitViewCoordinator: NSObject {
             self,
             selector: #selector(splitViewDidResize(_:)),
             // Darling's AppKit declares the constant as a plain string.
-            name: NSNotification.Name("NSSplitViewDidResizeSubviewsNotification"),
+            name: .init("NSSplitViewDidResizeSubviewsNotification"),
             object: splitView
         )
         return view
