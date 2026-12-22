@@ -251,6 +251,7 @@ private struct PlaceholderInfo: StatefulRule, ObservedAttribute, AsyncAttribute 
                 newInputs.copyCaches()
                 newInputs.base.changedDebugProperties.formUnion([.transform, .position, .size])
                 newInputs.base.merge(inputs.base, ignoringPhase: true)
+                newInputs.viewPhase = lastPhase!
                 newInputs.base.mergedInputs.insert(lastPhase!.identifier)
                 return makeElement(newInputs)
             }
@@ -326,7 +327,7 @@ private struct PlaceholderInfo: StatefulRule, ObservedAttribute, AsyncAttribute 
             value = makeItem(placeholder: placeholder, seed: 0)
             return
         }
-        if value.index != placeholder.index || value.id == placeholder.id {
+        if value.index != placeholder.index || value.id != placeholder.id {
             let newValue: Value
             if reuseItem(info: &value, placeholder: placeholder) {
                 newValue = value
