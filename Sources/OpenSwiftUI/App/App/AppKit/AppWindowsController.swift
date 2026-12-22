@@ -39,11 +39,17 @@ final class AppWindowsController {
 
     static func open(id: String) {
         afterUpdate { controller in
-            guard let item = controller.graph.rootSceneList?.windowGroup(id: id) else {
-                Log.runtimeIssues("No window group matches openWindow(id: %@)", [id])
+            guard let item = controller.graph.rootSceneList?.windowScene(id: id) else {
+                Log.runtimeIssues("No window scene matches openWindow(id: %@)", [id])
                 return
             }
-            controller.present(item)
+            // A Window scene has at most one window; a window group opens another.
+            if case .singleWindow = item.value,
+               let window = controller.entries.first(where: { $0.sceneID == item.id })?.windowController.window {
+                window.makeKeyAndOrderFront(nil)
+            } else {
+                controller.present(item)
+            }
         }
     }
 
@@ -102,6 +108,9 @@ final class AppWindowsController {
         let windowController = WindowController(hostingController, item: item)
         guard let window = windowController.window else {
             preconditionFailure("loadWindow() made no window")
+        }
+        if case let .singleWindow(configuration) = item.value, let title = configuration.title {
+            window.title = title.resolveString(in: item.environment)
         }
         // The window controller owns the window.
         window.isReleasedWhenClosed = false

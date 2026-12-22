@@ -20,6 +20,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate {
 //    private var dialogController: AppModalDialogsController = .init()
 //    private var badgeSeed: VersionSeedTracker<BadgePreferenceKey> = .init(.invalid)
     var isFinishedLaunching: Bool = false
+    private var primarySceneIsWindow = false
     var shouldPresentInitialWindowOnLauncher: Bool = true
 
     init(appGraph: AppGraph) {
@@ -45,6 +46,10 @@ class AppDelegate: NSResponder, NSApplicationDelegate {
     }
 
     override func responds(to aSelector: Selector!) -> Bool {
+        // Answering at all changes what AppKit does after the last window closes.
+        if aSelector == #selector(NSApplicationDelegate.applicationShouldTerminateAfterLastWindowClosed(_:)) {
+            return primarySceneIsWindow || appDelegate?.responds(to: aSelector) ?? false
+        }
         let canDelegateRespond = appDelegate?.responds(to: aSelector) ?? false
         let canSelfRespond = AppDelegate.instancesRespond(to: aSelector)
         return canDelegateRespond || canSelfRespond
@@ -59,11 +64,18 @@ class AppDelegate: NSResponder, NSApplicationDelegate {
         defer { Update.end() }
         AppWindowsController.shared = windowsController
         // FIXME
-        guard let item = graph.rootSceneList?.items.first else {
+        guard let item = graph.rootSceneList?.primaryItem else {
             Log.runtimeIssues("The app declares no scene to show")
             return
         }
+        if case .singleWindow = item.value {
+            primarySceneIsWindow = true
+        }
         windowsController.present(item)
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        appDelegate?.applicationShouldTerminateAfterLastWindowClosed?(sender) ?? primarySceneIsWindow
     }
 
     private lazy var windowsController = AppWindowsController(graph: graph)

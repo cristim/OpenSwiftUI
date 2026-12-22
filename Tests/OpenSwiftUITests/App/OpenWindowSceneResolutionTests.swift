@@ -25,21 +25,21 @@ struct OpenWindowSceneResolutionTests {
     @Test
     func findsTheWindowGroupWithTheID() {
         let list = SceneList(items: [windowGroup("tool"), windowGroup("doc")])
-        #expect(list.windowGroup(id: "doc")?.id == .string("doc"))
+        #expect(list.windowScene(id: "doc")?.id == .string("doc"))
     }
 
     @Test
     func findsNothingForAnUnknownID() {
         let list = SceneList(items: [windowGroup("tool")])
-        #expect(list.windowGroup(id: "nope")?.id == nil)
+        #expect(list.windowScene(id: "nope")?.id == nil)
     }
 
     @Test
-    func ignoresScenesThatAreNotWindowGroups() {
+    func ignoresSettingsScenes() {
         var settings = windowGroup("settings")
         settings.value = .settings(AnyView(EmptyView()))
         let list = SceneList(items: [settings])
-        #expect(list.windowGroup(id: "settings")?.id == nil)
+        #expect(list.windowScene(id: "settings")?.id == nil)
     }
 
     @Test
