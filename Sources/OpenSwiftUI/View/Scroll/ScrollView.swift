@@ -166,13 +166,12 @@ private final class ScrollViewport<Content: View>: NSScrollView {
     }
 
     func viewportSize(width: CGFloat?, height: CGFloat?) -> CGSize {
-        let proposedWidth = width.flatMap { $0.isFinite ? $0 : nil }
-        let proposedHeight = height.flatMap { $0.isFinite ? $0 : nil }
-        let measured = measure(width: proposedWidth, height: proposedHeight)
-        return CGSize(
-            width: proposedWidth ?? measured.width,
-            height: proposedHeight ?? measured.height
+        let measured = measure(
+            width: width.flatMap { $0.isFinite ? $0 : nil },
+            height: height.flatMap { $0.isFinite ? $0 : nil }
         )
+        // An infinite proposal asks for the maximum size, which is unbounded.
+        return CGSize(width: width ?? measured.width, height: height ?? measured.height)
     }
 
     override func layout() {
