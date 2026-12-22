@@ -329,6 +329,10 @@ open class NSHostingView<Content>: NSView, XcodeViewDebugDataProvider where Cont
         // TODO
         super.init(frame: .zero)
         initializeViewGraph()
+        // Connect before the first render: a later change rebuilds the graph.
+        if let bridge = RepresentableContextValues.current?.preferenceBridge {
+            viewGraph.preferenceBridge = bridge
+        }
         // TODO
         clipsToBounds = false
         // TODO

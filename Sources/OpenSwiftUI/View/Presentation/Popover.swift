@@ -47,6 +47,10 @@ private struct PopoverHost<Content: View>: NSViewRepresentable {
     var edge: Edge
     var content: () -> Content
 
+    static func _modifyBridgedViewInputs(_ inputs: inout _ViewInputs) {
+        inputs.preferences.keys = PreferenceKeys()
+    }
+
     func makeNSView(context: Context) -> AnchorView {
         AnchorView()
     }

@@ -67,6 +67,10 @@ nonisolated private struct SheetHost<Content: View>: NSViewRepresentable {
         self.content = content
     }
 
+    static func _modifyBridgedViewInputs(_ inputs: inout _ViewInputs) {
+        inputs.preferences.keys = PreferenceKeys()
+    }
+
     @MainActor
     func makeNSView(context: Context) -> Anchor {
         Anchor()

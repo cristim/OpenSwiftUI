@@ -132,6 +132,22 @@ extension PlatformViewRepresentable {
         buffer.traceMountedProperties(to: view, fields: fields)
         // TODO
         var outputs = PlatformViewChild<Self>.Value.makeDebuggableView(view: .init(child), inputs: inputs)
+        // A child host's responders are in its own coordinate space, so they stay unbridged.
+        var bridgedInputs = inputs
+        bridgedInputs.preferences.requiresViewResponders = false
+        // Each nested host exposes its own accessibility elements.
+        bridgedInputs.preferences.remove(AccessibilityAttachment.Key.self)
+        bridgedInputs.preferences.hostKeys = Attribute(
+            NestedHostPreferenceKeys(keys: inputs.preferences.hostKeys)
+        )
+        // A nested host is a new layout root: its container's layout does not apply.
+        bridgedInputs.implicitRootType = _VStackLayout.self
+        bridgedInputs.dynamicStackOrientation = OptionalAttribute()
+        bridgedInputs.resetMatchedGeometryScope()
+        // Last, so a representable can override the resets. One hosting nothing bridged
+        // must drop the keys, or its default values join the reduction.
+        Self.modifyBridgedViewInputs(&bridgedInputs)
+        bridge.wrapOutputs(&outputs.preferences, inputs: bridgedInputs)
         // TODO
         return outputs
         #else
@@ -160,6 +176,18 @@ extension PlatformViewRepresentable where PlatformViewProvider: PlatformViewCont
     }
 
     static var isViewController: Bool { true }
+}
+
+// MARK: - NestedHostPreferenceKeys
+
+private struct NestedHostPreferenceKeys: Rule, AsyncAttribute {
+    @Attribute var keys: PreferenceKeys
+
+    var value: PreferenceKeys {
+        var result = keys
+        result.remove(AccessibilityAttachment.Key.self)
+        return result
+    }
 }
 
 // MARK: - PlatformViewChild

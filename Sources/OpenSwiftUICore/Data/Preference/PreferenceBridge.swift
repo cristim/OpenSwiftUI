@@ -75,12 +75,12 @@ package final class PreferenceBridge {
                     }
                 }
                 guard outputs[anyKey: key] == nil else {
-                    break
+                    continue
                 }
                 var combiner = MakeCombiner()
                 key.visitKey(&combiner)
                 guard let result = combiner.result else {
-                    break
+                    continue
                 }
                 requestedPreferences.add(key)
                 bridgedPreferences.append(BridgedPreference(key: key, combiner: AnyWeakAttribute(result)))
