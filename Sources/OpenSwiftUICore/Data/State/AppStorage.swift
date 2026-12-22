@@ -45,6 +45,42 @@ extension AppStorage {
             defaults.object(forKey: key) == nil ? wrappedValue : defaults.bool(forKey: key)
         } encode: { $0 }
     }
+
+    /// Creates a property that reads and writes a floating-point user default.
+    ///
+    /// The value is `wrappedValue` when the store has no object for `key`.
+    public init(wrappedValue: Double, _ key: String, store: UserDefaults? = nil) where Value == Double {
+        location = UserDefaultLocation(key: key, explicitStore: store) { defaults, key in
+            defaults.object(forKey: key) == nil ? wrappedValue : defaults.double(forKey: key)
+        } encode: { $0 }
+    }
+
+    /// Creates a property that reads and writes an integer user default.
+    ///
+    /// The value is `wrappedValue` when the store has no object for `key`.
+    public init(wrappedValue: Int, _ key: String, store: UserDefaults? = nil) where Value == Int {
+        location = UserDefaultLocation(key: key, explicitStore: store) { defaults, key in
+            defaults.object(forKey: key) == nil ? wrappedValue : defaults.integer(forKey: key)
+        } encode: { $0 }
+    }
+
+    /// Creates a property that reads and writes a string user default.
+    ///
+    /// The value is `wrappedValue` when the store has no value readable as a string for `key`.
+    public init(wrappedValue: String, _ key: String, store: UserDefaults? = nil) where Value == String {
+        location = UserDefaultLocation(key: key, explicitStore: store) { defaults, key in
+            defaults.string(forKey: key) ?? wrappedValue
+        } encode: { $0 }
+    }
+
+    /// Creates a property that reads and writes a user default through a string raw value.
+    ///
+    /// The value is `wrappedValue` when the store has no value readable as a valid raw value for `key`.
+    public init(wrappedValue: Value, _ key: String, store: UserDefaults? = nil) where Value: RawRepresentable, Value.RawValue == String {
+        location = UserDefaultLocation(key: key, explicitStore: store) { defaults, key in
+            defaults.string(forKey: key).flatMap(Value.init(rawValue:)) ?? wrappedValue
+        } encode: { $0.rawValue }
+    }
 }
 
 @available(OpenSwiftUI_v2_0, *)
