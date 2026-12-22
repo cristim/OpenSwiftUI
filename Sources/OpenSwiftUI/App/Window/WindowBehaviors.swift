@@ -88,3 +88,21 @@ extension Scene {
         modifier(WindowDefaultsPropertyModifier(property: .movableByBackground(behavior.isEnabled)))
     }
 }
+
+// MARK: - Scene + windowShouldClose
+
+@available(OpenSwiftUI_v6_0, *)
+@available(iOS, unavailable)
+@available(tvOS, unavailable)
+@available(watchOS, unavailable)
+@available(visionOS, unavailable)
+extension Scene {
+    /// Asks `shouldClose` when a window of this scene is about to be closed by its
+    /// close button or `performClose(_:)`. `false` keeps the window open.
+    // SwiftUI exports this name without declaring it in its interface. The meaning is
+    // inferred from the name and from NSWindowDelegate.windowShouldClose(_:).
+    @_spi(Private)
+    nonisolated public func windowShouldClose(_ shouldClose: @escaping () -> Bool) -> some Scene {
+        modifier(WindowDefaultsPropertyModifier(property: .shouldClose(shouldClose)))
+    }
+}
