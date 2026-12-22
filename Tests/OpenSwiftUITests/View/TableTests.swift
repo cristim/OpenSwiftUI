@@ -153,5 +153,40 @@ struct TableTests {
         #expect(order.first == KeyPathComparator(\Row.score))
         #expect(kept.wrappedValue == [2])
     }
+
+    @Test
+    func tableStyleReachesTheEnvironmentOnlyWhenInset() throws {
+        struct OtherStyle: TableStyle {
+            func makeBody(configuration: Configuration) -> some View { EmptyView() }
+        }
+        typealias Written = ModifiedContent<Text, _EnvironmentKeyWritingModifier<InsetTableStyle?>>
+
+        let inset = try #require(Text(verbatim: "").tableStyle(.inset) as? Written)
+        #expect(inset.modifier.value != nil)
+        let other = try #require(Text(verbatim: "").tableStyle(OtherStyle()) as? Written)
+        #expect(other.modifier.value == nil)
+    }
+
+    @Test
+    func rowAlternationComesFromTheSettingThenTheStyle() {
+        let striped = InsetTableStyle()
+        let plain = InsetTableStyle(alternatesRowBackgrounds: false)
+
+        #expect(TableAppearance(style: nil, alternatingRows: nil).alternatesRows)
+        #expect(TableAppearance(style: striped, alternatingRows: nil).alternatesRows)
+        #expect(!TableAppearance(style: plain, alternatingRows: nil).alternatesRows)
+        #expect(TableAppearance(style: plain, alternatingRows: true).alternatesRows)
+        #expect(!TableAppearance(style: nil, alternatingRows: false).alternatesRows)
+    }
+
+    @Test
+    func insetColumnsLeaveRoomOnBothSides() {
+        let columns = [TableColumnWidth(), TableColumnWidth()]
+        let inset = TableAppearance(style: InsetTableStyle(), alternatingRows: nil)
+        let plain = TableAppearance(style: nil, alternatingRows: nil)
+
+        #expect(inset.columnWidths(columns, resized: [:], available: 400) == [184, 184])
+        #expect(plain.columnWidths(columns, resized: [:], available: 400) == [200, 200])
+    }
 }
 #endif
