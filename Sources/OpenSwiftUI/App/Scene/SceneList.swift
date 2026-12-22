@@ -69,7 +69,7 @@ extension SceneList {
         var options: SceneList.Item.Options = []
         var accessibilityProperties: AccessibilityProperties?
         var activationConditions: Set<String>?
-        // var resizability: WindowResizability.Role
+        var resizability: WindowResizabilityRole = .automatic
         var defaultPosition: UnitPoint?
         var defaultSize: CGSize?
         // var restorationBehavior: SceneRestorationBehavior.Role

@@ -90,7 +90,7 @@ final class AppWindowsController {
     /// Shows a new window for a scene. The caller holds the update lock.
     func present(_ item: SceneList.Item, value: AnyHashable? = nil) {
         let presentedValue = PresentedWindowValue(value)
-        let sizingOptions: NSHostingSizingOptions = _SemanticFeature_v4.isEnabled ? .minSize : .standardBounds
+        let sizingOptions = item.sizingOptions
         let maximumFrameLength: CGFloat? = sizingOptions.contains(.maxSize) ? nil : .infinity
         let rootView = item.value.view
             .environment(\.presentedWindowValue, presentedValue)
@@ -154,6 +154,20 @@ final class AppWindowsController {
         let windowController = entry.windowController
         DispatchQueue.main.async {
             withExtendedLifetime(windowController) {}
+        }
+    }
+}
+
+// MARK: - SceneList.Item + sizingOptions
+
+extension SceneList.Item {
+    /// The limits the content puts on the scene's windows.
+    var sizingOptions: NSHostingSizingOptions {
+        switch (resizability, value) {
+        case (.contentSize, _), (.automatic, .settings):
+            [.minSize, .maxSize]
+        case (.contentMinSize, _), (.automatic, _):
+            .minSize
         }
     }
 }

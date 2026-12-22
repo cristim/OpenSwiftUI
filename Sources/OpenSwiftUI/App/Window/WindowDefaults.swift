@@ -192,10 +192,11 @@ extension Scene {
 
 @available(tvOS, unavailable)
 @available(watchOS, unavailable)
-private struct WindowDefaultsPropertyModifier: PrimitiveSceneModifier {
+struct WindowDefaultsPropertyModifier: PrimitiveSceneModifier {
     enum Property {
         case position(UnitPoint)
         case size(CGSize)
+        case resizability(WindowResizabilityRole)
     }
 
     var property: Property
@@ -232,6 +233,8 @@ private struct WindowDefaultsPropertyModifier: PrimitiveSceneModifier {
                     item.defaultPosition = position
                 case let .size(size):
                     item.defaultSize = size
+                case let .resizability(role):
+                    item.resizability = role
                 }
                 return item
             })
