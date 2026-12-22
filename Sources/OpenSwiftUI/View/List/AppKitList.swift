@@ -8,6 +8,9 @@ public import OpenSwiftUICore
 @available(OpenSwiftUI_v1_0, *)
 public nonisolated struct List<SelectionValue: Hashable, Content: View>: View {
     @Environment(\.appKitListStyle) private var style
+    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.selectionContextMenus) private var contextMenus
+    @State private var contextMenu = ListContextMenu()
     private let selection: ListSelection<SelectionValue>
     private let content: Content
 
@@ -44,12 +47,28 @@ public nonisolated struct List<SelectionValue: Hashable, Content: View>: View {
 
     @MainActor
     private var scroller: some View {
-        ScrollView {
+        let entry = selection.isSelectable
+            ? contextMenus[ObjectIdentifier(SelectionValue.self)] as? SelectionContextMenu<SelectionValue>
+            : nil
+        // Rows are marked only for a list that has a menu or primary action.
+        let rows = entry == nil ? nil : contextMenu
+        return ScrollView {
             if style.appearance == .sidebar {
-                _VariadicView.Tree(SidebarListRoot(selection: selection)) { content }
+                _VariadicView.Tree(SidebarListRoot(selection: selection, contextMenu: rows)) { content }
             } else {
-                _VariadicView.Tree(ListRoot(selection: selection)) { content }
+                _VariadicView.Tree(ListRoot(selection: selection, contextMenu: rows)) { content }
             }
+        }
+        .environment(\.viewportMenu, isEnabled ? entry.map(menuProvider) : nil)
+    }
+
+    private func menuProvider(_ entry: SelectionContextMenu<SelectionValue>) -> ViewportMenuProvider {
+        let selection = selection
+        let contextMenu = contextMenu
+        return { event, viewport, environment in
+            contextMenu.menu(
+                for: event, in: viewport, selection: selection, content: entry.menu, environment: environment
+            )
         }
     }
 }
@@ -64,9 +83,10 @@ extension List where SelectionValue == Never {
 @available(OpenSwiftUI_v1_0, *)
 private struct ListRoot<Value: Hashable>: _VariadicView.UnaryViewRoot {
     let selection: ListSelection<Value>
+    let contextMenu: ListContextMenu?
 
     func body(children: _VariadicView.Children) -> some View {
-        ListRows(selection: selection, children: children)
+        ListRows(selection: selection, contextMenu: contextMenu, children: children)
     }
 }
 
@@ -75,9 +95,10 @@ private struct SidebarListRoot<Value: Hashable>: _VariadicView.UnaryViewRoot {
     static var _viewListOptions: Int { _ViewListInputs.Options.requiresNonEmptyGroupParent.rawValue }
 
     let selection: ListSelection<Value>
+    let contextMenu: ListContextMenu?
 
     func body(children: _VariadicView.Children) -> some View {
-        ListRows(selection: selection, children: children)
+        ListRows(selection: selection, contextMenu: contextMenu, children: children)
     }
 }
 
@@ -89,10 +110,12 @@ private struct ListRows<Value: Hashable> {
     @Environment(\.isEnabled) private var isEnabled
     @State private var anchor: Value?
     let selection: ListSelection<Value>
+    let contextMenu: ListContextMenu?
     let children: _VariadicView.Children
 
-    nonisolated init(selection: ListSelection<Value>, children: _VariadicView.Children) {
+    nonisolated init(selection: ListSelection<Value>, contextMenu: ListContextMenu?, children: _VariadicView.Children) {
         self.selection = selection
+        self.contextMenu = contextMenu
         self.children = children
     }
 
@@ -168,6 +191,7 @@ extension ListRows: View {
             .padding(.horizontal, style.insetsRows ? 8 : 0)
             .frame(maxWidth: .infinity, minHeight: max(0, minimumRowHeight), alignment: .leading)
             .background(rowHighlight(background), alignment: .center)
+            .background(rowMarker(row.selectionValue), alignment: .center)
         if let value = row.selectionValue, selection.isSelectable, isEnabled {
             view.contentShape(Rectangle()).gesture(
                 SingleTapGesture<MouseEvent>()
@@ -175,6 +199,8 @@ extension ListRows: View {
                     .category(.select)
                     .requiredTapCount(1)
                     .onEnded { event in
+                        // A Control click asks for the context menu.
+                        guard !event.modifiers.contains(.control) else { return }
                         anchor = selection.click(
                             value, rows: rows.compactMap(\.selectionValue), anchor: anchor,
                             extending: event.modifiers.contains(.shift),
@@ -184,6 +210,13 @@ extension ListRows: View {
             )
         } else {
             view
+        }
+    }
+
+    @ViewBuilder
+    private func rowMarker(_ value: Value?) -> some View {
+        if let contextMenu, let value {
+            ListRowMarker(value: value, menu: contextMenu)
         }
     }
 
