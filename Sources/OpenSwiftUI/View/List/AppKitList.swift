@@ -55,6 +55,7 @@ private struct ListRows<Value: Hashable> {
     @Environment(\.appKitListStyle) private var style
     @Environment(\.isEnabled) private var isEnabled
     @State private var anchor: Value?
+    @State private var keyboard = ListKeyboardState<Value>()
     let selection: Binding<Set<Value>>?
     let children: _VariadicView.Children
 
@@ -123,11 +124,16 @@ extension ListRows: View {
                 }
             }
         }
+        .modifier(ListKeyboard(
+            rows: rows.compactMap { row in row.selectionValue.map { (value: $0, content: row.content) } },
+            selection: selection, anchor: $anchor, state: keyboard
+        ))
         .padding(.horizontal, style.appearance == .automatic ? 0 : 8)
         .padding(.vertical, style.appearance == .sidebar ? 6 : 0)
     }
 
     @ViewBuilder
+    @MainActor
     private func selectableRow(_ row: Row, rows: [Row]) -> some View {
         let selected = row.selectionValue.map { selection?.wrappedValue.contains($0) ?? false } ?? false
         let background = rowBackground(selected: selected, index: row.index)
@@ -149,6 +155,7 @@ extension ListRows: View {
                         )
                         anchor = result.anchor
                         selection.wrappedValue = result.selection
+                        keyboard.click(value)
                     }
             )
         } else {
