@@ -11,7 +11,7 @@ public nonisolated struct List<SelectionValue: Hashable, Content: View>: View {
     private let selection: ListSelection<SelectionValue>
     private let content: Content
 
-    private init(selection: ListSelection<SelectionValue>, content: Content) {
+    init(selection: ListSelection<SelectionValue>, content: Content) {
         self.selection = selection
         self.content = content
     }

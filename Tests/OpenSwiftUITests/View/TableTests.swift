@@ -146,7 +146,10 @@ struct TableTests {
             TableColumn("Score", value: \Row.score) { Text(verbatim: String($0.score)) }
         }
         let fields = Dictionary(uniqueKeysWithValues: Mirror(reflecting: table).children.map { ($0.label, $0.value) })
-        let kept = try #require(fields["selection"] as? Binding<Set<Int>>)
+        guard case let .set(kept) = try #require(fields["selection"] as? ListSelection<Int>) else {
+            Issue.record("the Set binding is not kept as a set selection")
+            return
+        }
         let sorting = try #require(fields["sorting"] as? TableSorting)
 
         sorting.activate(KeyPathComparator(\Row.score))
