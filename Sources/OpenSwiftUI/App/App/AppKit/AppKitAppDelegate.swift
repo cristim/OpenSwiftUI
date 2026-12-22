@@ -65,10 +65,9 @@ class AppDelegate: NSResponder, NSApplicationDelegate {
         AppWindowsController.shared = windowsController
         // FIXME
         let sceneList = graph.rootSceneList
+        graph.addObserver(self)
         // Before any window, so that each one is sized with the menu in place.
-        if let settings = sceneList?.settingsItem {
-            installSettingsMenu(showsSettings: !settings.options.contains(.commandsRemoved))
-        }
+        updateMainMenu()
         guard let item = sceneList?.primaryItem else {
             // An app with only a Settings scene launches without a window.
             if sceneList?.settingsItem == nil {
@@ -86,24 +85,60 @@ class AppDelegate: NSResponder, NSApplicationDelegate {
         appDelegate?.applicationShouldTerminateAfterLastWindowClosed?(sender) ?? primarySceneIsWindow
     }
 
-    private func installSettingsMenu(showsSettings: Bool) {
-        let application = NSApplication.shared
-        guard application.mainMenu == nil else {
-            Log.runtimeIssues("The app has its own main menu, so no menu item opens its Settings scene")
-            return
+    /// Installs the main menu once there is something for it, and brings its
+    /// command menus up to date.
+    private func updateMainMenu() {
+        commandMenus.update()
+        let settings = graph.rootSceneList?.settingsItem
+        if mainMenu == nil, settings != nil || !commandMenus.menus.isEmpty {
+            let application = NSApplication.shared
+            guard application.mainMenu == nil else {
+                Log.runtimeIssues("The app has its own main menu, so its commands and Settings scene aren't in it")
+                return
+            }
+            let menu = makeMainMenu(
+                appName: currentAppName(),
+                showsSettings: settings.map { !$0.options.contains(.commandsRemoved) } ?? false,
+                target: settingsMenuTarget,
+                action: #selector(SettingsMenuTarget.showSettingsWindow(_:))
+            )
+            application.mainMenu = menu
+            mainMenu = menu
         }
-        application.mainMenu = makeMainMenu(
-            appName: currentAppName(),
-            showsSettings: showsSettings,
-            target: settingsMenuTarget,
-            action: #selector(SettingsMenuTarget.showSettingsWindow(_:))
-        )
+        if let mainMenu {
+            commandMenus.show(in: mainMenu)
+        }
     }
 
     // A menu item doesn't retain its target.
     private lazy var settingsMenuTarget = SettingsMenuTarget()
 
     private lazy var windowsController = AppWindowsController(graph: graph)
+
+    private var mainMenu: NSMenu?
+
+    private lazy var commandMenus = AppKitCommandMenus(graph: graph)
+}
+
+// MARK: - AppDelegate + AppGraphObserver
+
+extension AppDelegate: AppGraphObserver {
+    // The windows don't follow later changes of the scenes yet.
+    func scenesDidChange(phaseChanged: Bool) {
+        _openSwiftUIEmptyStub()
+    }
+
+    func commandsDidChange() {
+        // Arrives during the app graph's update, where building the menus' view
+        // graphs is re-entrant.
+        DispatchQueue.main.async { [weak self] in
+            MainActor.assumeIsolated {
+                Update.ensure {
+                    self?.updateMainMenu()
+                }
+            }
+        }
+    }
 }
 
 // MARK: - App Utils
