@@ -28,6 +28,10 @@ final class AppWindowsController {
         let sceneID: SceneID
         let windowController: NSWindowController
         let presentedValue: PresentedWindowValue
+        // The window's environment holds these weakly.
+        let sceneStorageValues: SceneStorageValues
+        // nil for a window that is not saved.
+        let sceneStorageKey: String?
         let closeObserver: any NSObjectProtocol
         let host: any NSView & ViewRendererHost
         var focusedSeed = VersionSeed.empty
@@ -35,13 +39,15 @@ final class AppWindowsController {
     }
 
     private let graph: AppGraph
+    let sceneStorageStore: SceneStorageStore
     private var entries: [Entry] = []
     private var nextKey = 0
     // One counter for all windows: FocusedValues compare by seed alone.
     private var nextFocusedSeed: UInt32 = 1
 
-    init(graph: AppGraph) {
+    init(graph: AppGraph, defaults: UserDefaults = .standard) {
         self.graph = graph
+        sceneStorageStore = SceneStorageStore(defaults: defaults)
     }
 
     static func open(id: String) {
@@ -117,9 +123,15 @@ final class AppWindowsController {
         let presentedValue = PresentedWindowValue(value)
         let sizingOptions = item.sizingOptions
         let maximumFrameLength: CGFloat? = sizingOptions.contains(.maxSize) ? nil : .infinity
+        // One window of a scene at a time is saved: one opened without a value while no other is.
+        let isStored = value == nil && !entries.contains { $0.sceneID == item.id && $0.sceneStorageKey != nil }
+        let sceneStorageKey = isStored
+            ? SceneStorageStore.key(for: item.id, in: graph.rootSceneList?.items ?? [])
+            : nil
+        let sceneStorageValues = sceneStorageStore.values(forKey: sceneStorageKey)
         let rootView = item.value.view
             .environment(\.presentedWindowValue, presentedValue)
-            .rootEnvironment(sceneID: item.id)
+            .rootEnvironment(sceneStorageValues: sceneStorageValues, sceneID: item.id)
             .frame(maxWidth: maximumFrameLength, maxHeight: maximumFrameLength)
         let hostingController = NSHostingController(rootView: rootView)
         hostingController.sizingOptions = sizingOptions
@@ -163,6 +175,8 @@ final class AppWindowsController {
             sceneID: item.id,
             windowController: windowController,
             presentedValue: presentedValue,
+            sceneStorageValues: sceneStorageValues,
+            sceneStorageKey: sceneStorageKey,
             closeObserver: closeObserver,
             host: hostingController.host
         ))
@@ -175,6 +189,9 @@ final class AppWindowsController {
         }
         let entry = entries.remove(at: index)
         NotificationCenter.default.removeObserver(entry.closeObserver)
+        if let sceneStorageKey = entry.sceneStorageKey {
+            sceneStorageStore.close(key: sceneStorageKey)
+        }
         // -[NSWindow close] may still read the window after posting the notification.
         let windowController = entry.windowController
         DispatchQueue.main.async {
