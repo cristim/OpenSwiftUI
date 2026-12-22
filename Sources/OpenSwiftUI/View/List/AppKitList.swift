@@ -195,7 +195,7 @@ extension ListRows: View {
         }
         .modifier(ListKeyboard(
             rows: rows.compactMap { row in row.selectionValue.map { (value: $0, content: row.content) } },
-            selection: selection, anchor: $anchor, state: keyboard
+            selection: selection, anchor: $anchor, state: keyboard, primaryAction: primaryAction
         ))
         .padding(.horizontal, style.insetsRows ? 8 : 0)
         .padding(.vertical, style.appearance == .sidebar ? 6 : 0)
