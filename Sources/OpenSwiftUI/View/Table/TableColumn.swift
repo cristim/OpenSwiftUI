@@ -125,6 +125,11 @@ extension TableColumn where Sort == Never, Label == Text {
     public init(_ titleKey: LocalizedStringKey, @ViewBuilder content: @escaping (RowValue) -> Content) {
         self.init(label: Text(titleKey), comparator: nil, content: content)
     }
+
+    @_disfavoredOverload
+    public init<S: StringProtocol>(_ title: S, @ViewBuilder content: @escaping (RowValue) -> Content) {
+        self.init(label: Text(title), comparator: nil, content: content)
+    }
 }
 
 @available(OpenSwiftUI_v3_0, *)
