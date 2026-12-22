@@ -128,7 +128,7 @@ final class AppKitCommandMenu {
 
     init(id: UUID, menus: AppKitCommandMenus) {
         self.id = id
-        content = AppKitEntriesMenu { [unowned menus] in menus.update() }
+        content = AppKitEntriesMenu { [unowned menus] _ in menus.update() }
         item.submenu = content.menu
     }
 

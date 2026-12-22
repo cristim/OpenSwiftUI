@@ -43,7 +43,12 @@ struct MenuReader {
         host.viewGraph.addPreference(MenuEntriesKey.self)
     }
 
-    func setContent(_ content: AnyView) {
+    /// `environment` is that of the view the menu belongs to; a command menu
+    /// has none.
+    func setContent(_ content: AnyView, environment: EnvironmentValues? = nil) {
+        if let environment {
+            host.inheritedEnvironment = environment
+        }
         host.rootView = AnyView(
             _VariadicView.Tree(MenuItemList()) { content }
                 .environment(\.collectsMenuItems, true)
@@ -71,11 +76,11 @@ struct MenuReader {
 final class AppKitEntriesMenu: NSObject, NSMenuDelegate {
     let menu = NSMenu()
     let reader = MenuReader()
-    private let willUpdate: () -> Void
+    private let willUpdate: (MenuReader) -> Void
     private var actions: [() -> Void] = []
 
     /// `willUpdate` runs before a request of AppKit reads the content.
-    init(willUpdate: @escaping () -> Void) {
+    init(willUpdate: @escaping (MenuReader) -> Void) {
         self.willUpdate = willUpdate
         super.init()
         menu.delegate = self
@@ -128,7 +133,7 @@ final class AppKitEntriesMenu: NSObject, NSMenuDelegate {
 
     @objc(menuNeedsUpdate:)
     func menuNeedsUpdate(_ menu: NSMenu) {
-        willUpdate()
+        willUpdate(reader)
         rebuild()
     }
 
@@ -141,7 +146,7 @@ final class AppKitEntriesMenu: NSObject, NSMenuDelegate {
         target: AutoreleasingUnsafeMutablePointer<AnyObject?>,
         action: UnsafeMutablePointer<Selector?>
     ) -> Bool {
-        willUpdate()
+        willUpdate(reader)
         rebuild()
         return false
     }
@@ -194,11 +199,28 @@ private struct MenuItemList: _VariadicView.MultiViewRoot {
     }
 }
 
+// MARK: - Submenu
+
+/// A Menu inside a menu: its items are those of its content.
+struct SubmenuItem<Label: View, Content: View>: View {
+    var label: Label
+    var content: Content
+
+    var body: some View {
+        // The stack makes one view of the content, so the title is added once.
+        ZStack {
+            _VariadicView.Tree(MenuItemList()) { content }
+        }
+        .modifier(MenuButtonModifier(label: label, action: nil))
+    }
+}
+
 // MARK: - Button
 
 struct MenuButtonModifier<Label: View>: MultiViewModifier, PrimitiveViewModifier {
     var label: Label
-    var action: () -> Void
+    /// nil for a Menu, whose items are those of the view this modifies.
+    var action: (() -> Void)?
 
     nonisolated static func _makeView(
         modifier: _GraphValue<Self>,
@@ -212,6 +234,7 @@ struct MenuButtonModifier<Label: View>: MultiViewModifier, PrimitiveViewModifier
             inputs: inputs,
             inputsIncludeGeometry: true
         ))
+        let items = OptionalAttribute(outputs[MenuEntriesKey.self])
         outputs.preferences.makePreferenceWriter(
             inputs: inputs.preferences,
             key: MenuEntriesKey.self,
@@ -219,7 +242,8 @@ struct MenuButtonModifier<Label: View>: MultiViewModifier, PrimitiveViewModifier
                 modifier: modifier.value,
                 list: list,
                 shortcut: inputs.base.keyboardShortcut,
-                isEnabled: inputs.isEnabled
+                isEnabled: inputs.isEnabled,
+                items: items
             ))
         )
         return outputs
@@ -231,12 +255,16 @@ private struct MenuButtonEntry<Label: View>: Rule {
     @Attribute var list: PlatformItemList
     @Attribute var shortcut: KeyboardShortcut?
     @Attribute var isEnabled: Bool
+    @OptionalAttribute var items: [MenuEntry]?
 
     var value: [MenuEntry] {
         guard let title = list.items.lazy.compactMap({ $0.text?.string }).first, !title.isEmpty else {
             return []
         }
-        return [.item(title: title, shortcut: shortcut, isEnabled: isEnabled, action: modifier.action)]
+        guard let action = modifier.action else {
+            return [.submenu(title: title, isEnabled: isEnabled, entries: items ?? [])]
+        }
+        return [.item(title: title, shortcut: shortcut, isEnabled: isEnabled, action: action)]
     }
 }
 
