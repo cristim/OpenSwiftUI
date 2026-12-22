@@ -3,6 +3,7 @@
 #if os(macOS)
 import AppKit
 import Dispatch
+@_spi(ForOpenSwiftUIOnly)
 import OpenSwiftUICore
 
 /// The columns of a navigation split view, each in a hosting view of its own.
