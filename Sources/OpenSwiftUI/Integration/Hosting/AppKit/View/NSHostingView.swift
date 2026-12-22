@@ -34,7 +34,7 @@ import COpenSwiftUI
 @available(tvOS, unavailable)
 @available(watchOS, unavailable)
 @available(visionOS, unavailable)
-open class NSHostingView<Content>: NSView, XcodeViewDebugDataProvider where Content: View {
+open class NSHostingView<Content>: NSView, NSUserInterfaceValidations, XcodeViewDebugDataProvider where Content: View {
     open override func accessibilityChildren() -> [Any]? {
         let platformChildren = super.accessibilityChildren()
         guard let window else { return platformChildren }
@@ -168,6 +168,19 @@ open class NSHostingView<Content>: NSView, XcodeViewDebugDataProvider where Cont
     package final let viewGraph: ViewGraph
 
     package let eventBindingManager = EventBindingManager()
+
+    private var interpretingKeyEvent = false
+
+    private var handledKeyEvent = false
+
+    private var currentResponderCommands = ResponderCommandsKey.defaultValue
+
+    private lazy var _forwardingTarget = _TSHostingViewInvocationTarget { [weak self] selector in
+        if let action = self?.responderAction(for: selector) {
+            self?.handledKeyEvent = true
+            action.perform()
+        }
+    }
 
     private var hitTestEventMonitor: Any?
 
@@ -335,6 +348,7 @@ open class NSHostingView<Content>: NSView, XcodeViewDebugDataProvider where Cont
         wantsLayer = true
         // TODO
         renderer.host = self
+        viewGraph.addPreference(ResponderCommandsKey.self)
         eventBindingManager.host = self
         if GestureRecognizerBasedEvents.isEnabled {
             eventBindingManager.delegate = eventBridge
@@ -583,6 +597,69 @@ open class NSHostingView<Content>: NSView, XcodeViewDebugDataProvider where Cont
         } else {
             eventBindingManager.reset(resetForwardedEventDispatchers: true)
         }
+    }
+
+    // MARK: - Responder Commands
+
+    open override func keyDown(with event: NSEvent) {
+        handledKeyEvent = false
+        if !currentResponderCommands.isEmpty {
+            interpretingKeyEvent = true
+            interpretKeyEvents([event])
+            interpretingKeyEvent = false
+        }
+        if !handledKeyEvent {
+            super.keyDown(with: event)
+        }
+    }
+
+    private func responderAction(for selector: Selector?) -> (any CommandAction)? {
+        guard let selector else { return nil }
+        return currentResponderCommands[selector]
+    }
+
+    public func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
+        // Darling declares the action as a method, not a property.
+        #if OPENSWIFTUI_DARLING
+        let selector: Selector? = item.action()
+        #else
+        let selector = item.action
+        #endif
+        guard let selector else { return false }
+        // Other actions NSView implements, as print: does, stay enabled.
+        return responderAction(for: selector)?.isValid ?? super.responds(to: selector)
+    }
+
+    // NSResponder and NSView in Darling's AppKit do not implement insertText:, so there is
+    // nothing to override.
+    #if !OPENSWIFTUI_DARLING
+    open override func insertText(_ insertString: Any) {
+        if !interpretingKeyEvent {
+            super.insertText(insertString)
+        }
+    }
+    #endif
+
+    open override func doCommand(by selector: Selector) {
+        if interpretingKeyEvent {
+            if let action = responderAction(for: selector) {
+                handledKeyEvent = true
+                action.perform()
+            }
+        } else {
+            super.doCommand(by: selector)
+        }
+    }
+
+    open override func responds(to selector: Selector!) -> Bool {
+        super.responds(to: selector) || responderAction(for: selector) != nil
+    }
+
+    open override func forwardingTarget(for selector: Selector!) -> Any? {
+        if responderAction(for: selector) != nil, !super.responds(to: selector) {
+            return _forwardingTarget
+        }
+        return super.forwardingTarget(for: selector)
     }
 
     open override func didChangeValue(forKey key: String) {
@@ -1176,6 +1253,10 @@ extension NSHostingView: ViewRendererHost {
     @_spi(ForOpenSwiftUIOnly)
     @available(OpenSwiftUI_v6_0, *)
     nonisolated public func preferencesDidChange() {
+        // Called on the main thread, inside Update.syncMain.
+        MainActor.assumeIsolated {
+            currentResponderCommands = viewGraph.preferenceValues()[ResponderCommandsKey.self].value
+        }
         DispatchQueue.main.async { [weak self] in
             guard let self, self.observesToolbarPreference else { return }
             self.scheduleToolbarRefresh()
