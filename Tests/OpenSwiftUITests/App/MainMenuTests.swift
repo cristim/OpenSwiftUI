@@ -166,7 +166,7 @@ struct MainMenuTests {
                 title: "Copy",
                 shortcut: KeyboardShortcut("c", modifiers: [.command, .shift, .control, .option]),
                 isEnabled: true,
-                action: {}
+                action: .perform {}
             ),
             tag: 0,
             target: target,

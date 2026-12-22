@@ -53,7 +53,8 @@ func makeMainMenu(
 
 // MARK: - AppKitCommandMenus
 
-/// The menus of the app's CommandMenus, in their order.
+/// The View menu, if the commands put anything in it, then the menus of the
+/// app's CommandMenus in their order.
 @preconcurrency
 @MainActor
 final class AppKitCommandMenus {
@@ -74,15 +75,26 @@ final class AppKitCommandMenus {
             graph.flushTransactions()
             graph.rootCommandsList?.resolveOperations(into: &resolved)
         }
+        var boxes = resolved.topLevelCommands
+        let viewMenu = CommandGroupPlacementBox(placement: .sidebar)
+        if resolved.storage[viewMenu] != nil {
+            boxes.insert(viewMenu, at: 0)
+        }
         let previous = menus
-        menus = resolved.topLevelCommands.compactMap { box in
+        menus = boxes.compactMap { box in
             guard let accumulator = resolved.storage[box] else {
                 return nil
             }
             let existing = menus.first { $0.id == box.placement.id }
-            let menu = existing ?? AppKitCommandMenu(id: box.placement.id, menus: self)
+            let isViewMenu = box == viewMenu
+            let menu = existing ?? AppKitCommandMenu(
+                id: box.placement.id,
+                menus: self,
+                // Its items go to the responder chain, which enables them.
+                autoenablesItems: isViewMenu
+            )
             menu.setContent(
-                title: box.placement.name.resolveString(in: EnvironmentValues()),
+                title: isViewMenu ? "View" : box.placement.name.resolveString(in: EnvironmentValues()),
                 content: accumulator.result.viewContent
             )
             if existing == nil {
@@ -118,7 +130,7 @@ final class AppKitCommandMenus {
 
 // MARK: - AppKitCommandMenu
 
-/// One CommandMenu. It builds its items again only when AppKit asks before
+/// One menu of the commands. It builds its items again only when AppKit asks before
 /// showing the menu or searching it for a key equivalent: AppKit validates and
 /// walks a copy of the items, which must not change under it.
 @preconcurrency
@@ -131,14 +143,14 @@ final class AppKitCommandMenu: NSObject, NSMenuDelegate {
     private var entries: [MenuEntry] = []
     private unowned let menus: AppKitCommandMenus
 
-    init(id: UUID, menus: AppKitCommandMenus) {
+    init(id: UUID, menus: AppKitCommandMenus, autoenablesItems: Bool) {
         self.id = id
         self.menus = menus
         super.init()
         item.submenu = submenu
         submenu.delegate = self
-        // rebuild() sets what is enabled.
-        submenu.autoenablesItems = false
+        // Without it, rebuild() sets what is enabled.
+        submenu.autoenablesItems = autoenablesItems
     }
 
     /// Cuts the menu's unretained references to this object, which the bar may
@@ -190,7 +202,7 @@ final class AppKitCommandMenu: NSObject, NSMenuDelegate {
     @objc
     func performEntry(_ sender: NSMenuItem) {
         guard entries.indices.contains(sender.tag),
-              case let .item(_, _, _, perform) = entries[sender.tag]
+              case let .item(_, _, _, .perform(perform)) = entries[sender.tag]
         else {
             return
         }
@@ -200,11 +212,11 @@ final class AppKitCommandMenu: NSObject, NSMenuDelegate {
 
 // MARK: - makeMenuItem
 
-/// The menu item of an entry. Its closure is run through `target` and `action`.
+/// The menu item of an entry. A closure is run through `target` and `action`.
 @preconcurrency
 @MainActor
 func makeMenuItem(_ entry: MenuEntry, tag: Int, target: AnyObject, action: Selector) -> NSMenuItem {
-    guard case let .item(title, shortcut, isEnabled, _) = entry else {
+    guard case let .item(title, shortcut, isEnabled, entryAction) = entry else {
         return .separator()
     }
     let item = NSMenuItem(
@@ -221,8 +233,13 @@ func makeMenuItem(_ entry: MenuEntry, tag: Int, target: AnyObject, action: Selec
         item.keyEquivalentModifierMask = mask
         #endif
     }
-    item.target = target
-    item.action = action
+    switch entryAction {
+    case .perform:
+        item.target = target
+        item.action = action
+    case let .send(selector):
+        item.action = selector
+    }
     item.tag = tag
     item.isEnabled = isEnabled
     return item
