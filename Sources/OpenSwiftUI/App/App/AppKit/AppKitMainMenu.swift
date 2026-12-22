@@ -1,5 +1,5 @@
 //
-//  AppKitSettingsMenu.swift
+//  AppKitMainMenu.swift
 //  OpenSwiftUI
 //
 //  Status: WIP
@@ -21,14 +21,14 @@ final class SettingsMenuTarget: NSObject {
     }
 }
 
-// MARK: - makeSettingsMainMenu
+// MARK: - makeMainMenu
 
-/// The main menu of an app with a Settings scene: an app menu with an item that
-/// opens the settings window, unless the scene's commands are removed, and one
-/// that quits.
+/// The main menu of an app with commands or a Settings scene, before its command
+/// menus: an app menu with an item that opens the settings window, if there is
+/// one to show, and one that quits.
 @preconcurrency
 @MainActor
-func makeSettingsMainMenu(
+func makeMainMenu(
     appName: String,
     showsSettings: Bool,
     target: AnyObject,
