@@ -88,6 +88,10 @@ extension Layout {
         if requiresScrollable || scrollTargetRole.attribute == nil || withinAccessibilityRotor {
             // TODO: Scrollable related
         }
+        if let geometries = childGeometry.attribute,
+           let registry = Graph.withoutUpdate({ inputs.environment.value.scrollAnchorRegistry }) {
+            registry.register(info: containerInfo, geometries: geometries, transform: inputs.transform)
+        }
         if inputs.requestsLayoutComputer, let childComputer {
             outputs.layoutComputer = childComputer
         }
