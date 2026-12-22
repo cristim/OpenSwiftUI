@@ -11,8 +11,46 @@ import AppKit
 
 // Darling fork: the system slider is an NSSlider (the value is normalized to 0 ... 1 by Slider).
 private struct SystemSliderStyle: SliderStyle {
+    @ViewBuilder
     func body(configuration: Slider<SliderStyleLabel, SliderStyleValueLabel>) -> some View {
-        PlatformSlider(value: configuration.$value, onEditingChanged: configuration.onEditingChanged)
+        let slider = PlatformSlider(value: configuration.$value, onEditingChanged: configuration.onEditingChanged)
+        if configuration.marks.isEmpty {
+            slider
+        } else {
+            VStack(spacing: 2) {
+                slider
+                SliderMarks(marks: configuration.marks)
+            }
+        }
+    }
+}
+
+// The knob of an NSSlider is 21 points wide, so its centre stops half of that
+// from each end.
+func sliderMarkPosition(_ value: Double, width: CGFloat) -> CGFloat {
+    10.5 + CGFloat(value) * (width - 21)
+}
+
+/// A tick and its label under each mark. The marks may be uneven, which the tick
+/// marks of NSSlider can't be.
+private struct SliderMarks: View {
+    var marks: [SliderMark<Double>]
+
+    var body: some View {
+        GeometryReader { geometry in
+            ForEach(Array(marks.indices), id: \.self) { index in
+                VStack(spacing: 1) {
+                    Rectangle()
+                        .frame(width: 1, height: 4)
+                    marks[index].label
+                        .font(.caption)
+                }
+                .fixedSize()
+                .frame(height: 20, alignment: .top)
+                .position(x: sliderMarkPosition(marks[index].value, width: geometry.size.width), y: 10)
+            }
+        }
+        .frame(height: 20)
     }
 }
 
