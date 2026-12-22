@@ -38,7 +38,38 @@ extension Text: UnaryView, PrimitiveView {
            representation.shouldMakeRepresentation(inputs: inputs) {
             var outputs = makeCommonAttributes(view: view, inputs: inputs)
             let options = representation.representationOptions(inputs: inputs)
-            _openSwiftUIUnimplementedWarning()
+            let helper = ResolvedTextHelper(
+                time: inputs.time,
+                referenceDate: inputs.referenceDate,
+                includeDefaultAttributes: options.contains(.includeStyledText),
+                allowsKeyColors: false,
+                archiveOptions: inputs.archivedView,
+                features: [],
+                attachmentsAsAuxiliaryMetadata: inputs.hasWidgetMetadata,
+                idiom: inputs.base.interfaceIdiom,
+                lastText: nil,
+                nextUpdate: .time(.zero),
+                sizeVariant: .regular
+            )
+            let resolvedText = Attribute(
+                ResolvedTextFilter(
+                    text: view.value,
+                    environment: inputs.environment,
+                    helper: helper
+                )
+            )
+            let context = Attribute(
+                MakeRepresentableContext(
+                    text: resolvedText,
+                    referenceDate: inputs.referenceDate,
+                    environment: inputs.environment
+                )
+            )
+            representation.makeRepresentation(
+                inputs: inputs,
+                context: context,
+                outputs: &outputs
+            )
             return outputs
         } else {
             return makeCommonAttributes(view: view, inputs: inputs)
@@ -143,8 +174,23 @@ extension Text: UnaryView, PrimitiveView {
         )
     }
 
-    // TODO
-    private struct MakeRepresentableContext {}
+    // Ported with the branch above from OpenSwiftUIProject/OpenSwiftUI (MIT),
+    // commit e35c4213.
+    private struct MakeRepresentableContext: Rule, AsyncAttribute {
+        @Attribute var text: ResolvedStyledText
+        @WeakAttribute var referenceDate: Date??
+        @Attribute var environment: EnvironmentValues
+
+        var value: PlatformTextRepresentableContext {
+            let context = ResolvableStringResolutionContext(
+                referenceDate: referenceDate ?? nil,
+                environment: environment
+            )
+            return PlatformTextRepresentableContext(
+                text: text.resolvedContent(in: context) ?? text.storage
+            )
+        }
+    }
 }
 
 // MARK: - AccessibilityStyledTextContentView
