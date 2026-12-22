@@ -118,7 +118,7 @@ private struct AppKitTextField: NSViewRepresentable {
     func makeNSView(context: Context) -> FocusTextField {
         let view = FocusTextField()
         context.coordinator.focus = view.focus
-        view.setDelegate(context.coordinator)
+        view.connect(context.coordinator)
         view.target = context.coordinator
         view.action = #selector(Coordinator.submit(_:))
         (view.cell as? NSTextFieldCell)?.sendsActionOnEndEditing = false
@@ -151,7 +151,7 @@ private struct AppKitTextField: NSViewRepresentable {
 
     static func dismantleNSView(_ view: FocusTextField, coordinator: Coordinator) {
         view.target = nil
-        view.setDelegate(nil)
+        view.connect(nil)
         view.focus.configure(nil)
         if let end = coordinator.endEditing() { Update.enqueueAction(end) }
     }
@@ -163,6 +163,15 @@ private struct AppKitTextField: NSViewRepresentable {
     final class FocusTextField: NSTextField {
         lazy var focus = AppKitFocusBinding(view: self)
         private var configuredAxis: Axis?
+
+        // Darling declares the delegate as a pair of methods, macOS as a property.
+        func connect(_ coordinator: Coordinator?) {
+            #if OPENSWIFTUI_DARLING
+            setDelegate(coordinator)
+            #else
+            delegate = coordinator
+            #endif
+        }
 
         func configure(axis: Axis) {
             guard configuredAxis != axis, let cell = cell as? NSTextFieldCell else { return }
@@ -223,13 +232,40 @@ private struct AppKitTextField: NSViewRepresentable {
             self.onSubmit = onSubmit
         }
 
+        // Darling declares these notifications on NSObject, macOS in NSTextFieldDelegate.
+        #if OPENSWIFTUI_DARLING
         @objc override func controlTextDidBeginEditing(_ notification: Notification) {
+            didBeginEditing()
+        }
+
+        @objc override func controlTextDidChange(_ notification: Notification) {
+            didChange(notification)
+        }
+
+        @objc override func controlTextDidEndEditing(_ notification: Notification) {
+            didEndEditing(notification)
+        }
+        #else
+        @objc func controlTextDidBeginEditing(_ notification: Notification) {
+            didBeginEditing()
+        }
+
+        @objc func controlTextDidChange(_ notification: Notification) {
+            didChange(notification)
+        }
+
+        @objc func controlTextDidEndEditing(_ notification: Notification) {
+            didEndEditing(notification)
+        }
+        #endif
+
+        private func didBeginEditing() {
             guard !isEditing else { return }
             isEditing = true
             onEditingChanged(true)
         }
 
-        @objc override func controlTextDidChange(_ notification: Notification) {
+        private func didChange(_ notification: Notification) {
             guard let field = notification.object as? NSTextField else { return }
             updateText(from: field)
             if let field = field as? FocusTextField, (field.cell as? NSTextFieldCell)?.wraps == true {
@@ -237,7 +273,7 @@ private struct AppKitTextField: NSViewRepresentable {
             }
         }
 
-        @objc override func controlTextDidEndEditing(_ notification: Notification) {
+        private func didEndEditing(_ notification: Notification) {
             if let field = notification.object as? NSTextField { updateText(from: field) }
             focus?.reportFocus(false)
             endEditing()?()
@@ -263,4 +299,8 @@ private struct AppKitTextField: NSViewRepresentable {
         }
     }
 }
+
+#if !OPENSWIFTUI_DARLING
+extension AppKitTextField.Coordinator: NSTextFieldDelegate {}
+#endif
 #endif
