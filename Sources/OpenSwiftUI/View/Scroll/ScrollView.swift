@@ -15,6 +15,20 @@ extension EnvironmentValues {
     }
 }
 
+/// Makes the context menu for a click that nothing inside a scroll view took.
+typealias ViewportMenuProvider = @MainActor (NSEvent, NSView, EnvironmentValues) -> NSMenu?
+
+private struct ViewportMenuKey: EnvironmentKey {
+    static var defaultValue: ViewportMenuProvider? { nil }
+}
+
+extension EnvironmentValues {
+    var viewportMenu: ViewportMenuProvider? {
+        get { self[ViewportMenuKey.self] }
+        set { self[ViewportMenuKey.self] = newValue }
+    }
+}
+
 extension View {
     /// Flashes visible scroll indicators when a scrollable descendant appears.
     @available(OpenSwiftUI_v5_0, *)
@@ -75,8 +89,13 @@ private struct AppKitScrollView<Content: View>: NSViewRepresentable {
     private func configure(_ viewport: ScrollViewport<Content>, environment: EnvironmentValues) {
         var hosted = environment
         hosted.enclosingScrollViewport = ScrollAnchorViewportReference(viewport)
+        // A scroll view inside must not show this one's menu.
+        hosted.viewportMenu = nil
         viewport.host.environmentOverride = hosted
         environment.scrollAnchorRegistry?.add(viewport)
+        viewport.menuProvider = environment.viewportMenu.map { menu in
+            { event, view in menu(event, view, hosted) }
+        }
         viewport.flashesIndicatorsOnAppear = environment.flashScrollIndicatorsOnAppear
         viewport.axes = axes
         viewport.hasHorizontalScroller = showsIndicators && axes.contains(.horizontal)
@@ -136,6 +155,7 @@ private final class ScrollViewport<Content: View>: NSScrollView, ScrollAnchorVie
     private let clip = ScrollClipView(frame: .zero)
     private let document = ScrollDocumentView(frame: .zero)
     private var didFlashIndicators = false
+    var menuProvider: (@MainActor (NSEvent, NSView) -> NSMenu?)?
     var flashesIndicatorsOnAppear = false {
         didSet {
             #if OPENSWIFTUI_DARLING
@@ -265,6 +285,27 @@ private final class ScrollViewport<Content: View>: NSScrollView, ScrollAnchorVie
             verticalScroller?.isEnabled = false
         }
     }
+
+    // A click that no view inside takes comes up to here, from rows and from
+    // empty space.
+    @preconcurrency
+    @MainActor
+    override func menu(for event: NSEvent) -> NSMenu? {
+        menuProvider?(event, self) ?? super.menu(for: event)
+    }
+
+    // macOS asks for the menu on a Control click by itself; cocotron does not.
+    #if OPENSWIFTUI_DARLING
+    @preconcurrency
+    @MainActor
+    override func mouseDown(with event: NSEvent) {
+        if event.modifierFlags.contains(.control), let menu = menu(for: event) {
+            NSMenu.popUpContextMenu(menu, with: event, for: self)
+        } else {
+            super.mouseDown(with: event)
+        }
+    }
+    #endif
 
     override func scrollWheel(with event: NSEvent) {
         if allowsScrolling {

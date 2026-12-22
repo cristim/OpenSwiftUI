@@ -30,6 +30,15 @@ enum ListSelection<Value: Hashable> {
         }
     }
 
+    var values: Set<Value> {
+        switch self {
+        case .unselectable: []
+        case let .set(binding): binding.wrappedValue
+        case let .optional(binding): binding.wrappedValue.map { [$0] } ?? []
+        case let .required(binding): [binding.wrappedValue]
+        }
+    }
+
     /// Applies a click on a row and returns the anchor for the next shift-click.
     func click(_ value: Value, rows: [Value], anchor: Value?, extending: Bool, toggling: Bool) -> Value {
         switch self {
