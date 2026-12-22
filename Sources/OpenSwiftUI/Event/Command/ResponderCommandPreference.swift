@@ -7,6 +7,7 @@
 //  ID: 1D7D458D08B5AD38421D04B7C887FEF0 (SwiftUI)
 
 #if canImport(ObjectiveC)
+import Foundation
 public import ObjectiveC
 @_spi(Private)
 public import OpenSwiftUICore
