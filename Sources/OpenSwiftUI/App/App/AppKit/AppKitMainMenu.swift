@@ -199,6 +199,23 @@ final class AppKitCommandMenu: NSObject, NSMenuDelegate {
         return false
     }
 
+    // Asked by a menu that enables its items itself, which would otherwise
+    // enable every button: this object has its action. Darling declares the
+    // method on NSObject and macOS in a protocol, see below.
+    #if OPENSWIFTUI_DARLING
+    override func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        let tag = menuItem.tag
+        return MainActor.assumeIsolated { isEntryEnabled(tag) }
+    }
+    #endif
+
+    private func isEntryEnabled(_ tag: Int) -> Bool {
+        guard entries.indices.contains(tag), case let .item(_, _, isEnabled, _) = entries[tag] else {
+            return false
+        }
+        return isEnabled
+    }
+
     @objc
     func performEntry(_ sender: NSMenuItem) {
         guard entries.indices.contains(sender.tag),
@@ -209,6 +226,14 @@ final class AppKitCommandMenu: NSObject, NSMenuDelegate {
         perform()
     }
 }
+
+#if !OPENSWIFTUI_DARLING
+extension AppKitCommandMenu: NSMenuItemValidation {
+    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        isEntryEnabled(menuItem.tag)
+    }
+}
+#endif
 
 // MARK: - makeMenuItem
 
