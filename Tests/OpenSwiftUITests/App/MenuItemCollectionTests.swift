@@ -43,7 +43,7 @@ struct MenuItemCollectionTests {
                 .disabled(true)
         })
         try #require(menu.count == 2)
-        guard case let .item(_, shortcut, isEnabled, action) = menu[0],
+        guard case let .item(_, shortcut, isEnabled, .perform(action)) = menu[0],
               case let .item(_, noShortcut, disabled, _) = menu[1]
         else {
             Issue.record("expected two buttons")
