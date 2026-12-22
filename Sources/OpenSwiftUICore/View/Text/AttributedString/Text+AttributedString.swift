@@ -205,6 +205,88 @@ extension AttributeScopes {
         self
     }
 
+    #if OPENSWIFTUI_SWIFTUI_ABI
+    /// A property for accessing the attribute scopes defined by SwiftUI.
+    public var swiftUI: SwiftUIAttributes.Type {
+        self
+    }
+
+    public typealias OpenSwiftUIAttributes = SwiftUIAttributes
+
+    // Keep the stored properties in step with the declaration below; a type
+    // name cannot be made conditional on its own.
+    public struct SwiftUIAttributes: AttributeScope {
+
+        public let font: FontAttribute
+
+        public let foregroundColor: ForegroundColorAttribute
+
+        public let backgroundColor: BackgroundColorAttribute
+
+        @_spi(_)
+        @available(*, deprecated, message: "Use strikethroughStyle attribute")
+        public let strikethroughColor: StrikethroughColorAttribute
+
+        public let strikethroughStyle: StrikethroughStyleAttribute
+
+        public let underlineStyle: UnderlineStyleAttribute
+
+        @_spi(_)
+        @available(*, deprecated, message: "Use underlineStyle attribute")
+        public let underlineColor: UnderlineColorAttribute
+
+        @_spi(Private)
+        @available(OpenSwiftUI_v4_0, *)
+        public let encapsulation: EncapsulationAttribute
+
+        public let kern: KerningAttribute
+
+        public let tracking: TrackingAttribute
+
+        public let baselineOffset: BaselineOffsetAttribute
+
+        #if canImport(CoreText)
+        @_spi(Private)
+        @available(OpenSwiftUI_v4_0, *)
+        public let glyphInfo: GlyphInfoAttribute
+        #endif
+
+        @_spi(Private)
+        @available(OpenSwiftUI_v5_0, *)
+        public let textScale: TextScaleAttribute
+
+        package let superscript: SuperscriptAttribute
+
+        @_spi(Private)
+        @available(OpenSwiftUI_v5_0, *)
+        public let customAttributes: CustomContainerAttribute
+
+        package let fontModifiers: FontModifiersAttribute
+
+        #if canImport(CoreText)
+        @_spi(Private)
+        @available(OpenSwiftUI_v6_0, *)
+        public let adaptiveImageGlyph: AdaptiveImageGlyphAttribute
+        #endif
+
+        package let interpolationStrategy: InterpolationStrategy
+
+        @_spi(_)
+        @available(*, deprecated, message: "Use strikethroughColor attribute")
+        public let privateStrikethroughColor: PrivateStrikethroughColorAttribute
+
+        @_spi(_)
+        @available(*, deprecated, message: "Use underlineColor attribute")
+        public let privateUnderlineColor: PrivateUnderlineColorAttribute
+
+        #if canImport(Accessibility)
+        public let accessibility: AccessibilityAttributes
+        #endif
+
+        public let foundation: FoundationAttributes
+    }
+    #else
+    // Keep the stored properties in step with SwiftUIAttributes above.
     /// Attribute scopes defined by OpenSwiftUI.
     public struct OpenSwiftUIAttributes: AttributeScope {
 
@@ -292,6 +374,7 @@ extension AttributeScopes {
         /// ``Text/init(_:)-(AttributedString)``.
         public let foundation: FoundationAttributes
     }
+    #endif
 }
 
 @available(*, unavailable)
