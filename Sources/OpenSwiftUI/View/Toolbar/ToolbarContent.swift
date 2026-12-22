@@ -27,6 +27,7 @@ public struct ToolbarItemPlacement: Hashable, Sendable {
     enum Kind: Hashable, Sendable {
         case automatic
         case navigation
+        case primaryAction
         case destructiveAction
         case confirmationAction
     }
@@ -35,6 +36,7 @@ public struct ToolbarItemPlacement: Hashable, Sendable {
 
     public static let automatic = Self(kind: .automatic)
     public static let navigation = Self(kind: .navigation)
+    public static let primaryAction = Self(kind: .primaryAction)
     public static let destructiveAction = Self(kind: .destructiveAction)
     public static let confirmationAction = Self(kind: .confirmationAction)
 }

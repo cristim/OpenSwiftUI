@@ -62,7 +62,8 @@ final class AppKitToolbarBridge: AppKitToolbarDelegateBase, @preconcurrency NSTo
         }
         let leadingAndAutomatic = entries.filter { $0.item.element.placement.kind != .confirmationAction }
         let confirmations = entries.filter { $0.item.element.placement.kind == .confirmationAction }
-        let leading = leadingAndAutomatic.filter { $0.item.element.placement.kind != .automatic }
+        let leading = leadingAndAutomatic.filter { $0.item.element.placement.kind == .navigation }
+            + leadingAndAutomatic.filter { ![.navigation, .automatic].contains($0.item.element.placement.kind) }
         let automatic = leadingAndAutomatic.filter { $0.item.element.placement.kind == .automatic }
         let newIdentifiers = leading.map(\.identifier) + automatic.map(\.identifier)
             + (confirmations.isEmpty ? [] : [.flexibleSpace]) + confirmations.map(\.identifier)
