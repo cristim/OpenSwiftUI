@@ -950,6 +950,9 @@ extension VerticalAlignment {
         }
     }
 
+    @_spi(Private)
+    public static var firstTextLineCenter: VerticalAlignment { _firstTextLineCenter }
+
     package static let _firstTextLineCenter = VerticalAlignment(FirstTextLineCenter.self)
 
     private enum FirstTextLineCenter: AlignmentID {

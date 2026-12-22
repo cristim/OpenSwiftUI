@@ -23,8 +23,12 @@ extension View {
     nonisolated public func buttonStyle<S>(_ style: S) -> some View where S: PrimitiveButtonStyle {
         if #available(OpenSwiftUI_v3_0, *), style is BorderedButtonStyle {
             environment(\.borderedButtonProminence, false)
+                .environment(\.usesLinkButtonStyle, false)
         } else if #available(OpenSwiftUI_v3_0, *), style is BorderedProminentButtonStyle {
             environment(\.borderedButtonProminence, true)
+                .environment(\.usesLinkButtonStyle, false)
+        } else if style is LinkButtonStyle {
+            environment(\.usesLinkButtonStyle, true)
         } else {
             self
         }
