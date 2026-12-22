@@ -114,6 +114,42 @@ extension LazyState where Value: ExpressibleByNilLiteral {
 @available(*, unavailable)
 extension LazyState.Storage: Sendable {}
 
+// MARK: - LazyState2
+
+@_spi(Private)
+@available(OpenSwiftUI_v5_0, *)
+@propertyWrapper
+public struct LazyState2<Value>: DynamicProperty {
+    // The graph installs this field through the default `_makeProperty`.
+    private var base: LazyState<Value>
+
+    public init(wrappedValue thunk: @autoclosure @escaping () -> Value) {
+        base = LazyState(wrappedValue: thunk())
+    }
+
+    public var wrappedValue: Value {
+        get { base.wrappedValue }
+        nonmutating set { base.wrappedValue = newValue }
+    }
+
+    public var projectedValue: Binding<Value> {
+        base.projectedValue
+    }
+}
+
+@_spi(Private)
+@available(*, unavailable)
+extension LazyState2: Sendable {}
+
+@_spi(Private)
+@available(OpenSwiftUI_v5_0, *)
+extension LazyState2 where Value: ExpressibleByNilLiteral {
+    @inlinable
+    public init() {
+        self.init(wrappedValue: nil)
+    }
+}
+
 // MARK: - LazyStatePropertyBox
 
 private struct LazyStatePropertyBox<Value>: DynamicPropertyBox {
