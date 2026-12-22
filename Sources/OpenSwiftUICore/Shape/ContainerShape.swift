@@ -154,6 +154,66 @@ public struct _ContainerShapeModifier<Shape>: ViewModifier, MultiViewModifier, P
 @available(*, unavailable)
 extension _ContainerShapeModifier: Sendable {}
 
+// MARK: - RoundedRectangularShape
+
+/// A shape with four corners that can each be rounded.
+@available(OpenSwiftUI_v7_0, *)
+public protocol RoundedRectangularShape: InsettableShape {
+    typealias Corners = RoundedRectangularShapeCorners
+
+    nonisolated func corners(in size: CGSize?) -> Corners?
+}
+
+/// The corners of a ``RoundedRectangularShape``.
+///
+/// Only the type the protocol names: it holds no radii yet, so every value means square corners.
+@available(OpenSwiftUI_v7_0, *)
+public struct RoundedRectangularShapeCorners: Sendable, Hashable {}
+
+@available(OpenSwiftUI_v7_0, *)
+extension Rectangle: RoundedRectangularShape {
+    nonisolated public func corners(in size: CGSize?) -> Corners? {
+        Corners()
+    }
+}
+
+@available(OpenSwiftUI_v7_0, *)
+extension View {
+    /// Sets a rounded rectangular container shape to use for any container relative shape within this view.
+    @inlinable
+    nonisolated public func containerShape(_ shape: some RoundedRectangularShape) -> some View {
+        modifier(_ContainerRoundedRectangularShapeModifier(shape: shape))
+    }
+}
+
+@available(OpenSwiftUI_v7_0, *)
+public struct _ContainerRoundedRectangularShapeModifier<Shape>: ViewModifier, MultiViewModifier, PrimitiveViewModifier where Shape: RoundedRectangularShape {
+    public var shape: Shape
+
+    public init(shape: Shape) {
+        self.shape = shape
+    }
+
+    nonisolated public static func _makeView(
+        modifier: _GraphValue<Self>,
+        inputs: _ViewInputs,
+        body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
+    ) -> _ViewOutputs {
+        var inputs = inputs
+        let shape = Shape.makeAnimatable(
+            value: modifier[offset: { .of(&$0.shape) }],
+            inputs: inputs.base
+        )
+        inputs.setContainerShape(shape, isSystemShape: false)
+        return body(_Graph(), inputs)
+    }
+
+    public typealias Body = Never
+}
+
+@available(*, unavailable)
+extension _ContainerRoundedRectangularShapeModifier: Sendable {}
+
 // MARK: - AnyContainerShapeType
 
 private protocol AnyContainerShapeType {
