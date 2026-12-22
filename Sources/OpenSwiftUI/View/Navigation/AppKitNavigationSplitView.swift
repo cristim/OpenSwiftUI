@@ -70,8 +70,8 @@ nonisolated struct AppKitNavigationSplitView<Sidebar: View, Detail: View>: NSVie
 func splitViewSize(_ proposal: ProposedViewSize) -> CGSize {
     // The size for an unspecified proposal is our choice.
     CGSize(
-        width: proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? 900,
-        height: proposal.height.flatMap { $0.isFinite ? $0 : nil } ?? 450
+        width: proposal.width ?? 900,
+        height: proposal.height ?? 450
     )
 }
 

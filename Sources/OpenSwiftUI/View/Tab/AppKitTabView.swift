@@ -57,8 +57,8 @@ nonisolated struct AppKitTabView: NSViewRepresentable {
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSTabView, context: Context) -> CGSize? {
         // The size for an unspecified proposal is our choice.
         CGSize(
-            width: proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? 500,
-            height: proposal.height.flatMap { $0.isFinite ? $0 : nil } ?? 300
+            width: proposal.width ?? 500,
+            height: proposal.height ?? 300
         )
     }
 }

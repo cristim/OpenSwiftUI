@@ -388,6 +388,23 @@ struct NavigationSplitViewTests {
 
     @Test
     @available(macOS 13.0, *)
+    func splitViewDoesNotLimitItsWindow() {
+        let fixture = SplitFixture(rootView: NavigationSplitView {
+            Color.red
+        } detail: {
+            Color.blue
+        })
+        defer { fixture.window.close() }
+
+        fixture.settle { fixture.splitView != nil }
+        fixture.host.sizingOptions = [.maxSize]
+        fixture.host.updateConstraints()
+        #expect(fixture.window.contentMaxSize.width > 900)
+        #expect(fixture.window.contentMaxSize.height > 450)
+    }
+
+    @Test
+    @available(macOS 13.0, *)
     func removedSplitViewReleasesItsColumns() {
         struct Removable: View {
             var shown: Bool
