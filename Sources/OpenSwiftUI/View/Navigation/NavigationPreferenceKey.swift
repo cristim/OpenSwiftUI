@@ -23,8 +23,6 @@ package struct NavigationTitleKey: HostPreferenceKey {
 // MARK: - NavigationSubtitleKey
 
 package struct NavigationSubtitleKey: HostPreferenceKey {
-    package static var defaultValue: String? { nil }
-
     package static func reduce(value: inout Text?, nextValue: () -> Text?) {
         value = value ?? nextValue()
     }
