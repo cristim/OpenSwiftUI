@@ -207,6 +207,9 @@ private struct SceneStoragePropertyBox<Value>: DynamicPropertyBox {
             return false
         }
         let signalChanged = signal.changedValue()?.changed ?? false
+        if signalChanged, !isInitial {
+            environment.sceneStorageValues?.didChange?()
+        }
         property._value = location.updateValue
         property._location = location
         return isInitial || (signalChanged && location.wasRead)
@@ -224,6 +227,9 @@ class SceneStorageValues {
 
     private let encodedValues: [AnyHashable: Any]
     private var entries: [String: Entry] = [:]
+
+    /// Called after a view saw one of the values change.
+    var didChange: (() -> Void)?
 
     init(_ encodedValues: [AnyHashable: Any] = [:]) {
         self.encodedValues = encodedValues
