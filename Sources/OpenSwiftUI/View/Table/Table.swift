@@ -173,6 +173,8 @@ private struct TableContent<Value: Identifiable>: View {
                 .frame(width: widths.reduce(0, +), height: geometry.size.height, alignment: .topLeading)
             }
         }
+        // Dragged widths are kept by column position.
+        .onChange(of: columns.count) { resizedWidths = [:] }
     }
 
     private func displayedWidths(_ initial: [CGFloat]) -> [CGFloat] {
