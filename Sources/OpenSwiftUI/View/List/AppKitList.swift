@@ -113,6 +113,7 @@ private struct ListRows<Value: Hashable> {
     @Environment(\.appKitListStyle) private var style
     @Environment(\.isEnabled) private var isEnabled
     @State private var anchor: Value?
+    @State private var keyboard = ListKeyboardState<Value>()
     // The last plain click, which a second one on the same row makes a double click.
     @State private var lastClick: (row: Row.ID, time: Double)?
     let selection: ListSelection<Value>
@@ -192,11 +193,16 @@ extension ListRows: View {
                 }
             }
         }
+        .modifier(ListKeyboard(
+            rows: rows.compactMap { row in row.selectionValue.map { (value: $0, content: row.content) } },
+            selection: selection, anchor: $anchor, state: keyboard
+        ))
         .padding(.horizontal, style.insetsRows ? 8 : 0)
         .padding(.vertical, style.appearance == .sidebar ? 6 : 0)
     }
 
     @ViewBuilder
+    @MainActor
     private func selectableRow(_ row: Row, rows: [Row]) -> some View {
         let selected = row.selectionValue.map { selection.contains($0) } ?? false
         let background = rowBackground(selected: selected, index: row.index)
@@ -222,6 +228,7 @@ extension ListRows: View {
                             extending: event.modifiers.contains(.shift),
                             toggling: event.modifiers.contains(.command)
                         )
+                        keyboard.click(value)
                         guard let primaryAction else { return }
                         guard event.modifiers.isDisjoint(with: [.command, .shift]) else {
                             lastClick = nil

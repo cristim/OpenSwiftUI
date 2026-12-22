@@ -21,6 +21,15 @@ enum ListSelection<Value: Hashable> {
         }
     }
 
+    /// Deselects everything, where the binding allows nothing to be selected.
+    func clear() {
+        switch self {
+        case let .set(binding): binding.wrappedValue = []
+        case let .optional(binding): binding.wrappedValue = nil
+        case .unselectable, .required: break
+        }
+    }
+
     var values: Set<Value> {
         switch self {
         case .unselectable: []
