@@ -148,8 +148,13 @@ public struct AccessibilityAttachmentModifier: PrimitiveViewModifier, MultiViewM
         outputs.preferences.makePreferenceTransformer(
             inputs: inputs.preferences,
             key: AccessibilityAttachment.Key.self,
-            transform: Attribute(AttachmentPreference(modifier: modifier.value, size: inputs.animatedSize(),
-                position: inputs.animatedPosition(), transform: inputs.transform))
+            transform: Attribute(AttachmentPreference(
+                modifier: modifier.value,
+                environment: inputs.environment,
+                size: inputs.animatedSize(),
+                position: inputs.animatedPosition(),
+                transform: inputs.transform
+            ))
         )
         return outputs
     }
@@ -164,13 +169,17 @@ public struct AccessibilityAttachmentModifier: PrimitiveViewModifier, MultiViewM
 
     private struct AttachmentPreference: Rule {
         @Attribute var modifier: AccessibilityAttachmentModifier
+        @Attribute var environment: EnvironmentValues
         @Attribute var size: ViewSize
         @Attribute var position: ViewOrigin
         @Attribute var transform: ViewTransform
 
         var value: (inout AccessibilityAttachment.Tree) -> Void {
             var attachment = modifier.storage.value
-            if attachment.identifier != nil {
+            if case let .localized(key) = attachment.label {
+                attachment.label = .verbatim(key.resolve(in: environment, table: nil, bundle: nil))
+            }
+            if attachment.identifier != nil || attachment.label != nil {
                 var rect = CGRect(origin: .zero, size: size.value)
                 rect.convert(to: .global, transform: transform.withPosition(position))
                 attachment.frame = rect
@@ -190,8 +199,14 @@ public struct AccessibilityAttachmentModifier: PrimitiveViewModifier, MultiViewM
 }
 
 package struct AccessibilityAttachment {
+    enum Label {
+        case localized(LocalizedStringKey)
+        case verbatim(String)
+    }
+
     package var isHidden = false
     var identifier: String?
+    var label: Label?
     var frame: CGRect?
     package var traits: AccessibilityTraits = []
     package var removedTraits: AccessibilityTraits = []
@@ -229,6 +244,19 @@ extension View {
 
 @available(OpenSwiftUI_v1_0, *)
 extension View {
+    /// Gives this view a label localized in the view's environment.
+    nonisolated public func accessibilityLabel(
+        _ label: LocalizedStringKey
+    ) -> ModifiedContent<Self, AccessibilityAttachmentModifier> {
+        ModifiedContent(
+            content: self,
+            modifier: AccessibilityAttachmentModifier(
+                storage: MutableBox(AccessibilityAttachment(label: .localized(label))),
+                behavior: nil
+            )
+        )
+    }
+
     nonisolated public func accessibilityAddTraits(
         _ traits: AccessibilityTraits
     ) -> ModifiedContent<Self, AccessibilityAttachmentModifier> {
@@ -256,6 +284,19 @@ extension View {
 
 @available(OpenSwiftUI_v1_0, *)
 extension ModifiedContent where Modifier == AccessibilityAttachmentModifier {
+    /// Gives the existing accessibility attachment a verbatim label.
+    nonisolated public func accessibilityLabel<S: StringProtocol>(_ label: S) -> Self {
+        var attachment = modifier.storage.value
+        attachment.label = .verbatim(String(label))
+        return Self(
+            content: content,
+            modifier: AccessibilityAttachmentModifier(
+                storage: MutableBox(attachment),
+                behavior: modifier.behavior
+            )
+        )
+    }
+
     nonisolated public func accessibilityAddTraits(_ traits: AccessibilityTraits) -> Self {
         Self(content: content, modifier: modifier.changingTraits(adding: traits, removing: []))
     }

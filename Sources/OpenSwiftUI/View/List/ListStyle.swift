@@ -41,7 +41,7 @@ struct FormBoxLabeledContentStyle: LabeledContentStyle {
 
 struct GroupedFormLabeledContentStyle: LabeledContentStyle {
     func makeBody(configuration: Configuration) -> some View {
-        _openSwiftUIUnimplementedFailure()
+        LeadingTrailingLabeledContentStyle(spacing: nil).makeBody(configuration: configuration)
     }
 }
 

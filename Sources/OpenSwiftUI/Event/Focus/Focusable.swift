@@ -66,12 +66,14 @@ final class AppKitFocusBinding {
     // Set during construction and read only by main-actor methods.
     nonisolated(unsafe) private weak var view: NSView?
     private var request: FocusRequest?
+    private var exitAction: (() -> Void)?
 
     nonisolated init(view: NSView) {
         self.view = view
     }
 
-    func configure(_ request: FocusRequest?, relinquish: Bool = false) {
+    func configure(_ request: FocusRequest?, relinquish: Bool = false, exitAction: (() -> Void)? = nil) {
+        self.exitAction = exitAction
         let previous = self.request
         let targetChanged = previous.map { !$0.hasSameTarget(as: request) } ?? (request != nil)
         let requestChanged = previous?.requested != request?.requested
@@ -115,6 +117,20 @@ final class AppKitFocusBinding {
         }
     }
 
+    nonisolated var hasExitAction: Bool {
+        MainActor.assumeIsolated { hasFocus && exitAction != nil }
+    }
+
+    nonisolated func handleExitCommand(_ selector: Selector) -> Bool {
+        guard selector == NSSelectorFromString("cancelOperation:") else { return false }
+        // AppKit sends responder commands on the main thread.
+        return MainActor.assumeIsolated {
+            guard hasFocus, let exitAction else { return false }
+            exitAction()
+            return true
+        }
+    }
+
     private var hasFocus: Bool {
         guard let view, let responder = view.window?.firstResponder else { return false }
         return responder === view || responder === (view as? NSControl)?.currentEditor()
@@ -124,12 +140,18 @@ final class AppKitFocusBinding {
 @available(OpenSwiftUI_v1_0, *)
 private struct FocusableModifier: ViewModifier {
     @Environment(\.focusRequest) private var request
-    @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.appKitDeleteAction) private var deleteAction
+    @Environment(\.appKitExitAction) private var exitAction
     var isFocusable: Bool
 
     func body(content: Content) -> some View {
         content.background {
-            FocusResponder(isFocusable: isFocusable && isEnabled, request: request)
+            FocusResponder(
+                isFocusable: isFocusable,
+                request: request,
+                deleteAction: deleteAction,
+                exitAction: exitAction
+            )
         }
     }
 }
@@ -138,21 +160,32 @@ private struct FocusableModifier: ViewModifier {
 private struct FocusResponder: NSViewRepresentable {
     var isFocusable: Bool
     var request: FocusRequest?
+    var deleteAction: (() -> Void)?
+    var exitAction: (() -> Void)?
 
     func makeNSView(context: Context) -> ResponderView {
         ResponderView()
     }
 
     func updateNSView(_ view: ResponderView, context: Context) {
-        view.configure(isFocusable: isFocusable, request: request)
+        // Observe enablement in the native update so an environment-only
+        // change invalidates the responder even when its view value is reused.
+        let enabled = context.environment.isEnabled
+        view.configure(
+            isFocusable: isFocusable && enabled,
+            request: request,
+            deleteAction: enabled ? deleteAction : nil,
+            exitAction: enabled ? exitAction : nil
+        )
     }
 
     static func dismantleNSView(_ view: ResponderView, coordinator: ()) {
-        view.configure(isFocusable: false, request: nil)
+        view.configure(isFocusable: false, request: nil, deleteAction: nil, exitAction: nil)
     }
 
     final class ResponderView: NSView {
         private var isFocusable = false
+        private var deleteAction: (() -> Void)?
         private lazy var focus = AppKitFocusBinding(view: self)
 
         // The Darling SDK imports this Objective-C selector as a method.
@@ -190,13 +223,54 @@ private struct FocusResponder: NSViewRepresentable {
             return true
         }
 
+        override func keyDown(with event: NSEvent) {
+            let modifiers = event.modifierFlags.intersection([.command, .control, .option])
+            let key = event.charactersIgnoringModifiers
+            if modifiers.isEmpty, !event.modifierFlags.contains(.shift), key == "\u{1b}", focus.hasExitAction {
+                interpretKeyEvents([event])
+                return
+            }
+            if modifiers.isEmpty, key == "\u{8}" || key == "\u{7f}" || key == "\u{f728}",
+               invokeDeleteCommand() {
+                return
+            }
+            super.keyDown(with: event)
+        }
+
+        override func doCommand(by selector: Selector) {
+            if !focus.handleExitCommand(selector) {
+                super.doCommand(by: selector)
+            }
+        }
+
+        @objc(delete:)
+        func performDeleteCommand(_ sender: Any?) {
+            if !invokeDeleteCommand() {
+                _ = nextResponder?.tryToPerform(#selector(performDeleteCommand(_:)), with: sender)
+            }
+        }
+
+        private func invokeDeleteCommand() -> Bool {
+            guard isFocusable, window?.firstResponder === self, let deleteAction else {
+                return false
+            }
+            deleteAction()
+            return true
+        }
+
         @MainActor
-        func configure(isFocusable: Bool, request: FocusRequest?) {
+        func configure(
+            isFocusable: Bool,
+            request: FocusRequest?,
+            deleteAction: (() -> Void)?,
+            exitAction: (() -> Void)?
+        ) {
+            self.deleteAction = deleteAction
             if self.isFocusable != isFocusable {
                 self.isFocusable = isFocusable
                 window?.recalculateKeyViewLoop()
             }
-            focus.configure(request, relinquish: !isFocusable)
+            focus.configure(request, relinquish: !isFocusable, exitAction: isFocusable ? exitAction : nil)
         }
     }
 }

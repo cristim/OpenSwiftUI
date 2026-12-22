@@ -10,6 +10,9 @@ public struct Button<Label>: View where Label: View {
     private let action: () -> Void
     private let label: Label
     @Environment(\.borderedButtonProminence) private var borderedProminence
+    #if os(macOS)
+    @Environment(\.collectsAlertActions) private var collectsAlertActions
+    #endif
 
     public init(action: @escaping () -> Void, @ViewBuilder label: () -> Label) {
         self.role = nil
@@ -26,6 +29,18 @@ public struct Button<Label>: View where Label: View {
     }
 
     public var body: some View {
+        #if os(macOS)
+        if #available(OpenSwiftUI_v3_0, *), collectsAlertActions {
+            AlertActionPreference(label: label, role: role, action: action)
+        } else {
+            styledLabel
+        }
+        #else
+        styledLabel
+        #endif
+    }
+
+    @ViewBuilder private var styledLabel: some View {
         if #available(OpenSwiftUI_v3_0, *), let borderedProminence {
             BorderedButtonSurface(label: label, role: role, action: action, prominent: borderedProminence)
         } else if role == .destructive {

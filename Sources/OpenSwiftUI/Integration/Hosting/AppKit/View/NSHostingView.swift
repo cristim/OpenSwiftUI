@@ -56,7 +56,7 @@ open class NSHostingView<Content>: NSView, XcodeViewDebugDataProvider where Cont
             return children.flatMap { makeAccessibilityElements(in: $0, window: window, parent: parent) }
         case let .attachment(attachment, child):
             guard !attachment.isHidden else { return [] }
-            guard let identifier = attachment.identifier, let frame = attachment.frame else {
+            guard let frame = attachment.frame, attachment.identifier != nil || attachment.label != nil else {
                 return makeAccessibilityElements(in: child, window: window, parent: parent)
             }
             let element = NSAccessibilityElement()
@@ -66,7 +66,12 @@ open class NSHostingView<Content>: NSView, XcodeViewDebugDataProvider where Cont
             element.setAccessibilityRole(.group)
             #endif
             element.setAccessibilityElement(true)
-            element.setAccessibilityIdentifier(identifier)
+            if let identifier = attachment.identifier {
+                element.setAccessibilityIdentifier(identifier)
+            }
+            if case let .verbatim(label) = attachment.label {
+                element.setAccessibilityLabel(label)
+            }
             element.setAccessibilityParent(parent)
             element.setAccessibilityFrame(window.convertToScreen(frame))
             let children = makeAccessibilityElements(in: child, window: window, parent: element)

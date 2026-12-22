@@ -63,7 +63,11 @@ static NSString * _Nullable _getBestLocalization(NSBundle *bundle, NSLocale * _N
 NSString *_LocalizeString(NSBundle *bundle, NSString *key, NSString * _Nullable table, NSLocale * _Nullable locale) {
     NSString *localization = _getBestLocalization(bundle, locale);
     if (localization != nil) {
+        #if OPENSWIFTUI_DARLING
+        return [bundle localizedStringForKey:key value:nil table:table localizations:@[localization]];
+        #else
         return [bundle localizedStringForKey:key value:nil table:table localization:localization];
+        #endif
     } else {
         return [bundle localizedStringForKey:key value:nil table:table];
     }
@@ -72,7 +76,12 @@ NSString *_LocalizeString(NSBundle *bundle, NSString *key, NSString * _Nullable 
 NSAttributedString *_LocalizeAttributedString(NSBundle *bundle, NSString *key, NSString * _Nullable table, NSLocale * _Nullable locale) {
     NSString *localization = _getBestLocalization(bundle, locale);
     if (localization != nil) {
+        #if OPENSWIFTUI_DARLING
+        NSString *string = [bundle localizedStringForKey:key value:nil table:table localizations:@[localization]];
+        return [[NSAttributedString alloc] initWithString:string];
+        #else
         return [bundle localizedAttributedStringForKey:key value:nil table:table localization:localization];
+        #endif
     } else {
         return [bundle localizedAttributedStringForKey:key value:nil table:table];
     }

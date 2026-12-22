@@ -38,24 +38,39 @@ package struct GradientPaint: ResolvedPaint {
               let space = CGColorSpace(name: CGColorSpace.sRGB),
               let context = _CGBitmapContextCreate(width, height, space, CGImageAlphaInfo.premultipliedLast.rawValue)
         else { return nil }
-        let geometry = gradient.geometry(in: bounds)
-        switch gradient.kind {
-        case .linear where geometry.start == geometry.end: return nil
-        case .radial where !(geometry.endRadius > geometry.startRadius): return nil
-        default: break
-        }
-        // The stops go over as numbers: CGGradientCreateWithColors checks the class of each CGColor and refuses the ones
-        // this CGColor produces. Color.Resolved's accessors are the encoded sRGB components, which this takes.
-        var locations = gradient.stops.map(\.location)
-        var components = gradient.stops.flatMap { [CGFloat($0.color.red), CGFloat($0.color.green), CGFloat($0.color.blue), CGFloat($0.color.opacity)] }
-        guard let cgGradient = CGGradientCreateWithColorComponents(space, &components, &locations, locations.count)?.takeRetainedValue()
-        else { return nil }
         // y down, in points, as the shape's own coordinates are.
         context.translateBy(x: 0, y: CGFloat(height))
         context.scaleBy(x: scale, y: -scale)
+        guard draw(in: context, path: path, bounds: bounds, style: FillStyle()) else { return nil }
+        return context.makeImage()
+    }
+
+    /// Draws the gradient using the supplied path and the shape's local bounds.
+    @discardableResult
+    package func draw(in context: CGContext, path: CGPath, bounds: CGRect, style: FillStyle) -> Bool {
+        guard !gradient.stops.isEmpty, let space = CGColorSpace(name: CGColorSpace.sRGB) else { return false }
+        let geometry = gradient.geometry(in: bounds)
+        switch gradient.kind {
+        case .linear where geometry.start == geometry.end: return false
+        case .radial where !(geometry.endRadius > geometry.startRadius): return false
+        default: break
+        }
+        // Pass numeric components so Core Graphics needn't inspect each resolved CGColor.
+        var locations = gradient.stops.map(\.location)
+        var components = gradient.stops.flatMap { [CGFloat($0.color.red), CGFloat($0.color.green), CGFloat($0.color.blue), CGFloat($0.color.opacity)] }
+        guard let cgGradient = CGGradientCreateWithColorComponents(space, &components, &locations, locations.count)?.takeRetainedValue()
+        else { return false }
+
+        context.saveGState()
+        defer { context.restoreGState() }
+        CGContextSetShouldAntialias(context, style.isAntialiased)
         context.addPath(path)
-        CGContextClip(context)
-        // Extend past both end points (CGGradientDrawingOptions: before start 1, after end 2; CF_OPTIONS is a RawRepresentable here).
+        if style.isEOFilled {
+            CGContextEOClip(context)
+        } else {
+            CGContextClip(context)
+        }
+        // Extend past both end points (CGGradientDrawingOptions: before start 1, after end 2).
         let options = CGGradientDrawingOptions(rawValue: 0x03)
         switch gradient.kind {
         case .linear:
@@ -63,7 +78,7 @@ package struct GradientPaint: ResolvedPaint {
         case .radial:
             CGContextDrawRadialGradient(context, cgGradient, geometry.start, geometry.startRadius, geometry.end, geometry.endRadius, options)
         }
-        return context.makeImage()
+        return true
     }
     #endif
 }

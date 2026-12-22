@@ -6,9 +6,14 @@
 //  Status: Complete
 //  ID: F70ADAD69423F89598F901BDE477D497 (SwiftUICore)
 
-#if canImport(Darwin) && OPENSWIFTUI_LINK_COREUI
+#if canImport(Darwin) && (OPENSWIFTUI_LINK_COREUI || (OPENSWIFTUI_DARLING && os(macOS) && canImport(AppKit)))
 public import Foundation
+#if OPENSWIFTUI_LINK_COREUI
 import CoreUI
+#else
+import AppKit
+import CoreGraphics
+#endif
 
 // MARK: - NamedColor [6.4.41]
 
@@ -62,20 +67,30 @@ extension Color {
 
         var bundle: Bundle?
 
+        #if !OPENSWIFTUI_LINK_COREUI
+        static func == (lhs: Self, rhs: Self) -> Bool {
+            lhs.name == rhs.name && lhs.bundle.map(ObjectIdentifier.init) == rhs.bundle.map(ObjectIdentifier.init)
+        }
+
+        func hash(into hasher: inout Hasher) {
+            hasher.combine(name)
+            hasher.combine(bundle.map(ObjectIdentifier.init))
+        }
+        #endif
+
         func resolve(in environment: EnvironmentValues) -> Color.Resolved {
             guard let cgColor = resolveCGColor(in: environment) else {
-                let bundlePath = if let bundle {
-                    bundle.bundlePath
-                } else {
-                    "main bundle (\(Bundle.main.bundlePath)"
-                }
-                Log.externalWarning("No color named '\(name)' found in asset catalog for \(bundlePath)")
+                let path: String? = (bundle ?? .main).bundlePath
+                let source = bundle == nil ? "main bundle" : "bundle"
+                let location = path.map { "\(source) (\($0))" } ?? source
+                Log.externalWarning("No color named '\(name)' found in asset catalog for \(location)")
                 return .clear
             }
             return Resolved(failableCGColor: cgColor) ?? .clear
         }
 
         func resolveCGColor(in environment: EnvironmentValues) -> CGColor? {
+            #if OPENSWIFTUI_LINK_COREUI
             let key = ColorCacheKey(
                 catalogKey: CatalogKey(environment),
                 displayGamut: environment.displayGamut,
@@ -122,10 +137,23 @@ extension Color {
                 }
                 return color.effectiveCGColor(in: environment)
             }
+            #else
+            guard let appearance = NSAppearance(named: environment.colorScheme == .dark ? .darkAqua : .aqua) else {
+                return nil
+            }
+            // AppKit selects the color variant when it converts the named color to CGColor.
+            var color: CGColor?
+            appearance.performAsCurrentDrawingAppearance {
+                color = NSColor(named: NSColor.Name(name), bundle: bundle)?.cgColor
+            }
+            return color
+            #endif
         }
     }
 }
+#endif
 
+#if canImport(Darwin) && OPENSWIFTUI_LINK_COREUI
 private struct NamedColorInfo {
     var color: CUINamedColor?
 }
