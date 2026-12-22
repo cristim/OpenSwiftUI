@@ -3,6 +3,7 @@
 //  OpenSwiftUITests
 
 #if os(macOS)
+import AppKit
 @testable import OpenSwiftUI
 import OpenSwiftUITestsSupport
 import Testing
@@ -43,6 +44,23 @@ struct SettingsSceneTests {
         let list = sceneList(of: WindowAndSettingsApp())
         #expect(list.primaryItem?.id == .string("main"))
         #expect(list.settingsItem != nil)
+    }
+
+    @Test
+    func mainMenuOpensSettingsAndQuits() throws {
+        let target = NSObject()
+        let action = #selector(NSObject.copy)
+        let menu = makeSettingsMainMenu(appName: "Fonts", target: target, action: action)
+        let appMenu = try #require(menu.items.first?.submenu)
+        let settings = try #require(appMenu.items.first)
+        #expect(settings.title == "Settings\u{2026}")
+        #expect(settings.keyEquivalent == ",")
+        #expect(settings.keyEquivalentModifierMask == .command)
+        #expect(settings.target === target)
+        #expect(settings.action == action)
+        let quit = try #require(appMenu.items.last)
+        #expect(quit.action == #selector(NSApplication.terminate(_:)))
+        #expect(quit.keyEquivalent == "q")
     }
 }
 #endif
