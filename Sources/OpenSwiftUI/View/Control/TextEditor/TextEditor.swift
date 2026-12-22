@@ -35,7 +35,7 @@ private struct AppKitTextEditor: NSViewRepresentable {
     func makeNSView(context: Context) -> NSScrollView {
         let scrollView = NSTextView.scrollableTextView()
         scrollView.autohidesScrollers = true
-        guard let textView = scrollView.documentView as? NSTextView else { return scrollView }
+        guard let textView = Self.textView(in: scrollView) else { return scrollView }
         textView.isEditable = true
         textView.isSelectable = true
         textView.isRichText = false
@@ -47,7 +47,7 @@ private struct AppKitTextEditor: NSViewRepresentable {
 
     func updateNSView(_ scrollView: NSScrollView, context: Context) {
         context.coordinator.text = $text
-        guard let textView = scrollView.documentView as? NSTextView else { return }
+        guard let textView = Self.textView(in: scrollView) else { return }
         textView.isEditable = context.environment.isEnabled
         if textView.string != text { textView.string = text }
     }
@@ -58,7 +58,16 @@ private struct AppKitTextEditor: NSViewRepresentable {
     }
 
     static func dismantleNSView(_ scrollView: NSScrollView, coordinator: Coordinator) {
-        (scrollView.documentView as? NSTextView)?.setDelegate(nil)
+        textView(in: scrollView)?.setDelegate(nil)
+    }
+
+    // Darling declares the document view as a method, macOS as a property.
+    private static func textView(in scrollView: NSScrollView) -> NSTextView? {
+        #if OPENSWIFTUI_DARLING
+        scrollView.documentView() as? NSTextView
+        #else
+        scrollView.documentView as? NSTextView
+        #endif
     }
 
     func makeCoordinator() -> Coordinator {
