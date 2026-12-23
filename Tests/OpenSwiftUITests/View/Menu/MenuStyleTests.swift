@@ -49,7 +49,7 @@ struct MenuStyleTests {
 
     /// Shows `content` in a window and hands over the view that takes the clicks on the menu.
     private func show(_ content: some View, check: (MenuAnchorView) throws -> Void) throws {
-        // As in an app built for macOS 15 or later; the test helper would get the oldest behavior.
+        // SwiftUI gestures reach an AppKit view only with the hit testing of apps built for macOS 15 or later.
         try Semantics.v6.test {
             _ = NSApplication.shared
             let frame = CGRect(x: 0, y: 0, width: 300, height: 100)
