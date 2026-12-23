@@ -69,8 +69,8 @@ class NSViewResponder: PlatformViewResponderBase {
                 if field.isEditable || field.isSelectable || overridesMouseDown(field, NSTextField.self) {
                     return true
                 }
-            } else if current is NSImageView {
-                if overridesMouseDown(current, NSImageView.self) {
+            } else if let image = current as? NSImageView {
+                if image.isEditable || image.action != nil || overridesMouseDown(image, NSImageView.self) {
                     return true
                 }
             } else if current is NSControl || overridesMouseDown(current, NSView.self) {
