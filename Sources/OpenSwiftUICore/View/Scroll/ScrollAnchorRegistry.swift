@@ -27,13 +27,15 @@ package struct ScrollAnchorContainer {
     var info: WeakAttribute<DynamicContainer.Info>
     var geometries: WeakAttribute<[ViewGeometry]>
     var transform: WeakAttribute<ViewTransform>
+    var environment: WeakAttribute<EnvironmentValues>
 }
 
 extension ViewGraph {
     package func registerScrollAnchorContainer(
         info: Attribute<DynamicContainer.Info>,
         geometries: Attribute<[ViewGeometry]>,
-        transform: Attribute<ViewTransform>
+        transform: Attribute<ViewTransform>,
+        environment: Attribute<EnvironmentValues>
     ) {
         // Pruning only after the list doubles keeps registration linear.
         if scrollAnchorContainers.count > 2 * liveScrollAnchorContainerCount {
@@ -43,7 +45,8 @@ extension ViewGraph {
         scrollAnchorContainers.append(ScrollAnchorContainer(
             info: WeakAttribute(info),
             geometries: WeakAttribute(geometries),
-            transform: WeakAttribute(transform)
+            transform: WeakAttribute(transform),
+            environment: WeakAttribute(environment)
         ))
     }
 }
@@ -149,10 +152,21 @@ package final class ScrollAnchorRegistry {
         requests.insert(contentsOf: retries, at: 0)
     }
 
+    private func isDescendant(of ancestor: ScrollAnchorRegistry) -> Bool {
+        var current: ScrollAnchorRegistry? = self
+        while let node = current {
+            if node === ancestor { return true }
+            current = node.parent
+        }
+        return false
+    }
+
     /// The frame, in the hosted content's coordinates, of the view identified by `id`.
     private func frame<ID>(of id: ID, in graph: ViewGraph) -> CGRect? where ID: Hashable {
         for container in graph.scrollAnchorContainers {
-            guard let info = container.info.attribute?.value,
+            guard let containerRegistry = container.environment.attribute?.value.scrollAnchorRegistry,
+                  containerRegistry.isDescendant(of: self),
+                  let info = container.info.attribute?.value,
                   let geometries = container.geometries.attribute?.value,
                   var transform = container.transform.attribute?.value
             else { continue }

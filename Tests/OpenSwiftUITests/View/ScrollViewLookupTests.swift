@@ -174,5 +174,29 @@ struct ScrollViewLookupTests {
             #expect(views().isEmpty)
         }
     }
+
+    @Test
+    func siblingReadersInsideOneScrollViewTargetTheirOwnRows() async throws {
+        let capture = ScrollCapture()
+        let content = ScrollView(showsIndicators: false) {
+            VStack(spacing: 0) {
+                ScrollViewReader { _ in
+                    VStack(spacing: 0) {
+                        ForEach(0 ..< 20) { index in ScrollTestRow().id(index) }
+                    }
+                }
+                ScrollViewReader { proxy in
+                    capture(proxy, VStack(spacing: 0) {
+                        ForEach(0 ..< 40) { index in ScrollTestRow().id(index) }
+                    })
+                }
+            }
+        }
+        try await withViewports(content) { views in
+            capture.proxy?.scrollTo(5, anchor: .top)
+            try await settle()
+            #expect(views()[0].contentView.bounds.origin.y == 500)
+        }
+    }
 }
 #endif
