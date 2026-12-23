@@ -131,14 +131,18 @@ struct AppKitPresentationTests {
 
     @Test
     @available(macOS 15.0, *)
-    func textWrapsInTheProposedWidth() async throws {
+    func theHeightFollowsTheProposedWidth() async throws {
+        let shape = Color.blue.sheet(isPresented: Model().binding) {
+            Color.red.aspectRatio(2, contentMode: .fit).presentationSizing(NarrowSizing())
+        }
+        try await withSheet(shape) { _, sheet in
+            #expect(sheet.contentView?.frame.size == CGSize(width: 200, height: 100))
+        }
         let text = Text(verbatim: Array(repeating: "word", count: 60).joined(separator: " "))
-        let line = NSHostingView(rootView: text.fixedSize()).fittingSize
-        let content = Color.blue.sheet(isPresented: Model().binding) { text.presentationSizing(NarrowSizing()) }
-        try await withSheet(content) { _, sheet in
-            let size = try #require(sheet.contentView?.frame.size)
-            #expect(size.width <= 200)
-            #expect(size.height > line.height * 3)
+        let wrapped = NSHostingView(rootView: text.frame(width: 200)).fittingSize
+        let paragraph = Color.blue.sheet(isPresented: Model().binding) { text.presentationSizing(NarrowSizing()) }
+        try await withSheet(paragraph) { _, sheet in
+            #expect(sheet.contentView?.frame.height == wrapped.height)
         }
     }
 
