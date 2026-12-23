@@ -168,7 +168,7 @@ struct AppKitAccessibilityActionTests {
     }
 
     @Test
-    func theFocusOfTheAssistiveTechnologyReachesTheState() throws {
+    func theFocusOfTheAssistiveTechnologyReachesTheState() async throws {
         var state: [Bool] = []
         let harness = Harness(TwoFields(report: { state = [$0, $1] }, focusSecond: { _ in }))
         defer { harness.close() }
@@ -177,16 +177,16 @@ struct AppKitAccessibilityActionTests {
 
         try #require(harness.elements.first).setAccessibilityFocused(true)
         #expect(harness.elements.map { $0.isAccessibilityFocused() } == [true, false])
-        #expect(state == [true, false])
+        try await waitForAccessibilityFocus(harness) { state == [true, false] }
 
         // The states are separate, and only one view can have the focus.
         try #require(harness.elements.last).setAccessibilityFocused(true)
         #expect(harness.elements.map { $0.isAccessibilityFocused() } == [false, true])
-        #expect(state == [false, true])
+        try await waitForAccessibilityFocus(harness) { state == [false, true] }
 
         try #require(harness.elements.last).setAccessibilityFocused(false)
         #expect(harness.elements.map { $0.isAccessibilityFocused() } == [false, false])
-        #expect(state == [false, false])
+        try await waitForAccessibilityFocus(harness) { state == [false, false] }
     }
 
     @Test
@@ -214,17 +214,17 @@ struct AppKitAccessibilityActionTests {
     }
 
     @Test
-    func oneStateNamesTheFocusedView() throws {
+    func oneStateNamesTheFocusedView() async throws {
         var focus: String?
         let harness = Harness(Choice(report: { focus = $0 }))
         defer { harness.close() }
         #expect(harness.elements.count == 2)
         try #require(harness.elements.last).setAccessibilityFocused(true)
         #expect(harness.elements.count == 2)
-        #expect(focus == "b")
+        try await waitForAccessibilityFocus(harness) { focus == "b" }
         try #require(harness.elements.first).setAccessibilityFocused(true)
         #expect(harness.elements.map { $0.isAccessibilityFocused() } == [true, false])
-        #expect(focus == "a")
+        try await waitForAccessibilityFocus(harness) { focus == "a" }
     }
 
     private struct Removable: View {
