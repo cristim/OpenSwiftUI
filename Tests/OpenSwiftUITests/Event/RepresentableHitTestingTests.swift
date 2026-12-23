@@ -46,7 +46,14 @@ private struct HitTestLabeledButtonRepresentable: NSViewRepresentable {
 }
 
 private struct HitTestImageRepresentable: NSViewRepresentable {
-    func makeNSView(context: Context) -> NSImageView { NSImageView() }
+    var isEditable = false
+
+    func makeNSView(context: Context) -> NSImageView {
+        let view = NSImageView()
+        view.isEditable = isEditable
+        return view
+    }
+
     func updateNSView(_ nsView: NSImageView, context: Context) {}
 }
 
