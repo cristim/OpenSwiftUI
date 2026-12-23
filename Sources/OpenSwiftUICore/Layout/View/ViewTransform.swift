@@ -262,6 +262,7 @@ public struct ViewTransform: Equatable, CustomStringConvertible {
             ) { bufferPointer in
                 var current = head
                 var index = 0
+                defer { bufferPointer.prefix(index).deinitialize() }
                 while let element = current {
                     bufferPointer.initializeElement(at: index, to: element)
                     index &+= 1
