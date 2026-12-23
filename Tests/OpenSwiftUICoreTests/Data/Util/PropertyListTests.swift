@@ -103,6 +103,33 @@ struct PropertyListTests {
         #expect(plist.valueWithSecondaryLookup(StringFromIntLookup.self) == "BB")
     }
 
+    private struct FillerKey<Tag>: PropertyKey {
+        static var defaultValue: Int { 0 }
+    }
+
+    /// The lookup skips a block of 16 elements when its filter rules out both keys.
+    @Test
+    func valueWithSecondaryLookupBehindOtherElements() {
+        // The filters are made of type addresses, so one key could match by chance; three do not.
+        check(FillerKey<Int>.self)
+        check(FillerKey<Bool>.self)
+        check(FillerKey<String>.self)
+
+        func check<Key: PropertyKey>(_ filler: Key.Type) where Key.Value == Int {
+            var plist = PropertyList()
+            for index in 1 ... 40 {
+                plist[filler] = index
+            }
+            #expect(plist.valueWithSecondaryLookup(StringFromIntLookup.self) == StringFromIntLookup.Primary.defaultValue)
+            plist = PropertyList()
+            plist[StringFromIntLookup.Primary.self] = "AA"
+            for index in 1 ... 40 {
+                plist[filler] = index
+            }
+            #expect(plist.valueWithSecondaryLookup(StringFromIntLookup.self) == "AA")
+        }
+    }
+
     @Test
     func description() {
         var plist = PropertyList()
