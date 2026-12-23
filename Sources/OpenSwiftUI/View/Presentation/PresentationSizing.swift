@@ -2,6 +2,7 @@
 
 #if os(macOS)
 public import Foundation
+@_spi(Private)
 public import OpenSwiftUICore
 
 /// Chooses the size of a presentation, such as a sheet, from its content.

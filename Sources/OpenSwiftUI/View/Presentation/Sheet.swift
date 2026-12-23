@@ -1,6 +1,7 @@
 // Copyright (C) 2026 Lubos Dolezel
 
 #if os(macOS)
+@_spi(Private)
 public import OpenSwiftUICore
 import AppKit
 import Dispatch
