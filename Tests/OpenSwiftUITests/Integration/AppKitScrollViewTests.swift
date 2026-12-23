@@ -84,7 +84,6 @@ func scrollDisabledIsInheritedAndPreservesDocumentSize() throws {
 }
 
 @MainActor
-@available(macOS 14.0, *)
 struct AppKitContentMarginsTests {
     private var scroll: some View {
         ScrollView(.vertical, showsIndicators: true) {
@@ -107,6 +106,7 @@ struct AppKitContentMarginsTests {
     private let insets = EdgeInsets(top: 1, leading: 2, bottom: 3, trailing: 4)
 
     @Test
+    @available(macOS 14.0, *)
     func automaticMarginsInsetTheContentAndTheIndicators() throws {
         let (hosted, document, scrollers) = try frames(scroll.contentMargins(.all, insets))
         #expect(hosted.origin == CGPoint(x: 2, y: 1))
@@ -117,6 +117,7 @@ struct AppKitContentMarginsTests {
     }
 
     @Test
+    @available(macOS 14.0, *)
     func aPlacementLeavesTheOtherPartAlone() throws {
         let content = try frames(scroll.contentMargins(.all, insets, for: .scrollContent))
         #expect(content.hosted.origin == CGPoint(x: 2, y: 1))
@@ -128,6 +129,7 @@ struct AppKitContentMarginsTests {
     }
 
     @Test
+    @available(macOS 14.0, *)
     func theInnerModifierWinsAndOtherEdgesAreKept() throws {
         let nested = scroll.contentMargins(.top, 10).contentMargins(.vertical, 20)
         let (hosted, document, _) = try frames(nested)
@@ -136,12 +138,14 @@ struct AppKitContentMarginsTests {
     }
 
     @Test
+    @available(macOS 14.0, *)
     func aNilLengthRestoresTheDefault() throws {
         let nested = scroll.contentMargins(.top, nil).contentMargins(.vertical, 20)
         #expect(try frames(nested).hosted.minY == 0)
     }
 
     @Test
+    @available(macOS 14.0, *)
     func leadingIsOnTheRightInARightToLeftLayout() throws {
         let content = scroll.contentMargins(.leading, 30).environment(\.layoutDirection, .rightToLeft)
         let (hosted, document, scrollers) = try frames(content)
@@ -151,6 +155,7 @@ struct AppKitContentMarginsTests {
     }
 
     @Test
+    @available(macOS 14.0, *)
     func marginsAreAddedToTheIdealSize() throws {
         let fixed = ScrollView { Color.red.frame(width: 50, height: 24) }
             .contentMargins(.all, 5)
