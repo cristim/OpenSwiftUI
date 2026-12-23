@@ -53,6 +53,29 @@ extension ViewGraph {
     }
 }
 
+/// The graph of the view that has this property. A body cannot ask for the current graph: it runs outside the update.
+package struct ContainingViewGraph: DynamicProperty {
+    package private(set) weak var value: ViewGraph?
+
+    package init() {}
+
+    package static func _makeProperty<V>(
+        in buffer: inout _DynamicPropertyBuffer,
+        container: _GraphValue<V>,
+        fieldOffset: Int,
+        inputs: inout _GraphInputs
+    ) {
+        buffer.append(Box(), fieldOffset: fieldOffset)
+    }
+
+    private struct Box: DynamicPropertyBox {
+        func update(property: inout ContainingViewGraph, phase: ViewPhase) -> Bool {
+            property.value = ViewGraph.current
+            return false
+        }
+    }
+}
+
 /// The scroll views and identified views reachable from one `ScrollViewReader`.
 package final class ScrollAnchorRegistry {
     private struct Viewport {
