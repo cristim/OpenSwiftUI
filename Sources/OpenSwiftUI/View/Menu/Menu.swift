@@ -65,19 +65,29 @@ public struct Menu<Label, Content>: View where Label: View, Content: View {
     }
 }
 
+// The condition is on each initializer, not on the extension: it is part of the exported name.
 @available(OpenSwiftUI_v2_0, *)
-extension Menu where Label == Text {
+extension Menu {
     /// Creates a menu whose label is a localized text.
-    nonisolated public init(_ titleKey: LocalizedStringKey, @ViewBuilder content: () -> Content) {
+    nonisolated public init(
+        _ titleKey: LocalizedStringKey,
+        @ViewBuilder content: () -> Content
+    ) where Label == Text {
         self.init(content: content) { Text(titleKey) }
     }
 
     /// Creates a menu whose label is a text.
     @_disfavoredOverload
-    nonisolated public init<S>(_ title: S, @ViewBuilder content: () -> Content) where S: StringProtocol {
+    nonisolated public init<S>(
+        _ title: S,
+        @ViewBuilder content: () -> Content
+    ) where Label == Text, S: StringProtocol {
         self.init(content: content) { Text(title) }
     }
+}
 
+@available(OpenSwiftUI_v2_0, *)
+extension Menu where Label == Text {
     /// Creates a menu with a primary action whose label is a localized text.
     @available(OpenSwiftUI_v3_0, *)
     nonisolated public init(
