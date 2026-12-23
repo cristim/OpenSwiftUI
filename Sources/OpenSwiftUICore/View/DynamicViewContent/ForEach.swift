@@ -474,9 +474,12 @@ private class ForEachState<Data, ID, Content> where Data: RandomAccessCollection
             childInputs.base.copyCaches()
             childInputs.implicitID = 0
             childInputs.options.formUnion(.canTransition)
-            let (content, accessList) = _withObservation {
-                let forEach = view!
-                return forEach.content(forEach.data[index])
+            var clientAccesses = ClientObservationAccesses()
+            let (content, accessList) = clientAccesses.collect {
+                _withObservation {
+                    let forEach = view!
+                    return forEach.content(forEach.data[index])
+                }
             }
             var childList: Attribute<any ViewList>?
             let childOutputs = subgraph.apply {
@@ -492,6 +495,7 @@ private class ForEachState<Data, ID, Content> where Data: RandomAccessCollection
                     accessLists: accessList.map { [$0] } ?? [],
                     attribute: child
                 )
+                clientAccesses.install(for: child)
                 var outputs = Content.makeDebuggableViewList(
                     view: .init(child),
                     inputs: childInputs
@@ -1468,7 +1472,7 @@ private struct ForEachChild<Data, ID, Content>: StatefulRule, CustomStringConver
               item.seed == state.seed else {
             return
         }
-        value = withObservation {
+        value = withClientObservation {
             let forEach = state.view!
             return forEach.content(forEach.data[item.index])
         }

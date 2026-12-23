@@ -167,8 +167,8 @@ package struct ApplyTransitionModifier<TransitionType>: PrimitiveViewModifier, M
         @Attribute var modifier: ApplyTransitionModifier
 
         var value: TransitionType.Body {
-            withObservation {
-                $modifier.syncMainIfReferences { modifier in
+            $modifier.syncMainIfReferences { modifier in
+                withClientObservation {
                     modifier.transition.body(content: .init(), phase: modifier.phase)
                 }
             }

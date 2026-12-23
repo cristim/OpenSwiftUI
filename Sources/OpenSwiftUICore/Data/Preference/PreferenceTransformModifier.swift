@@ -109,7 +109,7 @@ private struct PreferenceTransform<K>: Rule, AsyncAttribute, CustomStringConvert
     var value: K.Value {
         var value = childValue ?? K.defaultValue
         $transform.syncMainIfReferences { transform in
-            withObservation {
+            withClientObservation {
                 transform(&value)
             }
         }

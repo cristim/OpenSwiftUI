@@ -91,7 +91,7 @@ private struct ChildEnvironment<Value>: StatefulRule, AsyncAttribute, CustomStri
         let newKeyPath = modifier.keyPath
         var newValue = environment[keyPath: newKeyPath]
         $modifier.syncMainIfReferences { modifier in
-            withObservation {
+            withClientObservation {
                 modifier.transform(&newValue)
             }
         }

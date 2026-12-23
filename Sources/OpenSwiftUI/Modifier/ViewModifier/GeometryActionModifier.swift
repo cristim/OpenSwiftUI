@@ -229,7 +229,7 @@ private struct GeometryActionBinder<Provider>: StatefulRule, AsyncAttribute wher
             seed: proxySeed
         )
         let provider = provider
-        let newValue = withObservation {
+        let newValue = withClientObservation {
             proxy.asCurrent {
                 provider.value(geometry: proxy)
             }
