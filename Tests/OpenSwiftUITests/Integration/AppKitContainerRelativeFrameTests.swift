@@ -86,6 +86,21 @@ struct AppKitContainerRelativeFrameTests {
 
     @Test
     @available(macOS 14.0, *)
+    func aScrollViewIsMeasuredWithItsContainer() {
+        // The outer scroll view offers no height, so that of the inner one comes from its content.
+        let content = ScrollView(showsIndicators: false) {
+            ScrollView(.horizontal, showsIndicators: false) {
+                Color.red.aspectRatio(2, contentMode: .fit).containerRelativeFrame(.horizontal)
+            }
+            .background { Probe(view: probe) }
+        }
+        let window = show(content)
+        defer { window.close() }
+        #expect(probe.frame.size == CGSize(width: 300, height: 150))
+    }
+
+    @Test
+    @available(macOS 14.0, *)
     func theFrameFollowsTheContainer() {
         let content = ScrollView(showsIndicators: false) {
             Color.red.containerRelativeFrame([.horizontal, .vertical]).background { Probe(view: probe) }
