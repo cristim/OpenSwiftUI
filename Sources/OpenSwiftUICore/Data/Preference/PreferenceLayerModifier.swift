@@ -155,7 +155,10 @@ extension View {
     ) -> some View where Key: PreferenceKey, T: View {
         modifier(_BackgroundPreferenceModifier<Key, T>(transform: transform))
     }
+}
 
+@available(OpenSwiftUI_v4_0, *)
+extension View {
     /// Reads the specified preference value from the view, using it to
     /// produce a second view that is applied as an overlay to the original
     /// view.
@@ -168,7 +171,7 @@ extension View {
     ///
     /// - Returns: A view that layers a second view in front of this view.
     nonisolated public func overlayPreferenceValue<K, V>(
-        _ key: K.Type = K.self,
+        _ key: K.Type,
         alignment: Alignment = .center,
         @ViewBuilder _ transform: @escaping (K.Value) -> V
     ) -> some View where K: PreferenceKey, V: View {
@@ -190,7 +193,7 @@ extension View {
     ///
     /// - Returns: A view that layers a second view behind this view.
     nonisolated public func backgroundPreferenceValue<K, V>(
-        _ key: K.Type = K.self,
+        _ key: K.Type,
         alignment: Alignment = .center,
         @ViewBuilder _ transform: @escaping (K.Value) -> V
     ) -> some View where K: PreferenceKey, V: View {
@@ -243,6 +246,11 @@ private struct PreferenceLayerContent<Key, Content>: Rule, AsyncAttribute where 
     @OptionalAttribute var preference: Key.Value?
 
     var value: Content {
-        transform(preference ?? Key.defaultValue)
+        let preference = preference ?? Key.defaultValue
+        return $transform.syncMainIfReferences { transform in
+            withObservation {
+                transform(preference)
+            }
+        }
     }
 }

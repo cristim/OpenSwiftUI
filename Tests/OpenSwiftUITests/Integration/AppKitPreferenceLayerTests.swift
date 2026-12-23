@@ -2,6 +2,7 @@
 
 #if os(macOS)
 import AppKit
+import Observation
 import OpenSwiftUI
 import Testing
 
@@ -22,6 +23,12 @@ private struct Marker: NSViewRepresentable {
     }
 }
 
+@available(macOS 14.0, *)
+@Observable
+private final class Model {
+    var id = 5
+}
+
 private struct SumKey: PreferenceKey {
     static let defaultValue = 9
 
@@ -35,6 +42,14 @@ private struct BoundsKey: PreferenceKey {
 
     static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) {
         value = value ?? nextValue()
+    }
+}
+
+private struct FramesKey: PreferenceKey {
+    static let defaultValue: [Anchor<CGRect>] = []
+
+    static func reduce(value: inout [Anchor<CGRect>], nextValue: () -> [Anchor<CGRect>]) {
+        value += nextValue()
     }
 }
 
@@ -155,6 +170,21 @@ struct AppKitPreferenceLayerTests {
         stage.expect([Placed(1, 60, 30, 80, 40), Placed(7, 95, 45, 10, 10)])
     }
 
+    @Test
+    func theLayerFollowsAnObservableModel() {
+        guard #available(macOS 14.0, *) else {
+            return
+        }
+        let model = Model()
+        let stage = Stage(primary(5).overlayPreferenceValue(SumKey.self) { _ in
+            Marker(id: model.id).frame(width: 10, height: 10)
+        })
+        defer { stage.window.close() }
+        stage.expect([Placed(1, 60, 30, 80, 40), Placed(5, 95, 45, 10, 10)])
+        model.id = 7
+        stage.expect([Placed(1, 60, 30, 80, 40), Placed(7, 95, 45, 10, 10)])
+    }
+
     // The outer reader gets the value of the primary view and the one the inner layer sets, in that order.
     @Test
     func anOuterReaderSeesTheViewAndItsLayer() {
@@ -192,6 +222,59 @@ struct AppKitPreferenceLayerTests {
         defer { stage.window.close() }
         // The padded view is 80 by 40; the marker sits in its top trailing corner.
         stage.expect([Placed(1, 110, 30, 30, 20), Placed(2, 110, 30, 30, 20)])
+    }
+
+    @Test
+    func aTransformAddsToTheAnchorsOfTheView() {
+        func marker(_ id: Int, _ bounds: CGRect) -> some View {
+            Marker(id: id)
+                .frame(width: bounds.width, height: bounds.height)
+                .padding(.leading, bounds.minX)
+                .padding(.top, bounds.minY)
+        }
+        let stage = Stage(Marker(id: 1)
+            .frame(width: 30, height: 20)
+            .anchorPreference(key: FramesKey.self, value: .bounds) { [$0] }
+            .padding(.leading, 50)
+            .padding(.bottom, 20)
+            .transformAnchorPreference(key: FramesKey.self, value: .bounds) { $0.append($1) }
+            .overlayPreferenceValue(FramesKey.self) { anchors in
+                GeometryReader { proxy in
+                    ZStack(alignment: .topLeading) {
+                        marker(2, anchors.first.map { proxy[$0] } ?? .zero)
+                        marker(3, anchors.dropFirst().first.map { proxy[$0] } ?? .zero)
+                    }
+                }
+            })
+        defer { stage.window.close() }
+        stage.expect([Placed(1, 110, 30, 30, 20), Placed(2, 110, 30, 30, 20), Placed(3, 60, 30, 80, 40)])
+    }
+
+    // The padded view stays 80 by 40, so only the anchor tells the layer that the marker moved.
+    @Test
+    func theLayerFollowsAMovedAnchor() {
+        func content(_ leading: CGFloat) -> some View {
+            Marker(id: 1)
+                .frame(width: 30, height: 20)
+                .anchorPreference(key: BoundsKey.self, value: .bounds) { $0 }
+                .padding(.leading, leading)
+                .padding(.trailing, 50 - leading)
+                .padding(.bottom, 20)
+                .overlayPreferenceValue(BoundsKey.self) { anchor in
+                    GeometryReader { proxy in
+                        let bounds = anchor.map { proxy[$0] } ?? .zero
+                        Marker(id: 2)
+                            .frame(width: bounds.width, height: bounds.height)
+                            .padding(.leading, bounds.minX)
+                            .padding(.top, bounds.minY)
+                    }
+                }
+        }
+        let stage = Stage(content(50))
+        defer { stage.window.close() }
+        stage.expect([Placed(1, 110, 30, 30, 20), Placed(2, 110, 30, 30, 20)])
+        stage.host.rootView = content(10)
+        stage.expect([Placed(1, 70, 30, 30, 20), Placed(2, 70, 30, 30, 20)])
     }
 }
 #endif
