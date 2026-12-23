@@ -162,17 +162,23 @@ struct MenuStyleTests {
                     pressure: type == .leftMouseUp ? 0 : 1
                 ))
             }
-            NSApplication.shared.postEvent(try event(.leftMouseUp, x: 10), atStart: true)
             let recognizer = try #require(
                 sequence(first: anchor as NSView) { $0.superview }
                     .flatMap(AppKitGestureRecognizer.recognizers(of:)).first as? AppKitGestureRecognizer
             )
+            // A press and release that the menu does not take is a tap.
+            Update.perform { recognizer.mouseDown(with: try! event(.leftMouseDown, x: 10)) }
+            Update.perform { recognizer.mouseUp(with: try! event(.leftMouseUp, x: 10)) }
+            #expect(taps == 1)
+            recognizer.reset()
+
+            NSApplication.shared.postEvent(try event(.leftMouseUp, x: 10), atStart: true)
             Update.perform { recognizer.mouseDown(with: try! event(.leftMouseDown, x: 10)) }
             anchor.mouseDown(with: try event(.leftMouseDown, x: 10))
             #expect(count == 1)
             // The gesture around the menu forgot the press.
             Update.perform { recognizer.mouseUp(with: try! event(.leftMouseUp, x: 10)) }
-            #expect(taps == 0)
+            #expect(taps == 1)
 
             // Released outside, it does nothing.
             NSApplication.shared.postEvent(try event(.leftMouseUp, x: -50), atStart: true)

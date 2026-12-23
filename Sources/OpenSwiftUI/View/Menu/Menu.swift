@@ -110,7 +110,7 @@ extension Menu where Label == Text {
     }
 }
 
-@available(OpenSwiftUI_v5_0, *)
+@available(OpenSwiftUI_v2_0, *)
 extension Menu where Label == OpenSwiftUI.Label<Text, Image> {
     /// Creates a menu whose label is a localized text and a symbol.
     nonisolated public init(
@@ -130,7 +130,10 @@ extension Menu where Label == OpenSwiftUI.Label<Text, Image> {
     ) where S: StringProtocol {
         self.init(content: content) { OpenSwiftUI.Label(title, systemImage: systemImage) }
     }
+}
 
+@available(OpenSwiftUI_v3_0, *)
+extension Menu where Label == OpenSwiftUI.Label<Text, Image> {
     /// Creates a menu with a primary action whose label is a localized text and a symbol.
     nonisolated public init(
         _ titleKey: LocalizedStringKey,
@@ -284,6 +287,8 @@ final class MenuAnchorView: NSView {
             return
         }
         // The loops of this method and of the menu take the release from the gestures, which saw the press.
+        // The action can remove this view from the window.
+        let window = window
         defer {
             if let view = window?.contentView {
                 AppKitGestureRecognizer.forgetPress(in: AppKitGestureRecognizer.recognizers(under: view))
