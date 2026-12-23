@@ -112,17 +112,17 @@ struct GridColumnAlignment: LayoutValueKey {
 extension View {
     /// Makes a cell span multiple columns.
     nonisolated public func gridCellColumns(_ count: Int) -> some View {
-        layoutValue(key: GridCellColumns.self, value: max(1, count))
+        modifier(_GridCellSizeModifier(columns: count))
     }
 
     /// Aligns the cell to the same anchor within its allotted rectangle.
     nonisolated public func gridCellAnchor(_ anchor: UnitPoint) -> some View {
-        layoutValue(key: GridCellAnchor.self, value: anchor)
+        modifier(_GridAnchorModifier(anchor: anchor))
     }
 
     /// Keeps the cell from making its grid grow along the given axes.
     nonisolated public func gridCellUnsizedAxes(_ axes: Axis.Set) -> some View {
-        layoutValue(key: GridCellUnsizedAxes.self, value: axes)
+        modifier(_GridUnsizedAxesModifier(axes: axes))
     }
 
     /// Overrides the horizontal alignment of the cell's column.
