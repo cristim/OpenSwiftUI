@@ -284,17 +284,18 @@ struct AppKitAccessibilityActionTests {
     }
 
     private struct TwoHosts: View {
-        @AccessibilityFocusState var focus: String?
-        var controls: (_ read: @escaping () -> String?, _ set: @escaping (String?) -> Void) -> Void
+        @AccessibilityFocusState var outer: Bool
+        @AccessibilityFocusState var inner: Bool
+        var controls: (_ read: @escaping () -> [Bool], _ focusInner: @escaping () -> Void) -> Void
 
         var body: some View {
-            controls({ focus }, { focus = $0 })
+            controls({ [outer, inner] }, { inner = true })
             return VStack {
                 Color.red.frame(width: 40, height: 20)
-                    .accessibilityLabel("Outer").accessibilityFocused($focus, equals: "outer")
+                    .accessibilityLabel("Outer").accessibilityFocused($outer)
                 ScrollView {
                     Color.red.frame(width: 40, height: 20)
-                        .accessibilityLabel("Inner").accessibilityFocused($focus, equals: "inner")
+                        .accessibilityLabel("Inner").accessibilityFocused($inner)
                 }
             }
         }
@@ -304,9 +305,9 @@ struct AppKitAccessibilityActionTests {
     func theFocusMovesBetweenHostingViews() async throws {
         let announcements = FocusAnnouncements()
         defer { announcements.restore() }
-        var read: () -> String? = { nil }
-        var set: (String?) -> Void = { _ in }
-        let harness = Harness(TwoHosts(controls: { read = $0; set = $1 }))
+        var read: () -> [Bool] = { [] }
+        var focusInner: () -> Void = {}
+        let harness = Harness(TwoHosts(controls: { read = $0; focusInner = $1 }))
         defer { harness.close() }
 
         func element(_ label: String, in view: NSView) -> NSAccessibilityElement? {
@@ -316,12 +317,47 @@ struct AppKitAccessibilityActionTests {
         }
         try await waitForAccessibilityFocus(harness) { element("Inner", in: harness.host) != nil }
 
-        set("inner")
+        focusInner()
         try await waitForAccessibilityFocus(harness) { announcements.labels.last == "Inner" }
         try #require(element("Outer", in: harness.host)).setAccessibilityFocused(true)
-        #expect(read() == "outer")
+        #expect(read() == [true, false])
         try #require(element("Inner", in: harness.host)).setAccessibilityFocused(true)
-        #expect(read() == "inner")
+        #expect(read() == [false, true])
+    }
+
+    private struct Swapped: View {
+        @AccessibilityFocusState var focus: Bool
+        @State var isSwapped = false
+        var controls: (_ read: @escaping () -> Bool, _ set: @escaping (Bool) -> Void) -> Void
+
+        var body: some View {
+            controls({ focus }, { focus = true; isSwapped = $0 })
+            return VStack {
+                if isSwapped {
+                    Color.blue.frame(width: 40, height: 20).accessibilityLabel("After").accessibilityFocused($focus)
+                } else {
+                    Color.red.frame(width: 40, height: 20).accessibilityLabel("Before").accessibilityFocused($focus)
+                }
+            }
+        }
+    }
+
+    @Test
+    func aViewThatReplacesTheFocusedOneKeepsTheState() async throws {
+        let announcements = FocusAnnouncements()
+        defer { announcements.restore() }
+        var read: () -> Bool = { false }
+        var set: (Bool) -> Void = { _ in }
+        let harness = Harness(Swapped(controls: { read = $0; set = $1 }))
+        defer { harness.close() }
+
+        set(false)
+        try await waitForAccessibilityFocus(harness) { announcements.labels.last == "Before" }
+        set(true)
+        try await waitForAccessibilityFocus(harness) { announcements.labels.last == "After" }
+        // The reset of the old view comes a turn later, and must not happen at all.
+        try await Task.sleep(nanoseconds: 100_000_000)
+        #expect(read())
     }
 }
 #endif

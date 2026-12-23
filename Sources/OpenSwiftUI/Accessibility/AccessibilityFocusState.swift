@@ -68,11 +68,15 @@ extension View {
             if let request, request.requested { announceAccessibilityFocus(request) }
             #endif
         }
+        let release = {
+            #if os(macOS)
+            if let request { releaseAccessibilityFocus(request) }
+            #endif
+        }
         // onChange(of:initial:) needs v5. This is what it is made of, and it runs the closure of the new view.
         return attaching(AccessibilityAttachment(focusRequests: request.map { [$0] } ?? []))
             .modifier(_ValueActionModifier2(value: observed) { _, _ in announce() })
-            // The update does nothing unless the state still names this view.
-            .modifier(_AppearanceActionModifier(appear: announce, disappear: { request?.update(false) }))
+            .modifier(_AppearanceActionModifier(appear: announce, disappear: release))
     }
 }
 

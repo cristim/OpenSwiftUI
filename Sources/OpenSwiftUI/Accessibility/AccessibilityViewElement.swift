@@ -149,14 +149,30 @@ func announceAccessibilityFocus(_ request: FocusRequest) {
     // The view graph is still updating here, and finding the element reads it.
     DispatchQueue.main.async {
         guard request.matches() else { return }
-        let element = NSApplication.shared.windows.lazy
-            .compactMap { $0.contentView.flatMap { focusedElement(in: $0, for: request) } }
-            .first
+        let element = focusedElement(for: request)
         moveAccessibilityFocus(to: element?.focusRequests.filter { $0.matches() } ?? [request])
         if let element {
             postAccessibilityFocusNotification(element)
         }
     }
+}
+
+/// Resets the state of a view that disappeared, unless another view has taken over its target.
+func releaseAccessibilityFocus(_ request: FocusRequest) {
+    // A replacement may only be in the tree after this update.
+    DispatchQueue.main.async {
+        // The update does nothing unless the state still names the view.
+        if focusedElement(for: request) == nil {
+            request.update(false)
+        }
+    }
+}
+
+@MainActor
+private func focusedElement(for request: FocusRequest) -> AccessibilityViewElement? {
+    NSApplication.shared.windows.lazy
+        .compactMap { $0.contentView.flatMap { focusedElement(in: $0, for: request) } }
+        .first
 }
 
 @MainActor
