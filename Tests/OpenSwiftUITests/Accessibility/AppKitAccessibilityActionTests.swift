@@ -120,10 +120,12 @@ struct AppKitAccessibilityActionTests {
         @AccessibilityFocusState var first: Bool
         @AccessibilityFocusState var second: Bool
         var report: (Bool, Bool) -> Void
+        var focusFirst: (@escaping () -> Void) -> Void = { _ in }
         var focusSecond: (@escaping () -> Void) -> Void
 
         var body: some View {
             report(first, second)
+            focusFirst { first = true }
             focusSecond { second = true }
             return VStack {
                 Color.red.frame(width: 40, height: 20).accessibilityLabel("First").accessibilityFocused($first)
@@ -223,6 +225,70 @@ struct AppKitAccessibilityActionTests {
 
         set(true, false)
         try await waitForAccessibilityFocus(harness) { !read() }
+    }
+
+    @Test
+    func aSecondStateSetInCodeClearsTheFirst() async throws {
+        let announcements = FocusAnnouncements()
+        defer { announcements.restore() }
+        var state: [Bool] = []
+        var focusFirst: () -> Void = {}
+        var focusSecond: () -> Void = {}
+        let harness = Harness(TwoFields(
+            report: { state = [$0, $1] },
+            focusFirst: { focusFirst = $0 },
+            focusSecond: { focusSecond = $0 }
+        ))
+        defer { harness.close() }
+
+        focusFirst()
+        try await waitForAccessibilityFocus(harness) { announcements.labels.last == "First" }
+        focusSecond()
+        try await waitForAccessibilityFocus(harness) {
+            announcements.labels.last == "Second" && state == [false, true]
+        }
+        #expect(harness.elements.map { $0.isAccessibilityFocused() } == [false, true])
+    }
+
+    private struct TwoHosts: View {
+        @AccessibilityFocusState var focus: String?
+        var controls: (_ read: @escaping () -> String?, _ set: @escaping (String?) -> Void) -> Void
+
+        var body: some View {
+            controls({ focus }, { focus = $0 })
+            return VStack {
+                Color.red.frame(width: 40, height: 20)
+                    .accessibilityLabel("Outer").accessibilityFocused($focus, equals: "outer")
+                ScrollView {
+                    Color.red.frame(width: 40, height: 20)
+                        .accessibilityLabel("Inner").accessibilityFocused($focus, equals: "inner")
+                }
+            }
+        }
+    }
+
+    @Test
+    func theFocusMovesBetweenHostingViews() async throws {
+        let announcements = FocusAnnouncements()
+        defer { announcements.restore() }
+        var read: () -> String? = { nil }
+        var set: (String?) -> Void = { _ in }
+        let harness = Harness(TwoHosts(controls: { read = $0; set = $1 }))
+        defer { harness.close() }
+
+        func element(_ label: String, in view: NSView) -> NSAccessibilityElement? {
+            let own = (view.accessibilityChildren() ?? []).lazy.compactMap { $0 as? NSAccessibilityElement }
+            return own.first { $0.accessibilityLabel() == label }
+                ?? view.subviews.lazy.compactMap { element(label, in: $0) }.first
+        }
+        try await waitForAccessibilityFocus(harness) { element("Inner", in: harness.host) != nil }
+
+        set("inner")
+        try await waitForAccessibilityFocus(harness) { announcements.labels.last == "Inner" }
+        try #require(element("Outer", in: harness.host)).setAccessibilityFocused(true)
+        #expect(read() == "outer")
+        try #require(element("Inner", in: harness.host)).setAccessibilityFocused(true)
+        #expect(read() == "inner")
     }
 }
 #endif

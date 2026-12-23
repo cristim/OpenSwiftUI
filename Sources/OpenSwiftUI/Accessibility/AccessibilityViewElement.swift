@@ -17,16 +17,12 @@ final class AccessibilityViewElement: NSAccessibilityElement {
     private let press: (() -> Void)?
     private let showMenu: (() -> Void)?
     private let adjust: ((AccessibilityAdjustmentDirection) -> Void)?
-    private let focusRequests: [FocusRequest]
-    // Set during construction and read only by AppKit's accessibility calls, which are on the main thread.
-    nonisolated(unsafe) private weak var host: (any AccessibilityFocusHost)?
-
-    init(_ attachment: AccessibilityAttachment, host: any AccessibilityFocusHost) {
+    let focusRequests: [FocusRequest]
+    init(_ attachment: AccessibilityAttachment) {
         press = attachment.actions.first { $0.name == nil }?.handler
         showMenu = attachment.showMenu
         adjust = attachment.adjust
         focusRequests = attachment.focusRequests
-        self.host = host
         super.init()
     }
 
@@ -40,12 +36,8 @@ final class AccessibilityViewElement: NSAccessibilityElement {
 
     override func setAccessibilityFocused(_ focused: Bool) {
         if focused {
-            // Another state would otherwise keep saying that its view has the focus.
-            MainActor.assumeIsolated {
-                for other in host?.accessibilityTree.focusRequests ?? [] where !follows(other) && other.matches() {
-                    other.update(false)
-                }
-            }
+            nonisolated(unsafe) let requests = focusRequests
+            MainActor.assumeIsolated { moveAccessibilityFocus(to: requests) }
         }
         for request in focusRequests {
             request.update(focused)
@@ -107,6 +99,19 @@ final class AccessibilityViewElement: NSAccessibilityElement {
     #endif
 }
 
+/// The requests of the one view that has the accessibility focus. Hosting views, such as the
+/// one of a ScrollView, share them, so one application has one such view.
+@MainActor private var accessibilityFocusedRequests: [FocusRequest] = []
+
+/// Resets the states of the view that had the focus, which would otherwise keep saying so.
+@MainActor
+private func moveAccessibilityFocus(to requests: [FocusRequest]) {
+    for previous in accessibilityFocusedRequests where !requests.contains(where: previous.hasSameTarget(as:)) {
+        previous.update(false)
+    }
+    accessibilityFocusedRequests = requests
+}
+
 /// Tests replace it, because they cannot observe a posted notification.
 @MainActor var postAccessibilityFocusNotification: (AccessibilityViewElement) -> Void = {
     NSAccessibility.post(element: $0, notification: .focusedUIElementChanged)
@@ -117,12 +122,12 @@ func announceAccessibilityFocus(_ request: FocusRequest) {
     // The view graph is still updating here, and finding the element reads it.
     DispatchQueue.main.async {
         guard request.matches() else { return }
-        for window in NSApplication.shared.windows {
-            guard let content = window.contentView, let element = focusedElement(in: content, for: request) else {
-                continue
-            }
+        let element = NSApplication.shared.windows.lazy
+            .compactMap { $0.contentView.flatMap { focusedElement(in: $0, for: request) } }
+            .first
+        moveAccessibilityFocus(to: element?.focusRequests.filter { $0.matches() } ?? [request])
+        if let element {
             postAccessibilityFocusNotification(element)
-            return
         }
     }
 }

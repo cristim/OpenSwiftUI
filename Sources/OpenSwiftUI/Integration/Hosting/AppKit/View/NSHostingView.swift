@@ -69,7 +69,7 @@ open class NSHostingView<Content>: NSView, XcodeViewDebugDataProvider, Accessibi
                 // Children that say nothing must not leave an empty group behind.
                 guard attachment.hasContent else { return [] }
             }
-            let element = AccessibilityViewElement(attachment, host: self)
+            let element = AccessibilityViewElement(attachment)
             let customActions = attachment.actions.compactMap { action -> NSAccessibilityCustomAction? in
                 guard case let .verbatim(name) = action.name else { return nil }
                 #if OPENSWIFTUI_DARLING
