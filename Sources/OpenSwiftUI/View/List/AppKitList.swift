@@ -130,11 +130,15 @@ extension ListRows: View {
     @ViewBuilder
     private func selectableRow(_ row: Row, rows: [Row]) -> some View {
         let selected = row.selectionValue.map { selection?.wrappedValue.contains($0) ?? false } ?? false
-        let background = rowBackground(selected: selected, index: row.index)
-        let view = tintedRowContent(row)
-            .padding(.horizontal, style.appearance == .automatic ? 0 : 8)
-            .frame(maxWidth: .infinity, minHeight: max(0, minimumRowHeight), alignment: .leading)
+        let customBackground = row.content[ListRowBackgroundTraitKey.self]
+        let background = rowBackground(selected: selected, index: row.index, hasCustom: customBackground != nil)
+        let margin: CGFloat = style.appearance == .automatic ? 0 : 8
+        let view = separatedRow(row, content: tintedRowContent(row)
+            .padding(row.content[ListRowInsetsTraitKey.self]
+                ?? EdgeInsets(top: 0, leading: margin, bottom: 0, trailing: margin))
+            .frame(maxWidth: .infinity, minHeight: max(0, minimumRowHeight), alignment: .leading))
             .background(rowHighlight(background), alignment: .center)
+            .background(customBackground, alignment: .center)
         if let value = row.selectionValue, let selection, isEnabled {
             view.contentShape(Rectangle()).gesture(
                 SingleTapGesture<MouseEvent>()
@@ -153,6 +157,21 @@ extension ListRows: View {
             )
         } else {
             view
+        }
+    }
+
+    @ViewBuilder
+    private func separatedRow<Content: View>(_ row: Row, content: Content) -> some View {
+        let separators = row.content[ListRowSeparatorTraitKey.self]
+        let edges = (separators.top == .visible ? [VerticalEdge.top] : [])
+            + (separators.bottom == .visible ? [.bottom] : [])
+        if #available(OpenSwiftUI_v4_0, *), !edges.isEmpty {
+            ListRowSeparatorLayout(edges: edges) {
+                content
+                ForEach(edges, id: \.self) { _ in Color(NSColor.separatorColor) }
+            }
+        } else {
+            content
         }
     }
 
@@ -179,11 +198,11 @@ extension ListRows: View {
         }
     }
 
-    private func rowBackground(selected: Bool, index: Int) -> Color {
+    private func rowBackground(selected: Bool, index: Int, hasCustom: Bool) -> Color {
         if selected {
             return Color(NSColor.selectedContentBackgroundColor)
         }
-        if (alternatesRows ?? style.alternatesRows) == true {
+        if !hasCustom, (alternatesRows ?? style.alternatesRows) == true {
             let palette: [NSColor]? = NSColor.alternatingContentBackgroundColors
             if let colors = palette, !colors.isEmpty {
                 return Color(colors[index % colors.count])
