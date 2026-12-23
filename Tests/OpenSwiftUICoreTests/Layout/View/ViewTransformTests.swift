@@ -84,6 +84,16 @@ struct ViewTransformTests {
     }
 
     @Test
+    func aPositionAloneConvertsBothWays() {
+        let transform = ViewTransform().withPosition(CGPoint(x: 110, y: 30))
+        var points = [CGPoint(x: 1, y: 2)]
+        transform.convert(.spaceToSpace(.local, .global), points: &points)
+        #expect(points == [CGPoint(x: 111, y: 32)])
+        transform.convert(.spaceToSpace(.global, .local), points: &points)
+        #expect(points == [CGPoint(x: 1, y: 2)])
+    }
+
+    @Test
     func convertBetweenSpaces() {
         let parentSpace = CoordinateSpace.ID()
         let childSpace = CoordinateSpace.ID()
