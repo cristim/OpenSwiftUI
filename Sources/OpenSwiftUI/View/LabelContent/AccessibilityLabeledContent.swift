@@ -218,6 +218,8 @@ package struct AccessibilityAttachment {
     var label: Label?
     var hint: Label?
     var value: Label?
+    /// AppKit has no public property for it, so no element reports it.
+    var textContentType: AccessibilityTextContentType?
     var behavior: AccessibilityChildBehavior?
     var actions: [Action] = []
     var showMenu: (() -> Void)?
