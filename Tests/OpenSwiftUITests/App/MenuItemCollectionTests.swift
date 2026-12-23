@@ -121,6 +121,61 @@ struct MenuItemCollectionTests {
         #expect(titles(nested) == ["Deep"])
     }
 
+    @Test
+    func nestedSubmenuEntriesStayInsideTheirSubmenu() throws {
+        let menu = entries(Group {
+            Menu {
+                Text("Ignored")
+                ForEach(["A", "B"], id: \.self) { label in
+                    Button(label) {}
+                }
+                Divider()
+                Menu {
+                } label: {
+                    Text("Empty")
+                }
+                Menu {
+                    Menu {
+                        Button("Deep") {}
+                    } label: {
+                        Text("Leaf")
+                    }
+                } label: {
+                    Text("Middle")
+                }
+            } label: {
+                Text("Outer")
+            }
+            Menu {
+                Button("Hidden") {}
+            } label: {
+                Color.red
+            }
+            Button("Sibling") {}
+        })
+        try #require(titles(menu) == ["Outer", "Sibling"])
+        guard case let .submenu(_, _, outerChildren) = menu[0] else {
+            Issue.record("expected outer submenu")
+            return
+        }
+        try #require(titles(outerChildren) == ["A", "B", "-", "Empty", "Middle"])
+        guard case let .submenu(_, _, emptyChildren) = outerChildren[3] else {
+            Issue.record("expected empty submenu")
+            return
+        }
+        #expect(emptyChildren.isEmpty)
+        guard case let .submenu(_, _, middleChildren) = outerChildren[4] else {
+            Issue.record("expected middle submenu")
+            return
+        }
+        try #require(titles(middleChildren) == ["Leaf"])
+        guard case let .submenu(_, _, leafChildren) = middleChildren[0] else {
+            Issue.record("expected leaf submenu")
+            return
+        }
+        #expect(titles(leafChildren) == ["Deep"])
+    }
+
     private final class Model: ObservableObject {
         var chosen = 0
     }
