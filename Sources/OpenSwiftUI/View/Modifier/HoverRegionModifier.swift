@@ -48,7 +48,7 @@ extension _HoverRegionModifier: Sendable {}
 
 @available(OpenSwiftUI_v1_0, *)
 extension View {
-    /// Adds an action to perform when the pointer enters or leaves this view's frame.
+    /// Adds an action to perform when the pointer enters or leaves this view's frame. Only macOS reports this so far.
     ///
     /// - Parameter action: The action to perform. It receives `true` when the pointer enters the frame and
     ///   `false` when it leaves.
@@ -84,20 +84,32 @@ private struct HoverTracker: NSViewRepresentable {
     }
 
     static func dismantleNSView(_ view: TrackingView, coordinator: ()) {
-        view.callback = nil
+        view.stopTracking()
     }
 
     final class TrackingView: NSView {
         var callback: ((Bool) -> Void)?
+        private var area: NSTrackingArea?
 
         override init(frame: NSRect) {
             super.init(frame: frame)
-            addTrackingArea(NSTrackingArea(
+            let area = NSTrackingArea(
                 rect: .zero,
                 options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
                 owner: self,
                 userInfo: nil
-            ))
+            )
+            addTrackingArea(area)
+            self.area = area
+        }
+
+        /// A tracking area may retain its owner, so this view would never be freed while it has one.
+        func stopTracking() {
+            callback = nil
+            if let area {
+                removeTrackingArea(area)
+            }
+            area = nil
         }
 
         @available(*, unavailable)
