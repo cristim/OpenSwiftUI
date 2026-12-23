@@ -250,6 +250,10 @@ nonisolated private struct SheetHost<Content: View>: NSViewRepresentable {
             let ideal = host.idealSize()
             guard #available(OpenSwiftUI_v6_0, *),
                   let sizing = host.preferenceValue(PresentationSizingKey.self) else { return ideal }
+            // The hosting view otherwise limits the window to the sizes its content allows.
+            host.sizingOptions = []
+            sheet.contentMinSize = .zero
+            sheet.contentMaxSize = CGSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
             let root = PresentationSizingRoot { proposal in
                 host.sizeThatFits(_ProposedSize(width: proposal.width, height: proposal.height))
             }
