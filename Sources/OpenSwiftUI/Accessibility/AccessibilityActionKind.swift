@@ -8,8 +8,40 @@ import OpenSwiftUICore
 /// The structure that defines the kinds of available accessibility actions.
 @available(OpenSwiftUI_v1_0, *)
 public struct AccessibilityActionKind: Equatable, Sendable {
+    private enum Kind: Equatable, Sendable {
+        case `default`
+        case showMenu
+        case named(Text)
+    }
+
+    private let kind: Kind
+
     /// The value that represents the default accessibility action.
-    public static let `default` = AccessibilityActionKind()
+    public static let `default` = AccessibilityActionKind(kind: .default)
+
+    /// The action that shows the menu of the element.
+    public static let showMenu = AccessibilityActionKind(kind: .showMenu)
+
+    private init(kind: Kind) {
+        self.kind = kind
+    }
+
+    /// An action that assistive technologies offer under this name.
+    public init(named name: Text) {
+        kind = .named(name)
+    }
+
+    func add(_ handler: @escaping () -> Void, to attachment: inout AccessibilityAttachment) {
+        switch kind {
+        case .default:
+            attachment.actions.removeAll { $0.name == nil }
+            attachment.actions.append(.init(handler: handler))
+        case .showMenu:
+            attachment.showMenu = handler
+        case let .named(name):
+            attachment.actions.append(.init(name: .text(name), handler: handler))
+        }
+    }
 }
 
 @available(OpenSwiftUI_v1_0, *)
@@ -19,7 +51,20 @@ extension View {
         _ actionKind: AccessibilityActionKind = .default,
         _ handler: @escaping () -> Void
     ) -> ModifiedContent<Self, AccessibilityAttachmentModifier> {
-        attaching(AccessibilityAttachment(actions: [.init(handler: handler)]))
+        var attachment = AccessibilityAttachment()
+        actionKind.add(handler, to: &attachment)
+        return attaching(attachment)
+    }
+}
+
+@available(OpenSwiftUI_v1_0, *)
+extension ModifiedContent where Modifier == AccessibilityAttachmentModifier {
+    /// Adds an accessibility action that assistive technologies can perform.
+    nonisolated public func accessibilityAction(
+        _ actionKind: AccessibilityActionKind = .default,
+        _ handler: @escaping () -> Void
+    ) -> Self {
+        updatingAttachment { actionKind.add(handler, to: &$0) }
     }
 }
 

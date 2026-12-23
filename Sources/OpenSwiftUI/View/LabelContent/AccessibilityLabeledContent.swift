@@ -220,6 +220,10 @@ package struct AccessibilityAttachment {
     var value: Label?
     var behavior: AccessibilityChildBehavior?
     var actions: [Action] = []
+    var showMenu: (() -> Void)?
+    var adjust: ((AccessibilityAdjustmentDirection) -> Void)?
+    /// The focus states that follow the assistive technology's focus on this element.
+    var focusRequests: [FocusRequest] = []
     var frame: CGRect?
     /// The geometry attributes of the content, which tell apart the views of nested attachments.
     var view: [AnyAttribute] = []
@@ -233,7 +237,8 @@ package struct AccessibilityAttachment {
     }
 
     var hasContent: Bool {
-        identifier != nil || label != nil || hint != nil || value != nil || !actions.isEmpty
+        identifier != nil || label != nil || hint != nil || value != nil || !actions.isEmpty ||
+            showMenu != nil || adjust != nil || !focusRequests.isEmpty
     }
 
     var needsElement: Bool {
