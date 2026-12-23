@@ -141,7 +141,8 @@ func listWithoutSelectionRendersItsRows() throws {
             let pixel = try color(image, x: 70, y: y)
             #expect(pixel.alphaComponent > 0.9 && pixel.redComponent > pixel.blueComponent + 0.4)
         }
-        #expect(try color(image, x: 70, y: 105).alphaComponent == 0)
+        let alphaAt105 = try color(image, x: 70, y: 105).alphaComponent
+        #expect(alphaAt105 == 0)
     }
 }
 
@@ -156,8 +157,10 @@ func boundValueHighlightsItsRow() throws {
     let list = List(selection: Binding<Int?>.constant(1)) { threeRows() }
     try withList(list) { _, host, _ in
         let image = try bitmap(of: host)
-        #expect(try color(image, x: 70, y: 45).alphaComponent > 0.9)
-        #expect(try color(image, x: 70, y: 15).alphaComponent == 0)
+        let alphaAt45 = try color(image, x: 70, y: 45).alphaComponent
+        #expect(alphaAt45 > 0.9)
+        let alphaAt15 = try color(image, x: 70, y: 15).alphaComponent
+        #expect(alphaAt15 == 0)
     }
 }
 
@@ -178,8 +181,10 @@ func hostedClickMovesTheHighlight() throws {
             RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.1))
             host.layoutSubtreeIfNeeded()
             let image = try bitmap(of: host)
-            #expect(try color(image, x: 70, y: 75).alphaComponent > 0.9)
-            #expect(try color(image, x: 70, y: 45).alphaComponent == 0)
+            let alphaAt75 = try color(image, x: 70, y: 75).alphaComponent
+            #expect(alphaAt75 > 0.9)
+            let alphaAt45 = try color(image, x: 70, y: 45).alphaComponent
+            #expect(alphaAt45 == 0)
         }
     }
 }
@@ -191,12 +196,14 @@ func borderedListDrawsABorderAndPlainDoesNot() throws {
     let plain = List { threeRows() }.listStyle(.plain)
     try withList(plain) { _, host, viewport in
         #expect(viewport.convert(viewport.bounds, to: host).size == listSize)
-        #expect(try color(bitmap(of: host), x: 0, y: 105).alphaComponent == 0)
+        let alphaAt105 = try color(bitmap(of: host), x: 0, y: 105).alphaComponent
+        #expect(alphaAt105 == 0)
     }
     let bordered = List { threeRows() }.listStyle(.bordered)
     try withList(bordered) { _, host, viewport in
         #expect(viewport.convert(viewport.bounds, to: host).size == CGSize(width: 138, height: 108))
-        #expect(try color(bitmap(of: host), x: 0, y: 105).alphaComponent > 0)
+        let alphaAt105 = try color(bitmap(of: host), x: 0, y: 105).alphaComponent
+        #expect(alphaAt105 > 0)
     }
 }
 
