@@ -28,18 +28,21 @@ struct DatePickerTests {
         return (host, try #require(datePickers(in: host).first))
     }
 
-    @Test(arguments: [
-        (DatePickerComponents.date, UInt(0xE0)),
-        (.hourAndMinute, 0x0C),
-        ([.date, .hourAndMinute], 0xEC),
-    ])
-    func showsTheRequestedComponents(components: DatePickerComponents, elements: UInt) throws {
-        let model = Model()
-        let content = DatePicker("Start", selection: model.binding, displayedComponents: components)
-        let (host, picker) = try show(content)
-        #expect(picker.datePickerElements.rawValue == elements)
-        #expect(picker.dateValue == model.date)
-        #expect(picker.frame.width > 0 && picker.frame.width < host.frame.width)
+    @Test
+    func showsTheRequestedComponents() throws {
+        let cases: [(DatePickerComponents, UInt)] = [
+            (.date, 0xE0),
+            (.hourAndMinute, 0x0C),
+            ([.date, .hourAndMinute], 0xEC),
+        ]
+        for (components, elements) in cases {
+            let model = Model()
+            let content = DatePicker("Start", selection: model.binding, displayedComponents: components)
+            let (host, picker) = try show(content)
+            #expect(picker.datePickerElements.rawValue == elements)
+            #expect(picker.dateValue == model.date)
+            #expect(picker.frame.width > 0 && picker.frame.width < host.frame.width)
+        }
     }
 
     @Test
