@@ -181,6 +181,18 @@ struct ScrollPositionTests {
             return other
         }())
         #expect(ScrollPosition(id: 1) != ScrollPosition(id: 2))
+
+        position = ScrollPosition(point: CGPoint(x: 1, y: 2))
+        position.isPositionedByUser = true
+        #expect(position.isPositionedByUser)
+        #expect(position.point == nil)
+
+        position = ScrollPosition(id: 3)
+        position.isPositionedByUser = true
+        #expect(position.viewID(type: Int.self) == 3)
+        #expect(position != ScrollPosition(id: 3))
+        position.isPositionedByUser = false
+        #expect(position == ScrollPosition(id: 3))
     }
 }
 #endif
