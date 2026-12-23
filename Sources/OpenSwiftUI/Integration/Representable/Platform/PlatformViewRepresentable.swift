@@ -257,6 +257,8 @@ struct PlatformViewChild<Content: PlatformViewRepresentable>: StatefulRule {
             }
             environment.preferenceBridge = bridge
             let context: PlatformViewRepresentableContext<Content>
+            // The update below registers for this attribute, so it takes over what making the view read.
+            var makeAccesses = ClientObservationAccesses()
             if let platformView {
                 if environmentChanged, tracker.hasDifferentUsedValues(environment.plist) {
                     tracker.reset()
@@ -294,16 +296,18 @@ struct PlatformViewChild<Content: PlatformViewRepresentable>: StatefulRule {
                     environmentStorage: .eager(env)
                 )
                 let host = ViewGraph.viewRendererHost
-                platformView = withObservation {
-                    Graph.withoutUpdate {
-                        context.values.asCurrent {
-                            PlatformViewHost(
-                                view.makeViewProvider(context: context),
-                                host: host,
-                                environment: env.removingTracker(),
-                                viewPhase: phase,
-                                importer: importer
-                            )
+                platformView = makeAccesses.collect {
+                    withObservation {
+                        Graph.withoutUpdate {
+                            context.values.asCurrent {
+                                PlatformViewHost(
+                                    view.makeViewProvider(context: context),
+                                    host: host,
+                                    environment: env.removingTracker(),
+                                    viewPhase: phase,
+                                    importer: importer
+                                )
+                            }
                         }
                     }
                 }
@@ -312,7 +316,7 @@ struct PlatformViewChild<Content: PlatformViewRepresentable>: StatefulRule {
                 return
             }
             let host = ViewGraph.viewRendererHost
-            withObservation {
+            withClientObservation(after: makeAccesses) {
                 Graph.withoutUpdate {
                     guard let provider = representedViewProvider else {
                         return

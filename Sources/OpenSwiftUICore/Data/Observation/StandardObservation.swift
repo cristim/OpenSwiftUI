@@ -9,32 +9,51 @@ import OpenAttributeGraphShims
 @_spi(SwiftUI)
 import Observation
 
-/// Registers the standard Observation accesses made during an actual body evaluation.
+/// Registers the standard Observation accesses made during an actual evaluation for the current attribute,
+/// together with `earlier` ones collected for the same evaluation.
 @available(OpenSwiftUI_v5_0, *)
-package func withStandardObservation<T>(_ body: () -> T) -> T {
-    guard let attribute = AnyAttribute.current, let subgraph = attribute.subgraph2 else {
+package func withStandardObservation<T>(after earlier: [Any] = [], _ body: () -> T) -> T {
+    guard let attribute = AnyAttribute.current, attribute.subgraph2 != nil else {
         return body()
+    }
+    // A write made by the body must not fire the registration it replaces.
+    removeStandardObservation(for: attribute)
+    let (value, accesses) = collectStandardObservation(body)
+    installStandardObservation(earlier + (accesses.map { [$0] } ?? []), for: attribute)
+    return value
+}
+
+/// The accesses are opaque because their type has the name of one of OpenObservation.
+@available(OpenSwiftUI_v5_0, *)
+package func collectStandardObservation<T>(_ body: () -> T) -> (value: T, accesses: Any?) {
+    let (value, accesses) = Observation._collectObservationAccesses(body)
+    return (value, accesses.map { $0 as Any })
+}
+
+/// Replaces the registration of `attribute` with one for `accesses`.
+@available(OpenSwiftUI_v5_0, *)
+package func installStandardObservation(_ accesses: [Any], for attribute: AnyAttribute) {
+    guard let subgraph = attribute.subgraph2 else {
+        return
+    }
+    removeStandardObservation(for: attribute)
+    guard !accesses.isEmpty else {
+        return
     }
 
     let key = AnyWeakAttribute(attribute)
     let graphHost = GraphHost.currentHost
     let observations = graphHost.standardBodyObservations
     let host = WeakUncheckedSendable(graphHost)
-    if let previous = observations.remove(for: key) {
-        previous.cancel()
-        subgraph.removeObserver(previous.observerID)
+    let trackings = accesses.map { ObservationTracking($0 as! ObservationTracking._AccessList) }
+    let observerID = subgraph.addObserver { [weak observations] in
+        observations?.remove(for: key)?.cancel()
     }
-
-    let (value, accesses) = Observation._collectObservationAccesses(body)
-    if let accesses {
-        let tracking = ObservationTracking(accesses)
-        let observerID = subgraph.addObserver { [weak observations] in
-            observations?.remove(for: key)?.cancel()
-        }
-        let registration = StandardBodyObservations.Registration(
-            observerID: observerID, cancel: { tracking.cancel() }
-        )
-        observations.install(registration, for: key) {
+    let registration = StandardBodyObservations.Registration(
+        observerID: observerID, cancel: { trackings.forEach { $0.cancel() } }
+    )
+    observations.install(registration, for: key) {
+        for tracking in trackings {
             ObservationTracking._installTracking(tracking, didSet: { [weak observations, weak registration] tracking in
                 Update.ensure {
                     guard let registration,
@@ -50,7 +69,15 @@ package func withStandardObservation<T>(_ body: () -> T) -> T {
             })
         }
     }
-    return value
+}
+
+private func removeStandardObservation(for attribute: AnyAttribute) {
+    let observations = GraphHost.currentHost.standardBodyObservations
+    guard let previous = observations.remove(for: AnyWeakAttribute(attribute)) else {
+        return
+    }
+    previous.cancel()
+    attribute.subgraph2?.removeObserver(previous.observerID)
 }
 
 package final class StandardBodyObservations: @unchecked Sendable {

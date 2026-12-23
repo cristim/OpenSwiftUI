@@ -88,8 +88,8 @@ public struct GeometryReader<Content>: View, UnaryView, PrimitiveView where Cont
                 safeAreaInsets: $safeAreaInsets,
                 seed: seed,
             )
-            let content = withObservation {
-                $view.syncMainIfReferences { v in
+            let content = $view.syncMainIfReferences { v in
+                withClientObservation {
                     v.content(proxy)
                 }
             }
