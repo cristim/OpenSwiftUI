@@ -136,5 +136,43 @@ struct ScrollViewLookupTests {
             #expect(views().first?.contentView.bounds.origin.y == 600)
         }
     }
+
+    @Test
+    func dynamicStackWithChildEnvironmentInsideForEachDoesNotCrash() async throws {
+        let capture = ScrollCapture()
+        let content = ScrollViewReader { proxy in
+            capture(proxy, ScrollView(showsIndicators: false) {
+                VStack(spacing: 0) {
+                    ForEach(0 ..< 2, id: \.self) { outer in
+                        ZStack {
+                            ForEach(0 ..< 2, id: \.self) { inner in
+                                ScrollTestRow().id(outer * 10 + inner)
+                            }
+                        }
+                        .environment(\.isEnabled, true)
+                    }
+                }
+            })
+        }
+        try await withViewports(content) { views in
+            capture.proxy?.scrollTo(11, anchor: .top)
+            try await settle()
+            #expect(views().count == 1)
+        }
+
+        let standalone = VStack(spacing: 0) {
+            ForEach(0 ..< 2, id: \.self) { _ in
+                ZStack {
+                    ForEach(0 ..< 2, id: \.self) { _ in
+                        ScrollTestRow()
+                    }
+                }
+                .environment(\.isEnabled, true)
+            }
+        }
+        try await withViewports(standalone) { views in
+            #expect(views().isEmpty)
+        }
+    }
 }
 #endif

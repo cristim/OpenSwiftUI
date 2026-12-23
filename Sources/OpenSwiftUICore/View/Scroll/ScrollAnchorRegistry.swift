@@ -22,15 +22,34 @@ package protocol ScrollAnchorViewport: ScrollAnchorHost {
     func scroll(toContentOffset offset: CGPoint)
 }
 
+/// Weak references to a dynamic layout container whose children may be scroll targets.
+package struct ScrollAnchorContainer {
+    var info: WeakAttribute<DynamicContainer.Info>
+    var geometries: WeakAttribute<[ViewGeometry]>
+    var transform: WeakAttribute<ViewTransform>
+}
+
+extension ViewGraph {
+    package func registerScrollAnchorContainer(
+        info: Attribute<DynamicContainer.Info>,
+        geometries: Attribute<[ViewGeometry]>,
+        transform: Attribute<ViewTransform>
+    ) {
+        // Pruning only after the list doubles keeps registration linear.
+        if scrollAnchorContainers.count > 2 * liveScrollAnchorContainerCount {
+            scrollAnchorContainers.removeAll { $0.info.attribute == nil }
+            liveScrollAnchorContainerCount = scrollAnchorContainers.count
+        }
+        scrollAnchorContainers.append(ScrollAnchorContainer(
+            info: WeakAttribute(info),
+            geometries: WeakAttribute(geometries),
+            transform: WeakAttribute(transform)
+        ))
+    }
+}
+
 /// The scroll views and identified views reachable from one `ScrollViewReader`.
 package final class ScrollAnchorRegistry {
-    private struct Container {
-        weak var graph: ViewGraph?
-        var info: WeakAttribute<DynamicContainer.Info>
-        var geometries: WeakAttribute<[ViewGeometry]>
-        var transform: WeakAttribute<ViewTransform>
-    }
-
     private struct Viewport {
         weak var value: (any ScrollAnchorViewport)?
     }
@@ -44,32 +63,10 @@ package final class ScrollAnchorRegistry {
     package weak var parent: ScrollAnchorRegistry?
     /// The graph of the reader. Its pending update may create the scroll view.
     package weak var readerGraph: ViewGraph?
-    private var containers: [Container] = []
-    private var liveContainerCount = 0
     private var viewports: [Viewport] = []
     private var requests: [Request] = []
 
     package init() {}
-
-    package func register(
-        info: Attribute<DynamicContainer.Info>,
-        geometries: Attribute<[ViewGeometry]>,
-        transform: Attribute<ViewTransform>
-    ) {
-        guard let graph = GraphHost.currentHost as? ViewGraph else { return }
-        // Pruning only after the list doubles keeps registration linear.
-        if containers.count > 2 * liveContainerCount {
-            containers.removeAll { $0.graph == nil || $0.info.attribute == nil }
-            liveContainerCount = containers.count
-        }
-        containers.append(Container(
-            graph: graph,
-            info: WeakAttribute(info),
-            geometries: WeakAttribute(geometries),
-            transform: WeakAttribute(transform)
-        ))
-        parent?.register(info: info, geometries: geometries, transform: transform)
-    }
 
     @MainActor
     package func add(_ viewport: any ScrollAnchorViewport) {
@@ -154,7 +151,7 @@ package final class ScrollAnchorRegistry {
 
     /// The frame, in the hosted content's coordinates, of the view identified by `id`.
     private func frame<ID>(of id: ID, in graph: ViewGraph) -> CGRect? where ID: Hashable {
-        for container in containers where container.graph === graph {
+        for container in graph.scrollAnchorContainers {
             guard let info = container.info.attribute?.value,
                   let geometries = container.geometries.attribute?.value,
                   var transform = container.transform.attribute?.value
