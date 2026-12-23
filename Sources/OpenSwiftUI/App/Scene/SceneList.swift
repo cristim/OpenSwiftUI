@@ -19,12 +19,52 @@ struct SceneList {
 //        preconditionFailure("TODO")
 //    }
 
+    func windowScene(id: String) -> SceneList.Item? {
+        items.first { item in
+            switch item.value {
+            case .windowGroup, .singleWindow:
+                item.id == .string(id)
+            case .settings:
+                false
+            }
+        }
+    }
+
+    /// The scene whose window the app shows at launch.
+    var primaryItem: SceneList.Item? {
+        items.first { item in
+            if case .settings = item.value {
+                false
+            } else {
+                true
+            }
+        }
+    }
+
+    var settingsItem: SceneList.Item? {
+        items.first { item in
+            if case .settings = item.value {
+                true
+            } else {
+                false
+            }
+        }
+    }
+
     func windowGroup(presenting: Any.Type) -> SceneList.Item? {
         preconditionFailure("TODO")
     }
 
     func windowGroup<A>(id: String?, presenting: A.Type) -> SceneList.Item? where A: Decodable, A: Encodable, A: Hashable {
-        _openSwiftUIUnimplementedFailure()
+        items.first { item in
+            guard case let .windowGroup(configuration) = item.value else {
+                return false
+            }
+            if let id, item.id != .string(id) {
+                return false
+            }
+            return configuration.presentationDataType == A.self
+        }
     }
 }
 
@@ -39,7 +79,7 @@ extension SceneList {
         var options: SceneList.Item.Options = []
         var accessibilityProperties: AccessibilityProperties?
         var activationConditions: Set<String>?
-        // var resizability: WindowResizability.Role
+        var resizability: WindowResizabilityRole = .automatic
         var defaultPosition: UnitPoint?
         var defaultSize: CGSize?
         // var restorationBehavior: SceneRestorationBehavior.Role
@@ -70,7 +110,7 @@ extension SceneList {
             case settings(AnyView)
 //            case menuBarExtra(MenuBarExtraConfiguration)
 //            case customScene(UISceneAdaptorConfiguration)
-            case singleWindow(SingleWindowConfiguration)
+            case singleWindow(WindowSceneConfiguration<SingleWindowConfigurationAttributes>)
 //            case documentIntroduction(DocumentIntroductionConfiguration)
 //            case alertDialog(DialogConfiguration)
 
@@ -81,9 +121,8 @@ extension SceneList {
                     return config.mainContent
                 case let .settings(view):
                     return view
-                case .singleWindow:
-                    // TODO: Implement SingleWindowConfiguration.view
-                    return AnyView(EmptyView())
+                case let .singleWindow(config):
+                    return config.mainContent
                 }
             }
         }
@@ -112,6 +151,8 @@ extension SceneList {
             init(rawValue: UInt8) {
                 self.rawValue = rawValue
             }
+
+            static let commandsRemoved = Options(rawValue: 1 << 0)
         }
     }
 }
@@ -150,6 +191,3 @@ extension PreferencesOutputs {
         set { self[SceneList.Key.self] = newValue }
     }
 }
-
-// TODO
-struct SingleWindowConfiguration {}

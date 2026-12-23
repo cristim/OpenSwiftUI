@@ -3,16 +3,14 @@
 //  OpenSwiftUI
 //
 //  Audited for 3.5.2
-//  Status: Blocked
+//  Status: Complete
 //  ID: AEEE04F3F0E4AB1B61A885733139FBF6
 
 public struct PlainButtonStyle: PrimitiveButtonStyle {
     public init() {}
 
     public func makeBody(configuration: Configuration) -> some View {
-//        Button(configuration)
-//            .buttonStyle(buttonStyleRepresentation)
-        _openSwiftUIBaseClassAbstractMethod()
+        PressableButtonStyle(style: buttonStyleRepresentation).makeBody(configuration: configuration)
     }
 }
 
@@ -30,11 +28,10 @@ private struct PlainButtonStyleBase: ButtonStyle {
     @Environment(\.isEnabled)
     private var isEnabled: Bool
 
-    fileprivate func makeBody(configuration _: Configuration) -> some View {
-//        HStack {
-//            configuration.label
-//        }
-//        .opacity(isEnabled ? (configuration.isPressed ? 0.75 : 1.0) : 0.5)
-        _openSwiftUIBaseClassAbstractMethod()
+    fileprivate func makeBody(configuration: Configuration) -> some View {
+        HStack {
+            configuration.label
+        }
+        .opacity(isEnabled ? (configuration.isPressed ? 0.75 : 1.0) : 0.5)
     }
 }

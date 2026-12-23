@@ -70,7 +70,9 @@ package final class AppGraph: GraphHost {
     private var didCollectLaunchProfile: Bool = false
 
     @OptionalAttribute
-    private var rootCommandsList: CommandsList?
+    var rootCommandsList: CommandsList?
+
+    private var commandsVersions: [DisplayList.Version] = []
 
     init<Application>(app: Application) where Application: App {
         /* OpenSwiftUI Addition Begin */
@@ -103,6 +105,10 @@ package final class AppGraph: GraphHost {
     }
 
     // MARK: - Override Methods
+
+    override package var graphDelegate: GraphDelegate? {
+        self
+    }
 
     override package func instantiateOutputs() {
         data.updateSeed.unsafeIncrement()
@@ -190,9 +196,17 @@ extension AppGraph: GraphDelegate {
         data.updateSeed.unsafeIncrement()
         runTransaction()
         let phaseChanged = $rootScenePhase.changedValue().changed
-        let commandsChanged = $rootCommandsList?.changedValue().changed ?? false
-        // TODO: notifyObservers
-        _openSwiftUIUnimplementedWarning()
+        // Compared by version: no rule reads the list here, so changedValue()
+        // would have nothing to report a change against.
+        let versions = rootCommandsList?.items.map(\.version) ?? []
+        let commandsChanged = versions != commandsVersions
+        commandsVersions = versions
+        forEachObserver {
+            $0.scenesDidChange(phaseChanged: phaseChanged)
+            if commandsChanged {
+                $0.commandsDidChange()
+            }
+        }
     }
 
     package func preferencesDidChange() {
@@ -211,17 +225,13 @@ extension AppGraph {
         observers.remove(HashableWeakBox(observer))
     }
 
-//    func notifyObservers(phaseChanged: Bool) {
-//        for box in observers {
-//            (box.base as? AppGraphObserver)?.scenesDidChange(phaseChanged: phaseChanged)
-//        }
-//    }
-//
-//    func notifyCommandsChanged() {
-//        for box in observers {
-//            (box.base as? AppGraphObserver)?.commandsDidChange()
-//        }
-//    }
+    func forEachObserver(_ body: (any AppGraphObserver) -> Void) {
+        for box in observers {
+            if let observer = box.base as? AppGraphObserver {
+                body(observer)
+            }
+        }
+    }
 }
 
 // MARK: - AppGraphObserver

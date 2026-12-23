@@ -16,17 +16,10 @@ public protocol ButtonStyle {
 
 extension View {
     nonisolated public func buttonStyle<S>(_ style: S) -> some View where S: ButtonStyle {
-        self
+        buttonStyle(PressableButtonStyle(style: style))
     }
 
-    @ViewBuilder
     nonisolated public func buttonStyle<S>(_ style: S) -> some View where S: PrimitiveButtonStyle {
-        if #available(OpenSwiftUI_v3_0, *), style is BorderedButtonStyle {
-            environment(\.borderedButtonProminence, false)
-        } else if #available(OpenSwiftUI_v3_0, *), style is BorderedProminentButtonStyle {
-            environment(\.borderedButtonProminence, true)
-        } else {
-            self
-        }
+        transformEnvironment(\.buttonStyles) { $0.append(style) }
     }
 }

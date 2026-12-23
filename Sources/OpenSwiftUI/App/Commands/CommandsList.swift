@@ -34,12 +34,14 @@ struct CommandsList: Hashable {
         }
     }
 
+    // Every item's version, not only the newest: removing an older item leaves
+    // the newest one as it was.
     func hash(into hasher: inout Hasher) {
-        hasher.combine(version)
+        hasher.combine(items.map(\.version))
     }
 
     static func == (lhs: CommandsList, rhs: CommandsList) -> Bool {
-        lhs.version == rhs.version
+        lhs.items.map(\.version) == rhs.items.map(\.version)
     }
 }
 

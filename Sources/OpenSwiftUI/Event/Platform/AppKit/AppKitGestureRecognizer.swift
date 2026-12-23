@@ -34,6 +34,25 @@ class AppKitGestureRecognizer: NSGestureRecognizer {
         fatalError("init(coder:) is not supported")
     }
 
+    // Only the hosting views' recognizers: they have no action, so cancelling them calls none of the app's.
+    static func recognizers(of view: NSView) -> [NSGestureRecognizer] {
+        view.gestureRecognizers.filter { $0 is AppKitGestureRecognizer }
+    }
+
+    static func recognizers(under view: NSView) -> [NSGestureRecognizer] {
+        recognizers(of: view) + view.subviews.flatMap { recognizers(under: $0) }
+    }
+
+    /// Ends the press in recognizers whose release went elsewhere.
+    static func forgetPress(in recognizers: [NSGestureRecognizer]) {
+        // Disabling cancels a recognizer that began; one still possible only forgets the press when it is reset.
+        for recognizer in recognizers {
+            recognizer.isEnabled = false
+            recognizer.isEnabled = true
+            recognizer.reset()
+        }
+    }
+
     private func sendInheritedPhase(_ phase: _GestureInputs.InheritedPhase) {
         guard lastInheritedPhase != phase else { return }
         eventBridge?.setInheritedPhase(phase)

@@ -195,6 +195,9 @@ extension _ConditionalContent {
         }
 
         func eraseInfo(_ info: Info) {
+            // The next branch attaches only what it writes; the rest must not
+            // keep reading this one.
+            provider.detachOutputs()
             let subgraph = info.subgraph
             subgraph.willInvalidate(isInserted: true)
             subgraph.invalidate()

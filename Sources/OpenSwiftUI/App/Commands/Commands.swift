@@ -171,8 +171,8 @@ extension EmptyCommands: Sendable {}
 @available(watchOS, unavailable)
 public struct _ResolvedCommands {
     var topLevelCommands: [CommandGroupPlacementBox] = []
-    var storage: [CommandGroupPlacementBox: CommandAccumulator]
-    var flags: Set<CommandFlag>
+    var storage: [CommandGroupPlacementBox: CommandAccumulator] = [:]
+    var flags: Set<CommandFlag> = []
 
     func mainMenuItems(env: EnvironmentValues) -> [MainMenuItem] {
         _openSwiftUIUnimplementedFailure()
@@ -204,6 +204,34 @@ extension Scene {
         @CommandsBuilder content: () -> Content
     ) -> some Scene where Content: Commands {
         modifier(CommandsModifier(content: content()))
+    }
+}
+
+// MARK: - Scene + commandsRemoved
+
+@available(OpenSwiftUI_v4_0, *)
+@available(tvOS, unavailable)
+@available(watchOS, unavailable)
+extension Scene {
+
+    /// Removes the commands of a scene, including those added to it with
+    /// ``Scene/commands(content:)``.
+    ///
+    ///     WindowGroup {
+    ///         ContentView()
+    ///     }
+    ///     .commandsRemoved()
+    ///
+    /// Commands added to the scene after this modifier still apply.
+    ///
+    /// Apple documents that the modifier removes a scene's default commands.
+    /// OpenSwiftUI reads that as covering the Settings item of the app menu, so
+    /// on macOS a ``Settings`` scene with this modifier has none.
+    ///
+    /// - Returns: A scene without commands.
+    nonisolated public func commandsRemoved() -> some Scene {
+        modifier(CommandsRemovedModifier())
+            .modifier(WindowDefaultsPropertyModifier(property: .commandsRemoved))
     }
 }
 
@@ -276,7 +304,7 @@ struct CommandsModifier<Content>: PrimitiveSceneModifier where Content: Commands
         inputs: _SceneInputs,
         body: @escaping (_Graph, _SceneInputs) -> _SceneOutputs
     ) -> _SceneOutputs {
-        guard inputs.preferences.requiresSceneList else {
+        guard inputs.preferences.requiresCommandsList else {
             return body(_Graph(), inputs)
         }
         var commandsInputs = _CommandsInputs(
@@ -284,12 +312,12 @@ struct CommandsModifier<Content>: PrimitiveSceneModifier where Content: Commands
             preferences: .init(hostKeys: inputs.preferences.hostKeys)
         )
         commandsInputs.preferences.add(CommandsList.Key.self)
-        var commandsOutputs = Content._makeCommands(
+        let commandsOutputs = Content._makeCommands(
             content: .init(modifier.value.content),
             inputs: commandsInputs
         )
         var outputs = body(_Graph(), inputs)
-        if let commandsList = outputs.preferences.commandsList {
+        if let commandsList = commandsOutputs.preferences.commandsList {
             outputs.preferences.makePreferenceTransformer(
                 inputs: commandsInputs.preferences,
                 key: CommandsList.Key.self,
@@ -305,6 +333,20 @@ struct CommandsModifier<Content>: PrimitiveSceneModifier where Content: Commands
         var value: (inout CommandsList) -> () {
             { $0.items.append(contentsOf: list.items) }
         }
+    }
+}
+
+// MARK: - CommandsRemovedModifier
+
+struct CommandsRemovedModifier: PrimitiveSceneModifier {
+    nonisolated static func _makeScene(
+        modifier: _GraphValue<Self>,
+        inputs: _SceneInputs,
+        body: @escaping (_Graph, _SceneInputs) -> _SceneOutputs
+    ) -> _SceneOutputs {
+        var outputs = body(_Graph(), inputs)
+        outputs.preferences.commandsList = nil
+        return outputs
     }
 }
 

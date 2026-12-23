@@ -13,9 +13,6 @@ extension WindowGroup {
     // TODO
 }
 
-// TODO
-public struct PresentedWindowContent {}
-
 // MARK: - PresentedSceneValueInput
 
 private struct PresentedSceneValueInput: ViewInput {

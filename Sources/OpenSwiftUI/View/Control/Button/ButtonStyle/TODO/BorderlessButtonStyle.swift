@@ -20,10 +20,7 @@ public struct BorderlessButtonStyle: PrimitiveButtonStyle, ButtonStyleConvertibl
     ///
     /// - Parameter configuration : The properties of the button.
     public func makeBody(configuration: Configuration) -> some View {
-        EmptyView()
-//        AccessibilityButtonShapeModifier()
-//            .body(content: Button(configuration))
-//            .buttonStyle(buttonStyleRepresentation)
+        PressableButtonStyle(style: buttonStyleRepresentation).makeBody(configuration: configuration)
     }
 
     var buttonStyleRepresentation: some ButtonStyle {
@@ -83,15 +80,16 @@ private struct BorderlessButtonStyleBase: ButtonStyle {
 //    internal var accessibilityShowButtonShapes: Bool
 
     fileprivate func makeBody(configuration: Configuration) -> some View {
-        EmptyView()
-//        HStack {
-//            configuration.label
-//        }
-                .defaultFont(defaultFont)
+        HStack {
+            configuration.label
+        }
+        .foregroundColor(configuration.role == .destructive ? .red : nil)
+        .opacity(isEnable ? 1 : 0.5)
+        .defaultFont(defaultFont)
 //        .multilineTextAlignment(.center)
 //        .buttonDefaultRenderingMode()
 //        .defaultForegroundColor(isEnable ? (configuration.role == .destructive ? .red : .accentColor) : .gray)
-                .modifier(OpacityButtonHighlightModifier(highlighted: configuration.isPressed))
+        .modifier(OpacityButtonHighlightModifier(highlighted: configuration.isPressed))
     }
 }
 
@@ -110,8 +108,7 @@ struct OpacityButtonHighlightModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-        // TODO: Fix visionOS build issue with opacity modifier
-//            .opacity(highlighted ? pressedOpacity : 1.0)
-//            .contentShape(Rectangle(), eoFill: false)
+            .opacity(highlighted ? pressedOpacity : 1.0)
+            .contentShape(Rectangle(), eoFill: false)
     }
 }

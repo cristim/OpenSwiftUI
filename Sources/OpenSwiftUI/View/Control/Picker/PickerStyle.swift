@@ -256,6 +256,8 @@ private struct ChoicePicker<Selection: Hashable>: View {
         } label: {
             label().contentShape(Rectangle())
         }
+        // Part of the picker, so no button style of the app applies.
+        .environment(\.buttonStyles, [])
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : [.isButton])
     }
 }
@@ -313,6 +315,7 @@ extension MenuPicker: View {
                                     option.view
                                 }
                             }
+                            .environment(\.buttonStyles, [])
                         }
                     }
                     .padding(4)
