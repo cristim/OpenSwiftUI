@@ -211,7 +211,65 @@ struct SubmenuItem<Label: View, Content: View>: View {
         ZStack {
             _VariadicView.Tree(MenuItemList()) { content }
         }
-        .modifier(MenuButtonModifier(label: label, action: nil))
+        .modifier(SubmenuModifier(label: label))
+    }
+}
+
+private struct SubmenuHostKeys: Rule {
+    @Attribute var hostKeys: PreferenceKeys
+
+    var value: PreferenceKeys {
+        var keys = hostKeys
+        keys.remove(MenuEntriesKey.self)
+        return keys
+    }
+}
+
+private struct SubmenuModifier<Label: View>: MultiViewModifier, PrimitiveViewModifier {
+    var label: Label
+
+    nonisolated static func _makeView(
+        modifier: _GraphValue<Self>,
+        inputs: _ViewInputs,
+        body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
+    ) -> _ViewOutputs {
+        // Request MenuEntriesKey directly and drop it from hostKeys so nested
+        // MenuItemList transforms and writers do not run twice.
+        var childInputs = inputs
+        childInputs.preferences.add(MenuEntriesKey.self)
+        childInputs.preferences.hostKeys = Attribute(SubmenuHostKeys(hostKeys: inputs.preferences.hostKeys))
+        var outputs = body(_Graph(), childInputs)
+        let list = Attribute(PlatformItemListGenerator(
+            flags: TextPlatformItemListFlags.self,
+            content: modifier.value[offset: { .of(&$0.label) }],
+            inputs: inputs,
+            inputsIncludeGeometry: true
+        ))
+        let items = OptionalAttribute(outputs[MenuEntriesKey.self])
+        outputs[MenuEntriesKey.self] = nil
+        outputs.preferences.makePreferenceWriter(
+            inputs: inputs.preferences,
+            key: MenuEntriesKey.self,
+            value: Attribute(SubmenuEntry(
+                list: list,
+                isEnabled: inputs.isEnabled,
+                items: items
+            ))
+        )
+        return outputs
+    }
+}
+
+private struct SubmenuEntry: Rule {
+    @Attribute var list: PlatformItemList
+    @Attribute var isEnabled: Bool
+    @OptionalAttribute var items: [MenuEntry]?
+
+    var value: [MenuEntry] {
+        guard let title = list.items.lazy.compactMap({ $0.text?.string }).first, !title.isEmpty else {
+            return []
+        }
+        return [.submenu(title: title, isEnabled: isEnabled, entries: items ?? [])]
     }
 }
 
