@@ -12,16 +12,6 @@ nonisolated struct AppKitInspector<Content: View, Inspector: View>: NSViewRepres
     var inspector: Inspector
     @Binding var isPresented: Bool
 
-    // Reading the whole environment makes a change to it alone reach both panes.
-    @Environment(\.self) private var environment
-
-    // The private property rules out the memberwise initializer.
-    init(content: Content, inspector: Inspector, isPresented: Binding<Bool>) {
-        self.content = content
-        self.inspector = inspector
-        self._isPresented = isPresented
-    }
-
     // An inspector nested in another one must not size it.
     static func _modifyBridgedViewInputs(_ inputs: inout _ViewInputs) {
         inputs.preferences.remove(InspectorColumnWidthKey.self)
@@ -45,7 +35,7 @@ nonisolated struct AppKitInspector<Content: View, Inspector: View>: NSViewRepres
     func updateNSView(_ view: NSView, context: Context) {
         context.coordinator.update(
             contents: [AnyView(content), AnyView(inspector)],
-            environment: environment,
+            environment: context.environment,
             transaction: context.transaction
         )
         context.coordinator.update(isPresented: $isPresented)
