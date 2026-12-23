@@ -62,36 +62,39 @@ struct ButtonStyleTests {
         _ content: some View,
         check: (NSView, (NSEvent.EventType, CGPoint) throws -> Void) throws -> Void
     ) throws {
-        _ = NSApplication.shared
-        let frame = CGRect(x: 0, y: 0, width: 200, height: 100)
-        let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        let host = NSHostingView(rootView: content)
-        host.sizingOptions = []
-        host.frame = frame
-        window.contentView = host
-        defer { window.close() }
-        settle(host)
-        var time = 1.0
-        try check(host) { type, point in
-            // The label's hosting view is another one than `host` when it is in a scroll view.
-            let target = sequence(first: recorder.label as NSView) { $0.superview }
-                .flatMap(\.gestureRecognizers).compactMap { $0 as? AppKitGestureRecognizer }.first
-            let recognizer = try #require(target)
-            time += 0.1
-            let event = try #require(NSEvent.mouseEvent(
-                with: type, location: host.convert(point, to: nil), modifierFlags: [], timestamp: time,
-                windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1,
-                pressure: type == .leftMouseUp ? 0 : 1
-            ))
-            Update.perform {
-                switch type {
-                case .leftMouseDown: recognizer.mouseDown(with: event)
-                case .leftMouseDragged: recognizer.mouseDragged(with: event)
-                default: recognizer.mouseUp(with: event)
-                }
-            }
+        // As in an app built for macOS 15 or later; the test helper would get the oldest behavior.
+        try Semantics.v6.test {
+            _ = NSApplication.shared
+            let frame = CGRect(x: 0, y: 0, width: 200, height: 100)
+            let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            let host = NSHostingView(rootView: content)
+            host.sizingOptions = []
+            host.frame = frame
+            window.contentView = host
+            defer { window.close() }
             settle(host)
+            var time = 1.0
+            try check(host) { type, point in
+                // The label's hosting view is another one than `host` when it is in a scroll view.
+                let target = sequence(first: recorder.label as NSView) { $0.superview }
+                    .flatMap(\.gestureRecognizers).compactMap { $0 as? AppKitGestureRecognizer }.first
+                let recognizer = try #require(target)
+                time += 0.1
+                let event = try #require(NSEvent.mouseEvent(
+                    with: type, location: host.convert(point, to: nil), modifierFlags: [], timestamp: time,
+                    windowNumber: window.windowNumber, context: nil, eventNumber: 1, clickCount: 1,
+                    pressure: type == .leftMouseUp ? 0 : 1
+                ))
+                Update.perform {
+                    switch type {
+                    case .leftMouseDown: recognizer.mouseDown(with: event)
+                    case .leftMouseDragged: recognizer.mouseDragged(with: event)
+                    default: recognizer.mouseUp(with: event)
+                    }
+                }
+                settle(host)
+            }
         }
     }
 
