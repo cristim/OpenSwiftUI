@@ -1624,6 +1624,34 @@ extension ForEach where Content: View {
     }
 }
 
+// MARK: - ForEach + create
+
+// Factories that do not require the content to be a view, for the other kinds of content a `ForEach` can produce.
+
+@available(OpenSwiftUI_v1_0, *)
+extension ForEach where ID == Data.Element.ID, Data.Element: Identifiable {
+    public static func create(
+        _ data: Data,
+        content: @escaping (Data.Element) -> Content
+    ) -> ForEach<Data, ID, Content> {
+        ForEach(data, idGenerator: .keyPath(\.id), content: content)
+    }
+}
+
+@available(OpenSwiftUI_v1_0, *)
+extension ForEach {
+    // The exported name is that of an unconstrained extension outside the module that declares `ForEach`,
+    // which the compiler cannot produce here, where both are one module.
+    @_silgen_name("$s7SwiftUI7ForEachVAAE6create_2id7contentACyxq_q0_Gx_s7KeyPathCy7ElementQzq_Gq0_AKctFZ")
+    public static func create(
+        _ data: Data,
+        id: KeyPath<Data.Element, ID>,
+        content: @escaping (Data.Element) -> Content
+    ) -> ForEach<Data, ID, Content> {
+        ForEach(data, idGenerator: .keyPath(id), content: content)
+    }
+}
+
 // MARK: - ForEach + binding
 
 @available(OpenSwiftUI_v1_0, *)
