@@ -45,6 +45,14 @@ private struct BoundsKey: PreferenceKey {
     }
 }
 
+private struct FramesKey: PreferenceKey {
+    static let defaultValue: [Anchor<CGRect>] = []
+
+    static func reduce(value: inout [Anchor<CGRect>], nextValue: () -> [Anchor<CGRect>]) {
+        value += nextValue()
+    }
+}
+
 private struct Placed: Equatable {
     var id: Int
     var frame: CGRect
@@ -214,6 +222,59 @@ struct AppKitPreferenceLayerTests {
         defer { stage.window.close() }
         // The padded view is 80 by 40; the marker sits in its top trailing corner.
         stage.expect([Placed(1, 110, 30, 30, 20), Placed(2, 110, 30, 30, 20)])
+    }
+
+    @Test
+    func aTransformAddsToTheAnchorsOfTheView() {
+        func marker(_ id: Int, _ bounds: CGRect) -> some View {
+            Marker(id: id)
+                .frame(width: bounds.width, height: bounds.height)
+                .padding(.leading, bounds.minX)
+                .padding(.top, bounds.minY)
+        }
+        let stage = Stage(Marker(id: 1)
+            .frame(width: 30, height: 20)
+            .anchorPreference(key: FramesKey.self, value: .bounds) { [$0] }
+            .padding(.leading, 50)
+            .padding(.bottom, 20)
+            .transformAnchorPreference(key: FramesKey.self, value: .bounds) { $0.append($1) }
+            .overlayPreferenceValue(FramesKey.self) { anchors in
+                GeometryReader { proxy in
+                    ZStack(alignment: .topLeading) {
+                        marker(2, anchors.first.map { proxy[$0] } ?? .zero)
+                        marker(3, anchors.dropFirst().first.map { proxy[$0] } ?? .zero)
+                    }
+                }
+            })
+        defer { stage.window.close() }
+        stage.expect([Placed(1, 110, 30, 30, 20), Placed(2, 110, 30, 30, 20), Placed(3, 60, 30, 80, 40)])
+    }
+
+    // The padded view stays 80 by 40, so only the anchor tells the layer that the marker moved.
+    @Test
+    func theLayerFollowsAMovedAnchor() {
+        func content(_ leading: CGFloat) -> some View {
+            Marker(id: 1)
+                .frame(width: 30, height: 20)
+                .anchorPreference(key: BoundsKey.self, value: .bounds) { $0 }
+                .padding(.leading, leading)
+                .padding(.trailing, 50 - leading)
+                .padding(.bottom, 20)
+                .overlayPreferenceValue(BoundsKey.self) { anchor in
+                    GeometryReader { proxy in
+                        let bounds = anchor.map { proxy[$0] } ?? .zero
+                        Marker(id: 2)
+                            .frame(width: bounds.width, height: bounds.height)
+                            .padding(.leading, bounds.minX)
+                            .padding(.top, bounds.minY)
+                    }
+                }
+        }
+        let stage = Stage(content(50))
+        defer { stage.window.close() }
+        stage.expect([Placed(1, 110, 30, 30, 20), Placed(2, 110, 30, 30, 20)])
+        stage.host.rootView = content(10)
+        stage.expect([Placed(1, 70, 30, 30, 20), Placed(2, 70, 30, 30, 20)])
     }
 }
 #endif
