@@ -141,7 +141,10 @@ struct AppKitPresentationTests {
         let text = Text(verbatim: Array(repeating: "word", count: 60).joined(separator: " "))
         let wrapped = NSHostingView(rootView: text.frame(width: 200)).fittingSize
         let paragraph = Color.blue.sheet(isPresented: Model().binding) { text.presentationSizing(NarrowSizing()) }
+        #expect(wrapped.height > 40)
         try await withSheet(paragraph) { _, sheet in
+            sheet.updateConstraintsIfNeeded()
+            sheet.contentView?.layoutSubtreeIfNeeded()
             #expect(sheet.contentView?.frame.height == wrapped.height)
         }
     }

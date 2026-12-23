@@ -41,7 +41,7 @@ public struct FittedPresentationSizing: PresentationSizing, Sendable {
         for root: PresentationSizingRoot,
         context: PresentationSizingContext
     ) -> ProposedViewSize {
-        ProposedViewSize(root.sizeThatFits(.unspecified))
+        .unspecified
     }
 }
 
