@@ -57,6 +57,8 @@ private final class Stage<Content: View> {
     init(_ content: Content) {
         let frame = CGRect(x: 0, y: 0, width: 200, height: 100)
         host = NSHostingView(rootView: content)
+        // The default options shrink the window to its content.
+        host.sizingOptions = []
         host.frame = frame
         window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
