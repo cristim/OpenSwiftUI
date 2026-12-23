@@ -33,12 +33,13 @@ private struct Fixture {
     func frame(_ view: NSView) -> CGRect { view.convert(view.bounds, to: host) }
 
     /// Lets the run loop render the last change, as it does between the events of a real drag.
-    private func settle() {
+    func settle() {
         RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05))
         host.layoutSubtreeIfNeeded()
     }
 
-    func drag(from y: CGFloat, by distance: CGFloat) throws {
+    /// An interrupted drag is reset without a mouse up, so it never ends.
+    func drag(from y: CGFloat, by distance: CGFloat, interrupted: Bool = false) throws {
         host.updateViewGraph { $0.instantiateIfNeeded() }
         let recognizer = try #require(host.gestureRecognizers.first as? AppKitGestureRecognizer)
         func event(_ type: NSEvent.EventType, _ y: CGFloat, _ number: Int) throws -> NSEvent {
@@ -57,7 +58,13 @@ private struct Fixture {
             Update.perform { recognizer.mouseDragged(with: event) }
             settle()
         }
-        Update.perform { recognizer.mouseUp(with: up) }
+        Update.perform {
+            if interrupted {
+                recognizer.reset()
+            } else {
+                recognizer.mouseUp(with: up)
+            }
+        }
         settle()
     }
 }
@@ -88,6 +95,67 @@ struct VSplitViewTests {
         try fixture.drag(from: 153, by: 120)
         #expect(fixture.frame(top).height == 200)
         #expect(fixture.frame(bottom).height == 100)
+    }
+
+    @Test
+    func aDragAfterAnInterruptedOneStartsFromTheCurrentHeights() throws {
+        let top = NSView(), bottom = NSView()
+        let fixture = Fixture(VSplitView { Pane(view: top); Pane(view: bottom) })
+        defer { fixture.window.close() }
+        try fixture.drag(from: 153, by: 40, interrupted: true)
+        #expect(fixture.frame(top).height == 190)
+        try fixture.drag(from: 193, by: 10)
+        #expect(fixture.frame(top).height == 200)
+        #expect(fixture.frame(bottom).height == 100)
+    }
+
+    @Test
+    func aDividerStillMovesAfterAPaneIsRemoved() throws {
+        let top = NSView(), middle = NSView(), bottom = NSView()
+        func split(showsMiddle: Bool) -> some View {
+            VSplitView {
+                Pane(view: top)
+                if showsMiddle {
+                    Pane(view: middle)
+                }
+                Pane(view: bottom)
+            }
+        }
+        let fixture = Fixture(split(showsMiddle: true))
+        defer { fixture.window.close() }
+        try fixture.drag(from: fixture.frame(top).maxY + 3, by: 20, interrupted: true)
+        fixture.host.rootView = AnyView(split(showsMiddle: false))
+        fixture.settle()
+        let height = fixture.frame(top).height
+        try fixture.drag(from: fixture.frame(top).maxY + 3, by: 10)
+        #expect(abs(fixture.frame(top).height - height - 10) < 1)
+    }
+
+    @Test
+    func draggedProportionsSurviveAResize() throws {
+        let top = NSView(), bottom = NSView()
+        let fixture = Fixture(VSplitView { Pane(view: top); Pane(view: bottom) })
+        defer { fixture.window.close() }
+        try fixture.drag(from: 153, by: 40)
+        fixture.window.setContentSize(CGSize(width: 200, height: 607))
+        fixture.settle()
+        #expect(fixture.frame(top).height == 380)
+        #expect(fixture.frame(bottom).height == 220)
+    }
+
+    @Test
+    func aClickOnADividerKeepsNoWeights() throws {
+        let top = NSView(), bottom = NSView()
+        let fixture = Fixture(VSplitView {
+            Pane(view: top)
+            Pane(view: bottom).frame(minHeight: 200)
+        })
+        defer { fixture.window.close() }
+        try fixture.drag(from: 103, by: 0)
+        fixture.window.setContentSize(CGSize(width: 200, height: 607))
+        fixture.settle()
+        #expect(fixture.frame(top).height == 300)
+        #expect(fixture.frame(bottom).height == 300)
     }
 
     @Test
