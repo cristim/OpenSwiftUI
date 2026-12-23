@@ -73,7 +73,10 @@ private struct AppKitScrollView<Content: View>: NSViewRepresentable {
     }
 
     private func configure(_ viewport: ScrollViewport<Content>, environment: EnvironmentValues) {
-        viewport.host.environmentOverride = environment
+        var contentEnvironment = environment
+        // GUESS: scroll views inside this one do not add the same margins again.
+        contentEnvironment.contentMargins = ContentMargins()
+        viewport.host.environmentOverride = contentEnvironment
         viewport.flashesIndicatorsOnAppear = environment.flashScrollIndicatorsOnAppear
         viewport.axes = axes
         viewport.hasHorizontalScroller = showsIndicators && axes.contains(.horizontal)

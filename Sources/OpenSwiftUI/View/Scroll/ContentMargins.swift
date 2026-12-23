@@ -96,6 +96,14 @@ extension View {
         settingContentMargins(OptionalEdgeInsets(length, edges: edges), edges: edges, for: placement)
     }
 
+    /// Sets the margins of all edges of scrollable views in this hierarchy.
+    nonisolated public func contentMargins(
+        _ length: CGFloat,
+        for placement: ContentMarginPlacement = .automatic
+    ) -> some View {
+        contentMargins(.all, length, for: placement)
+    }
+
     nonisolated private func settingContentMargins(
         _ insets: OptionalEdgeInsets,
         edges: Edge.Set,
