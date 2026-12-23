@@ -59,20 +59,8 @@ package struct ContainingViewGraph: DynamicProperty {
 
     package init() {}
 
-    package static func _makeProperty<V>(
-        in buffer: inout _DynamicPropertyBuffer,
-        container: _GraphValue<V>,
-        fieldOffset: Int,
-        inputs: inout _GraphInputs
-    ) {
-        buffer.append(Box(), fieldOffset: fieldOffset)
-    }
-
-    private struct Box: DynamicPropertyBox {
-        func update(property: inout ContainingViewGraph, phase: ViewPhase) -> Bool {
-            property.value = ViewGraph.current
-            return false
-        }
+    package mutating func update() {
+        value = ViewGraph.current
     }
 }
 
