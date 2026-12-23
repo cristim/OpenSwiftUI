@@ -236,12 +236,24 @@ nonisolated private struct SheetHost<Content: View>: NSViewRepresentable {
         }
 
         private func updateSheetSize() {
-            let ideal = controller.host.idealSize()
+            let ideal = preferredSize()
             guard ideal.width.isFinite, ideal.height.isFinite else { return }
             let size = NSSize(width: max(1, ideal.width), height: max(1, ideal.height))
             if sheet.contentView?.frame.size != size {
                 sheet.setContentSize(size)
             }
+        }
+
+        private func preferredSize() -> CGSize {
+            let host = controller.host
+            let ideal = host.idealSize()
+            guard #available(OpenSwiftUI_v6_0, *),
+                  let sizing = host.preferenceValue(PresentationSizingKey.self) else { return ideal }
+            let root = PresentationSizingRoot { proposal in
+                host.sizeThatFits(_ProposedSize(width: proposal.width, height: proposal.height))
+            }
+            return sizing.proposedSize(for: root, context: PresentationSizingContext())
+                .replacingUnspecifiedDimensions(by: ideal)
         }
 
         private func updateEnvironment(_ environment: EnvironmentValues) {

@@ -48,6 +48,13 @@ private func withSheet<Content: View>(_ content: Content, check: (NSWindow, NSWi
     try check(window, #require(window.attachedSheet))
 }
 
+@available(macOS 15.0, *)
+private struct WideSizing: PresentationSizing {
+    func proposedSize(for root: PresentationSizingRoot, context: PresentationSizingContext) -> ProposedViewSize {
+        ProposedViewSize(width: root.sizeThatFits(.unspecified).width * 2, height: nil)
+    }
+}
+
 @MainActor
 @Suite(.serialized)
 struct AppKitPresentationTests {
@@ -75,6 +82,28 @@ struct AppKitPresentationTests {
         #expect(!mode.wrappedValue.isPresented)
         mode.wrappedValue.dismiss()
         #expect(!mode.wrappedValue.isPresented)
+    }
+
+    @Test
+    @available(macOS 15.0, *)
+    func fittedSheetHasTheIdealSizeOfItsContent() throws {
+        let content = Color.blue.sheet(isPresented: Model().binding) {
+            Color.red.frame(width: 120, height: 80).presentationSizing(.fitted)
+        }
+        try withSheet(content) { _, sheet in
+            #expect(sheet.contentView?.frame.size == CGSize(width: 120, height: 80))
+        }
+    }
+
+    @Test
+    @available(macOS 15.0, *)
+    func customSizingDecidesAndMissingLengthsAreIdeal() throws {
+        let content = Color.blue.sheet(isPresented: Model().binding) {
+            VStack { Color.red.frame(width: 120, height: 80).presentationSizing(WideSizing()) }
+        }
+        try withSheet(content) { _, sheet in
+            #expect(sheet.contentView?.frame.size == CGSize(width: 240, height: 80))
+        }
     }
 }
 #endif
