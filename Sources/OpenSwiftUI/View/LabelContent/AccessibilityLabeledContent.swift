@@ -126,14 +126,6 @@ struct ResolvedPresentation: Rule {
     }
 }
 
-// FIXME
-class AnyAccessibilityViewModifier {}
-
-// FIXME
-struct AccessibilityChildBehavior {
-    var modifier: AnyAccessibilityViewModifier
-}
-
 public struct AccessibilityAttachmentModifier: PrimitiveViewModifier, MultiViewModifier {
     var storage: MutableBox<AccessibilityAttachment>
 
@@ -153,7 +145,8 @@ public struct AccessibilityAttachmentModifier: PrimitiveViewModifier, MultiViewM
                 environment: inputs.environment,
                 size: inputs.animatedSize(),
                 position: inputs.animatedPosition(),
-                transform: inputs.transform
+                transform: inputs.transform,
+                view: [inputs.position.identifier, inputs.size.identifier]
             ))
         )
         return outputs
@@ -173,13 +166,19 @@ public struct AccessibilityAttachmentModifier: PrimitiveViewModifier, MultiViewM
         @Attribute var size: ViewSize
         @Attribute var position: ViewOrigin
         @Attribute var transform: ViewTransform
+        let view: [AnyAttribute]
 
         var value: (inout AccessibilityAttachment.Tree) -> Void {
             var attachment = modifier.storage.value
-            if case let .localized(key) = attachment.label {
-                attachment.label = .verbatim(key.resolve(in: environment, table: nil, bundle: nil))
+            attachment.view = view
+            attachment.behavior = modifier.behavior
+            attachment.label = attachment.label?.resolved(in: environment)
+            attachment.hint = attachment.hint?.resolved(in: environment)
+            attachment.value = attachment.value?.resolved(in: environment)
+            for index in attachment.actions.indices {
+                attachment.actions[index].name = attachment.actions[index].name?.resolved(in: environment)
             }
-            if attachment.identifier != nil || attachment.label != nil {
+            if attachment.needsElement {
                 var rect = CGRect(origin: .zero, size: size.value)
                 rect.convert(to: .global, transform: transform.withPosition(position))
                 attachment.frame = rect
@@ -201,15 +200,44 @@ public struct AccessibilityAttachmentModifier: PrimitiveViewModifier, MultiViewM
 package struct AccessibilityAttachment {
     enum Label {
         case localized(LocalizedStringKey)
+        case text(Text)
         case verbatim(String)
+
+        func resolved(in environment: EnvironmentValues) -> Label {
+            switch self {
+            case let .localized(key): .verbatim(key.resolve(in: environment, table: nil, bundle: nil))
+            case let .text(text): .verbatim(text.resolveString(in: environment))
+            case .verbatim: self
+            }
+        }
     }
 
     package var isHidden = false
     var identifier: String?
     var label: Label?
+    var hint: Label?
+    var value: Label?
+    var behavior: AccessibilityChildBehavior?
+    var actions: [Action] = []
     var frame: CGRect?
+    /// The geometry attributes of the content, which tell apart the views of nested attachments.
+    var view: [AnyAttribute] = []
     package var traits: AccessibilityTraits = []
     package var removedTraits: AccessibilityTraits = []
+
+    /// The default action has no name.
+    struct Action {
+        var name: Label?
+        var handler: () -> Void
+    }
+
+    var hasContent: Bool {
+        identifier != nil || label != nil || hint != nil || value != nil || !actions.isEmpty
+    }
+
+    var needsElement: Bool {
+        hasContent || behavior != nil
+    }
 }
 
 extension View {
@@ -285,16 +313,9 @@ extension View {
 @available(OpenSwiftUI_v1_0, *)
 extension ModifiedContent where Modifier == AccessibilityAttachmentModifier {
     /// Gives the existing accessibility attachment a verbatim label.
+    @_disfavoredOverload
     nonisolated public func accessibilityLabel<S: StringProtocol>(_ label: S) -> Self {
-        var attachment = modifier.storage.value
-        attachment.label = .verbatim(String(label))
-        return Self(
-            content: content,
-            modifier: AccessibilityAttachmentModifier(
-                storage: MutableBox(attachment),
-                behavior: modifier.behavior
-            )
-        )
+        updatingAttachment { $0.label = .verbatim(String(label)) }
     }
 
     nonisolated public func accessibilityAddTraits(_ traits: AccessibilityTraits) -> Self {

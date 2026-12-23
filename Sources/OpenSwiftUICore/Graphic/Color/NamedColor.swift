@@ -296,14 +296,23 @@ extension SystemColorType {
 
 #if canImport(Darwin) && canImport(DeveloperToolsSupport)
 
+#if OPENSWIFTUI_DARLING
+@_spi(Darling) public import DeveloperToolsSupport
+#else
 public import DeveloperToolsSupport
+#endif
 
-// MARK: - Color + ColorResource [TODO]
+// MARK: - Color + ColorResource
 
 extension Color {
     /// Initialize a `Color` with a color resource.
     public init(_ resource: ColorResource) {
+        #if OPENSWIFTUI_DARLING
+        // Darling: a color resource names a color asset in a bundle, so this is the color of that name in that bundle.
+        self.init(resource.name, bundle: resource.bundle)
+        #else
         _openSwiftUIUnimplementedFailure()
+        #endif
     }
 }
 #endif
