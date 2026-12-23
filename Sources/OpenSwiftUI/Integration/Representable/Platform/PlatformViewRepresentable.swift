@@ -544,9 +544,57 @@ struct ViewLeafView<Content>: PrimitiveView, UnaryView where Content: PlatformVi
                 )
             )
         }
+        #if os(macOS)
+        // Before unified hit testing, AppKit hit tests walk the responders, so a
+        // new one would change what they find.
+        if inputs.preferences.requiresViewResponders, UnifiedHitTestingFeature.isEnabled {
+            outputs.preferences.viewResponders = Attribute(
+                PlatformViewResponderFilter(
+                    view: view.value,
+                    size: inputs.animatedSize(),
+                    position: inputs.animatedPosition(),
+                    transform: inputs.transform,
+                    responder: PlatformViewResponder()
+                )
+            )
+        }
+        #endif
         return outputs
     }
 }
+
+// MARK: - PlatformViewResponderFilter
+
+#if os(macOS)
+private struct PlatformViewResponderFilter<Content>: StatefulRule where Content: PlatformViewRepresentable {
+    @Attribute var view: ViewLeafView<Content>
+    @Attribute var size: ViewSize
+    @Attribute var position: ViewOrigin
+    @Attribute var transform: ViewTransform
+    let responder: PlatformViewResponder
+
+    typealias Value = [ViewResponder]
+
+    mutating func updateValue() {
+        let (view, viewChanged) = $view.changedValue()
+        if viewChanged {
+            responder.hostView = view.platformView
+            responder.representedView = Content.platformView(for: view.representedViewProvider)
+            view.platformView.responder = responder
+        }
+        responder.helper.update(
+            data: (TrivialContentResponder(), false),
+            size: $size.changedValue(),
+            position: $position.changedValue(),
+            transform: $transform.changedValue(),
+            parent: responder
+        )
+        if !hasValue {
+            value = [responder]
+        }
+    }
+}
+#endif
 
 // MARK: - ViewLeafView + PlatformViewFactory
 

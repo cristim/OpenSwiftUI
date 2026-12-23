@@ -19,6 +19,7 @@ class AppKitGestureRecognizer: NSGestureRecognizer {
     private var lastInheritedPhase: _GestureInputs.InheritedPhase?
     private var lastState: State?
     private var mouseSeed: Int = 0
+    private var platformViewOwnsMouse = false
     private var magnifySeed: Int = 0
     private var accumulatedMagnification: CGFloat = 1
     private var rotateSeed: Int = 0
@@ -87,17 +88,32 @@ class AppKitGestureRecognizer: NSGestureRecognizer {
         return location
     }
 
+    private func isOwnedByPlatformView(_ event: NSEvent) -> Bool {
+        guard let host = view as? any HitTestingLeafPlatformView else { return false }
+        let point = globalLocation(of: event)
+        return Update.perform {
+            let hit = host.responderForHitTesting?.hitTest(globalPoint: point, radius: 1)
+            return (hit as? NSViewResponder)?.keepsMouseEvents(globalPoint: point) ?? false
+        }
+    }
+
     override func mouseDown(with event: NSEvent) {
+        // Binding a gesture latches the mouse to the hosting view, and a drag or
+        // release without its press must not bind one either.
+        platformViewOwnsMouse = isOwnedByPlatformView(event)
+        guard !platformViewOwnsMouse else { return }
         if sendMouseEvent(event, phase: .began, button: .primary), let view {
             event.window?._latchView(view, for: event)
         }
     }
 
     override func mouseDragged(with event: NSEvent) {
+        guard !platformViewOwnsMouse else { return }
         _ = sendMouseEvent(event, phase: .active, button: .primary)
     }
 
     override func mouseUp(with event: NSEvent) {
+        guard !platformViewOwnsMouse else { return }
         _ = sendMouseEvent(event, phase: .ended, button: .primary)
     }
 
