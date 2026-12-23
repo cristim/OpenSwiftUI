@@ -15,6 +15,41 @@ private final class Model {
     }
 }
 
+@MainActor
+private func waitForScrollPosition(_ condition: () -> Bool) async throws {
+    let deadline = Date(timeIntervalSinceNow: 5)
+    while !condition(), Date() < deadline {
+        try await Task.sleep(nanoseconds: 10_000_000)
+    }
+    #expect(condition())
+}
+
+/// Rows with their own IDs, which a test replaces.
+private struct ChangingRows: View {
+    @State var rows: [Int]
+    let capture: (@escaping ([Int]) -> Void) -> Void
+
+    var body: some View {
+        let _ = capture { rows = $0 }
+        ScrollView(showsIndicators: false) {
+            VStack(spacing: 0) {
+                ForEach(rows, id: \.self) { _ in ScrollTestRow() }
+            }
+        }
+    }
+}
+
+private struct StatePosition: View {
+    @State private var position = ScrollPosition(idType: Int.self)
+    let capture: (_ read: @escaping () -> ScrollPosition, _ write: @escaping (ScrollPosition) -> Void) -> Void
+
+    var body: some View {
+        let _ = capture({ position }, { position = $0 })
+        ScrollView(showsIndicators: false) { ScrollTestRows() }
+            .scrollPosition($position)
+    }
+}
+
 /// Owns the position, so that a change updates the view.
 private struct Positioned<Content: View>: View {
     let model: Model
@@ -56,24 +91,25 @@ struct ScrollPositionTests {
 
     private func offset(_ view: NSScrollView) -> CGFloat { view.contentView.bounds.origin.y }
 
-    private func move(_ model: Model, _ change: (inout ScrollPosition) -> Void) async throws {
+    private func move(_ model: Model, _ change: (inout ScrollPosition) -> Void) {
         change(&model.position)
         model.refresh()
-        try await settleScrollViews()
     }
 
     @Test
     func thePositionScrollsAtFirstAndWhenItChanges() async throws {
         let model = Model(ScrollPosition(id: 80, anchor: .top))
         try await withViewports(Positioned(model: model) { rows() }) { views in
-            #expect(offset(views()[0]) == 1600)
-            try await move(model) { $0.scrollTo(edge: .top) }
-            #expect(offset(views()[0]) == 0)
-            try await move(model) { $0.scrollTo(edge: .bottom) }
-            #expect(offset(views()[0]) == 1900)
-            try await move(model) { $0.scrollTo(y: 130) }
-            #expect(offset(views()[0]) == 130)
-            try await move(model) { $0.scrollTo(x: 10) }
+            try await waitForScrollPosition { offset(views()[0]) == 1600 }
+            move(model) { $0.scrollTo(edge: .top) }
+            try await waitForScrollPosition { offset(views()[0]) == 0 }
+            move(model) { $0.scrollTo(edge: .bottom) }
+            try await waitForScrollPosition { offset(views()[0]) == 1900 }
+            move(model) { $0.scrollTo(y: 130) }
+            try await waitForScrollPosition { offset(views()[0]) == 130 }
+            move(model) { $0.scrollTo(x: 10) }
+            // Nothing to wait for: the offset must not change.
+            try await settleScrollViews()
             #expect(offset(views()[0]) == 130)
             #expect(!model.position.isPositionedByUser)
         }
@@ -83,7 +119,7 @@ struct ScrollPositionTests {
     func theAnchorOfTheModifierIsUsedForAnIDWithoutOne() async throws {
         let model = Model(ScrollPosition(id: 80))
         try await withViewports(Positioned(model: model, anchor: .center) { rows() }) { views in
-            #expect(offset(views()[0]) == 1560)
+            try await waitForScrollPosition { offset(views()[0]) == 1560 }
         }
     }
 
@@ -93,20 +129,20 @@ struct ScrollPositionTests {
         try await withViewports(Positioned(model: model) { rows() }) { views in
             #expect(!model.position.isPositionedByUser)
             let clip = views()[0].contentView
-            clip.scroll(to: NSPoint(x: 0, y: 206))
+            clip.setBoundsOrigin(NSPoint(x: 0, y: 206))
             #expect(model.position.isPositionedByUser)
             #expect(model.position.viewID(type: Int.self) == 10)
             // The top-most visible row, however little of it shows.
-            clip.scroll(to: NSPoint(x: 0, y: 216))
+            clip.setBoundsOrigin(NSPoint(x: 0, y: 216))
             #expect(model.position.viewID(type: Int.self) == 10)
-            clip.scroll(to: NSPoint(x: 0, y: 220))
+            clip.setBoundsOrigin(NSPoint(x: 0, y: 220))
             #expect(model.position.viewID(type: Int.self) == 11)
-            clip.scroll(to: NSPoint(x: 0, y: 216))
+            clip.setBoundsOrigin(NSPoint(x: 0, y: 216))
             model.refresh()
             try await settleScrollViews()
             #expect(offset(views()[0]) == 216)
-            try await move(model) { $0.scrollTo(edge: .top) }
-            #expect(offset(views()[0]) == 0)
+            move(model) { $0.scrollTo(edge: .top) }
+            try await waitForScrollPosition { offset(views()[0]) == 0 }
             #expect(!model.position.isPositionedByUser)
         }
     }
@@ -122,7 +158,7 @@ struct ScrollPositionTests {
             }
         }
         try await withViewports(Positioned(model: model) { content }) { views in
-            views()[0].contentView.scroll(to: NSPoint(x: 0, y: 190))
+            views()[0].contentView.setBoundsOrigin(NSPoint(x: 0, y: 190))
             #expect(model.position.viewID(type: Int.self) == 0)
         }
     }
@@ -131,7 +167,7 @@ struct ScrollPositionTests {
     func withoutAnIDTypeTheUserLeavesNoID() async throws {
         let model = Model(ScrollPosition())
         try await withViewports(Positioned(model: model) { rows() }) { views in
-            views()[0].contentView.scroll(to: NSPoint(x: 0, y: 200))
+            views()[0].contentView.setBoundsOrigin(NSPoint(x: 0, y: 200))
             #expect(model.position.isPositionedByUser)
             #expect(model.position.viewID == nil)
         }
@@ -141,18 +177,16 @@ struct ScrollPositionTests {
     func theDefaultAnchorIsKeptUntilTheUserScrollsAway() async throws {
         let model = Model(ScrollPosition())
         try await withViewports(GrowingList(model: model)) { views in
-            #expect(offset(views()[0]) == 300)
+            try await waitForScrollPosition { offset(views()[0]) == 300 }
             model.refresh()
-            try await settleScrollViews()
-            #expect(offset(views()[0]) == 400)
-            views()[0].contentView.scroll(to: NSPoint(x: 0, y: 50))
+            try await waitForScrollPosition { offset(views()[0]) == 400 }
+            views()[0].contentView.setBoundsOrigin(NSPoint(x: 0, y: 50))
             model.refresh()
             try await settleScrollViews()
             #expect(offset(views()[0]) == 50)
-            views()[0].contentView.scroll(to: NSPoint(x: 0, y: 500))
+            views()[0].contentView.setBoundsOrigin(NSPoint(x: 0, y: 500))
             model.refresh()
-            try await settleScrollViews()
-            #expect(offset(views()[0]) == 600)
+            try await waitForScrollPosition { offset(views()[0]) == 600 }
         }
     }
 
@@ -178,6 +212,77 @@ struct ScrollPositionTests {
             let views = views()
             #expect(offset(views[0]) == 1980)
             #expect(offset(views[1]) == 0)
+        }
+    }
+
+    @Test
+    func anInsertionAboveTheTargetKeepsItAtTheAnchor() async throws {
+        var replace: ([Int]) -> Void = { _ in }
+        let model = Model(ScrollPosition(id: 50, anchor: .top))
+        let content = ChangingRows(rows: Array(0 ..< 100)) { replace = $0 }
+        try await withViewports(Positioned(model: model) { content }) { views in
+            try await waitForScrollPosition { offset(views()[0]) == 1000 }
+            replace(Array(-5 ..< 100))
+            try await waitForScrollPosition { offset(views()[0]) == 1100 }
+            views()[0].contentView.setBoundsOrigin(NSPoint(x: 0, y: 200))
+            replace(Array(-10 ..< 100))
+            try await settleScrollViews()
+            #expect(offset(views()[0]) == 200)
+        }
+    }
+
+    @Test
+    func aMissingIDIsScrolledToWhenItsViewAppears() async throws {
+        var replace: ([Int]) -> Void = { _ in }
+        let model = Model(ScrollPosition(id: 30, anchor: .top))
+        let content = ChangingRows(rows: Array(0 ..< 20)) { replace = $0 }
+        try await withViewports(Positioned(model: model) { content }) { views in
+            #expect(offset(views()[0]) == 0)
+            replace(Array(0 ..< 50))
+            try await waitForScrollPosition { offset(views()[0]) == 600 }
+        }
+    }
+
+    @Test
+    func theBottomEdgeFollowsTheContent() async throws {
+        var replace: ([Int]) -> Void = { _ in }
+        let model = Model(ScrollPosition(edge: .bottom))
+        let content = ChangingRows(rows: Array(0 ..< 20)) { replace = $0 }
+        try await withViewports(Positioned(model: model) { content }) { views in
+            try await waitForScrollPosition { offset(views()[0]) == 300 }
+            replace(Array(0 ..< 40))
+            try await waitForScrollPosition { offset(views()[0]) == 700 }
+        }
+    }
+
+    @Test
+    func leadingAndTrailingEdgesAndTheLeadingMostView() async throws {
+        let model = Model(ScrollPosition(idType: Int.self, edge: .trailing))
+        let content = ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 0) {
+                ForEach(Array(0 ..< 100), id: \.self) { _ in Color.red.frame(width: 20, height: 100) }
+            }
+        }
+        try await withViewports(Positioned(model: model) { content }) { views in
+            let x = { views()[0].contentView.bounds.origin.x }
+            try await waitForScrollPosition { x() == 1900 }
+            move(model) { $0.scrollTo(edge: .leading) }
+            try await waitForScrollPosition { x() == 0 }
+            views()[0].contentView.setBoundsOrigin(NSPoint(x: 206, y: 0))
+            #expect(model.position.viewID(type: Int.self) == 10)
+        }
+    }
+
+    @Test
+    func aPositionHeldInStateScrollsAndFollowsTheUser() async throws {
+        var read: () -> ScrollPosition = { ScrollPosition() }
+        var write: (ScrollPosition) -> Void = { _ in }
+        try await withViewports(StatePosition { read = $0; write = $1 }) { views in
+            write(ScrollPosition(id: 80, anchor: .top))
+            try await waitForScrollPosition { offset(views()[0]) == 1600 }
+            views()[0].contentView.setBoundsOrigin(NSPoint(x: 0, y: 200))
+            try await waitForScrollPosition { read().isPositionedByUser }
+            #expect(read().viewID(type: Int.self) == 10)
         }
     }
 
