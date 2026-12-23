@@ -4,20 +4,46 @@
 import AppKit
 public import OpenSwiftUICore
 
-/// A scrolling column of rows with optional multiple selection.
+/// A scrolling column of rows with optional single or multiple selection.
 @available(OpenSwiftUI_v1_0, *)
 public nonisolated struct List<SelectionValue: Hashable, Content: View>: View {
     @Environment(\.appKitListStyle) private var style
-    private let selection: Binding<Set<SelectionValue>>?
+    private let selection: ListSelection<SelectionValue>
     private let content: Content
 
-    public init(selection: Binding<Set<SelectionValue>>?, @ViewBuilder content: () -> Content) {
+    private init(selection: ListSelection<SelectionValue>, content: Content) {
         self.selection = selection
-        self.content = content()
+        self.content = content
+    }
+
+    public init(selection: Binding<Set<SelectionValue>>?, @ViewBuilder content: () -> Content) {
+        self.init(selection: selection.map(ListSelection.set) ?? .unselectable, content: content())
+    }
+
+    public init(selection: Binding<SelectionValue?>?, @ViewBuilder content: () -> Content) {
+        self.init(selection: selection.map(ListSelection.optional) ?? .unselectable, content: content())
+    }
+
+    @available(OpenSwiftUI_v4_0, *)
+    @_disfavoredOverload
+    public init(selection: Binding<SelectionValue>, @ViewBuilder content: () -> Content) {
+        self.init(selection: .required(selection), content: content())
     }
 
     @MainActor
     public var body: some View {
+        if style.appearance == .bordered {
+            // The padding keeps the rows and the platform viewport off the border.
+            scroller
+                .padding(1)
+                .border(Color(NSColor.separatorColor), width: 1)
+        } else {
+            scroller
+        }
+    }
+
+    @MainActor
+    private var scroller: some View {
         ScrollView {
             if style.appearance == .sidebar {
                 _VariadicView.Tree(SidebarListRoot(selection: selection)) { content }
@@ -29,8 +55,15 @@ public nonisolated struct List<SelectionValue: Hashable, Content: View>: View {
 }
 
 @available(OpenSwiftUI_v1_0, *)
+extension List where SelectionValue == Never {
+    nonisolated public init(@ViewBuilder content: () -> Content) {
+        self.init(selection: .unselectable, content: content())
+    }
+}
+
+@available(OpenSwiftUI_v1_0, *)
 private struct ListRoot<Value: Hashable>: _VariadicView.UnaryViewRoot {
-    let selection: Binding<Set<Value>>?
+    let selection: ListSelection<Value>
 
     func body(children: _VariadicView.Children) -> some View {
         ListRows(selection: selection, children: children)
@@ -41,7 +74,7 @@ private struct ListRoot<Value: Hashable>: _VariadicView.UnaryViewRoot {
 private struct SidebarListRoot<Value: Hashable>: _VariadicView.UnaryViewRoot {
     static var _viewListOptions: Int { _ViewListInputs.Options.requiresNonEmptyGroupParent.rawValue }
 
-    let selection: Binding<Set<Value>>?
+    let selection: ListSelection<Value>
 
     func body(children: _VariadicView.Children) -> some View {
         ListRows(selection: selection, children: children)
@@ -56,10 +89,10 @@ private struct ListRows<Value: Hashable> {
     @Environment(\.isEnabled) private var isEnabled
     @State private var anchor: Value?
     @State private var keyboard = ListKeyboardState<Value>()
-    let selection: Binding<Set<Value>>?
+    let selection: ListSelection<Value>
     let children: _VariadicView.Children
 
-    nonisolated init(selection: Binding<Set<Value>>?, children: _VariadicView.Children) {
+    nonisolated init(selection: ListSelection<Value>, children: _VariadicView.Children) {
         self.selection = selection
         self.children = children
     }
@@ -128,33 +161,31 @@ extension ListRows: View {
             rows: rows.compactMap { row in row.selectionValue.map { (value: $0, content: row.content) } },
             selection: selection, anchor: $anchor, state: keyboard
         ))
-        .padding(.horizontal, style.appearance == .automatic ? 0 : 8)
+        .padding(.horizontal, style.insetsRows ? 8 : 0)
         .padding(.vertical, style.appearance == .sidebar ? 6 : 0)
     }
 
     @ViewBuilder
     @MainActor
     private func selectableRow(_ row: Row, rows: [Row]) -> some View {
-        let selected = row.selectionValue.map { selection?.wrappedValue.contains($0) ?? false } ?? false
+        let selected = row.selectionValue.map { selection.contains($0) } ?? false
         let background = rowBackground(selected: selected, index: row.index)
         let view = row.content
-            .padding(.horizontal, style.appearance == .automatic ? 0 : 8)
+            .padding(.horizontal, style.insetsRows ? 8 : 0)
             .frame(maxWidth: .infinity, minHeight: max(0, minimumRowHeight), alignment: .leading)
             .background(rowHighlight(background), alignment: .center)
-        if let value = row.selectionValue, let selection, isEnabled {
+        if let value = row.selectionValue, selection.isSelectable, isEnabled {
             view.contentShape(Rectangle()).gesture(
                 SingleTapGesture<MouseEvent>()
                     .repeatCount(1)
                     .category(.select)
                     .requiredTapCount(1)
                     .onEnded { event in
-                        let result = ListSelectionUpdate.apply(
-                            value, rows: rows.compactMap(\.selectionValue), selection: selection.wrappedValue,
-                            anchor: anchor, extending: event.modifiers.contains(.shift),
+                        anchor = selection.click(
+                            value, rows: rows.compactMap(\.selectionValue), anchor: anchor,
+                            extending: event.modifiers.contains(.shift),
                             toggling: event.modifiers.contains(.command)
                         )
-                        anchor = result.anchor
-                        selection.wrappedValue = result.selection
                         keyboard.click(value)
                     }
             )
@@ -165,10 +196,10 @@ extension ListRows: View {
 
     @ViewBuilder
     private func rowHighlight(_ color: Color) -> some View {
-        if style.appearance == .automatic {
-            color
-        } else {
+        if style.insetsRows {
             RoundedRectangle(cornerRadius: 6).fill(color)
+        } else {
+            color
         }
     }
 

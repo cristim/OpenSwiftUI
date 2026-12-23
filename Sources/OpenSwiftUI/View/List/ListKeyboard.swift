@@ -36,13 +36,13 @@ struct ListKeyboard<Value: Hashable>: ViewModifier {
     @Environment(\.isEnabled) var isEnabled
     /// The selectable rows, in display order.
     let rows: [(value: Value, content: _VariadicView.Children.Element)]
-    let selection: Binding<Set<Value>>?
+    let selection: ListSelection<Value>
     let anchor: Binding<Value?>
     let state: ListKeyboardState<Value>
 
     func body(content: Content) -> some View {
         content.background {
-            if let selection {
+            if selection.isSelectable {
                 ListKeyResponder(
                     didMake: { state.responder = $0 },
                     delete: isEnabled ? { delete(from: selection) } : nil,
@@ -54,12 +54,12 @@ struct ListKeyboard<Value: Hashable>: ViewModifier {
     }
 
     /// Returns false when there is nothing to do, so that the key is passed on.
-    private func delete(from selection: Binding<Set<Value>>) -> Bool {
+    private func delete(from selection: ListSelection<Value>) -> Bool {
         if let deleteCommand { deleteCommand(); return true }
         var owners: [Value: Int?] = [:]
         // One ForEach only: its action can move the rows of the others.
         var first: DeleteInteraction?
-        for (value, row) in rows where selection.wrappedValue.contains(value) {
+        for (value, row) in rows where selection.contains(value) {
             // Two ForEach with one value: which row is selected is not known, so none is deleted.
             let owner = row[DynamicViewContentIDTraitKey.self]
             guard owners[value, default: owner] == owner else { return false }
@@ -77,27 +77,25 @@ struct ListKeyboard<Value: Hashable>: ViewModifier {
         }
         guard let first else { return false }
         // Before the action: a row that takes a deleted row's ID must not be selected.
-        selection.wrappedValue = []
+        selection.clear()
         // Not delete(), which waits for the end of an update that may be running.
         first.onDelete?(first.indexSet)
         return true
     }
 
-    private func move(_ selection: Binding<Set<Value>>, by step: Int, extending: Bool) -> Bool {
+    private func move(_ selection: ListSelection<Value>, by step: Int, extending: Bool) -> Bool {
         let values = rows.map(\.value)
         guard !values.isEmpty else { return false }
-        let selected = values.indices.filter { selection.wrappedValue.contains(values[$0]) }
-        let cursor = state.cursor.flatMap { selection.wrappedValue.contains($0) ? values.firstIndex(of: $0) : nil }
+        let selected = values.indices.filter { selection.contains(values[$0]) }
+        let cursor = state.cursor.flatMap { selection.contains($0) ? values.firstIndex(of: $0) : nil }
         let from = cursor ?? (step < 0 ? selected.first : selected.last)
         let next = from.map { min(max($0 + step, 0), values.count - 1) } ?? (step < 0 ? values.count - 1 : 0)
-        let pivot = anchor.wrappedValue.flatMap { selection.wrappedValue.contains($0) ? $0 : nil }
-        let result = ListSelectionUpdate.apply(
-            values[next], rows: values, selection: selection.wrappedValue,
-            anchor: pivot ?? from.map { values[$0] }, extending: extending, toggling: false
-        )
+        let pivot = anchor.wrappedValue.flatMap { selection.contains($0) ? $0 : nil }
         state.cursor = values[next]
-        anchor.wrappedValue = result.anchor
-        selection.wrappedValue = result.selection
+        anchor.wrappedValue = selection.click(
+            values[next], rows: values, anchor: pivot ?? from.map { values[$0] },
+            extending: extending, toggling: false
+        )
         return true
     }
 }

@@ -12,6 +12,8 @@ package struct ResolvedGradient: Equatable {
     package enum Kind: Equatable {
         case linear
         case radial
+        /// The angles are in radians, measured clockwise from the positive x axis.
+        case angular(start: Double, end: Double)
     }
 
     package struct Stop: Equatable {
