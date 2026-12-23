@@ -164,11 +164,15 @@ extension ListRows: View {
     @ViewBuilder
     private func selectableRow(_ row: Row, rows: [Row]) -> some View {
         let selected = row.selectionValue.map { selection.contains($0) } ?? false
-        let background = rowBackground(selected: selected, index: row.index)
-        let view = row.content
-            .padding(.horizontal, style.insetsRows ? 8 : 0)
-            .frame(maxWidth: .infinity, minHeight: max(0, minimumRowHeight), alignment: .leading)
+        let customBackground = row.content[ListRowBackgroundTraitKey.self]
+        let background = rowBackground(selected: selected, index: row.index, hasCustom: customBackground != nil)
+        let margin: CGFloat = style.insetsRows ? 8 : 0
+        let view = separatedRow(row, content: tintedRowContent(row)
+            .padding(row.content[ListRowInsetsTraitKey.self]
+                ?? EdgeInsets(top: 0, leading: margin, bottom: 0, trailing: margin))
+            .frame(maxWidth: .infinity, minHeight: max(0, minimumRowHeight), alignment: .leading))
             .background(rowHighlight(background), alignment: .center)
+            .background(customBackground, alignment: .center)
         if let value = row.selectionValue, selection.isSelectable, isEnabled {
             view.contentShape(Rectangle()).gesture(
                 SingleTapGesture<MouseEvent>()
@@ -188,6 +192,40 @@ extension ListRows: View {
         }
     }
 
+    // The row keeps one structure with or without edges and tint, so a change keeps its state.
+    @ViewBuilder
+    private func separatedRow<Content: View>(_ row: Row, content: Content) -> some View {
+        if #available(OpenSwiftUI_v4_0, *) {
+            let separators = row.content[ListRowSeparatorTraitKey.self]
+            let edges = (separators.top == .visible ? [VerticalEdge.top] : [])
+                + (separators.bottom == .visible ? [.bottom] : [])
+            ListRowSeparatorLayout(edges: edges) {
+                content
+                ForEach(edges, id: \.self) { _ in Color(NSColor.separatorColor) }
+            }
+        } else {
+            content
+        }
+    }
+
+    @ViewBuilder
+    private func tintedRowContent(_ row: Row) -> some View {
+        // Below macOS 12 the tint has no effect.
+        if #available(OpenSwiftUI_v3_0, *) {
+            let itemTint = row.content[ListItemTintTraitKey.self]
+            // GUESS: all row content is tinted; Apple describes only the icons of labels in a sidebar.
+            row.content.transformEnvironment(\.tint) { @Sendable tint in
+                switch itemTint?.storage {
+                case nil: break
+                case let .fixed(color), let .preferred(color): tint = AnyShapeStyle(color)
+                case .monochrome: tint = AnyShapeStyle(Color.primary)
+                }
+            }
+        } else {
+            row.content
+        }
+    }
+
     @ViewBuilder
     private func rowHighlight(_ color: Color) -> some View {
         if style.insetsRows {
@@ -197,11 +235,11 @@ extension ListRows: View {
         }
     }
 
-    private func rowBackground(selected: Bool, index: Int) -> Color {
+    private func rowBackground(selected: Bool, index: Int, hasCustom: Bool) -> Color {
         if selected {
             return Color(NSColor.selectedContentBackgroundColor)
         }
-        if (alternatesRows ?? style.alternatesRows) == true {
+        if !hasCustom, (alternatesRows ?? style.alternatesRows) == true {
             let palette: [NSColor]? = NSColor.alternatingContentBackgroundColors
             if let colors = palette, !colors.isEmpty {
                 return Color(colors[index % colors.count])
