@@ -75,8 +75,12 @@ private struct AppKitScrollView<Content: View>: NSViewRepresentable {
     private func configure(_ viewport: ScrollViewport<Content>, environment: EnvironmentValues) {
         var hosted = environment
         hosted.enclosingScrollViewport = ScrollAnchorViewportReference(viewport)
-        viewport.host.environmentOverride = hosted
+        // The content has scroll views of its own.
+        hosted.defaultScrollAnchor = nil
         environment.scrollAnchorRegistry?.add(viewport)
+        viewport.registry = environment.scrollAnchorRegistry
+        viewport.defaultAnchor = environment.defaultScrollAnchor
+        viewport.host.environmentOverride = hosted
         viewport.flashesIndicatorsOnAppear = environment.flashScrollIndicatorsOnAppear
         viewport.axes = axes
         viewport.hasHorizontalScroller = showsIndicators && axes.contains(.horizontal)
@@ -136,6 +140,12 @@ private final class ScrollViewport<Content: View>: NSScrollView, ScrollAnchorVie
     private let clip = ScrollClipView(frame: .zero)
     private let document = ScrollDocumentView(frame: .zero)
     private var didFlashIndicators = false
+    weak var registry: ScrollAnchorRegistry?
+    var defaultAnchor: UnitPoint?
+    // Until something scrolls away from it.
+    private var isAtDefaultAnchor = true
+    // AppKit also scrolls when sizes change.
+    private var isLayingOut = false
     var flashesIndicatorsOnAppear = false {
         didSet {
             #if OPENSWIFTUI_DARLING
@@ -169,6 +179,27 @@ private final class ScrollViewport<Content: View>: NSScrollView, ScrollAnchorVie
         documentView = document
         #endif
         host.viewport = self
+        clip.didScroll = { [unowned self] in
+            guard !isLayingOut else { return }
+            isAtDefaultAnchor = clip.bounds.origin == defaultOffset
+            registry?.viewportDidScroll(self)
+        }
+    }
+
+    /// The offset that shows the content at the default anchor.
+    private var defaultOffset: CGPoint {
+        let anchor = defaultAnchor ?? .topLeading
+        return CGPoint(
+            x: (anchor.x * (document.frame.width - clip.bounds.width)).rounded(),
+            y: (anchor.y * (document.frame.height - clip.bounds.height)).rounded()
+        )
+    }
+
+    override func setFrameSize(_ newSize: NSSize) {
+        let wasLayingOut = isLayingOut
+        isLayingOut = true
+        defer { isLayingOut = wasLayingOut }
+        super.setFrameSize(newSize)
     }
 
     required init?(coder: NSCoder) { return nil }
@@ -191,6 +222,8 @@ private final class ScrollViewport<Content: View>: NSScrollView, ScrollAnchorVie
     }
 
     override func layout() {
+        isLayingOut = true
+        defer { isLayingOut = false }
         super.layout()
         let visible = clip.bounds.size
         if layoutDocument(in: visible) {
@@ -200,6 +233,10 @@ private final class ScrollViewport<Content: View>: NSScrollView, ScrollAnchorVie
             if tiled != visible {
                 _ = layoutDocument(in: tiled)
             }
+        }
+        if defaultAnchor != nil, isAtDefaultAnchor, clip.bounds.origin != defaultOffset {
+            clip.scrollProgrammatically(to: defaultOffset)
+            reflectScrolledClipView(clip)
         }
         flashIndicatorsAfterLayout()
     }
@@ -230,6 +267,14 @@ private final class ScrollViewport<Content: View>: NSScrollView, ScrollAnchorVie
             width: max(visible.width, contentSize.width),
             height: max(visible.height, contentSize.height)
         )
+        let alignment = defaultAnchor ?? .topLeading
+        let hostOrigin = CGPoint(
+            x: (alignment.x * (documentSize.width - contentSize.width)).rounded(),
+            y: (alignment.y * (documentSize.height - contentSize.height)).rounded()
+        )
+        if host.frame.origin != hostOrigin {
+            host.setFrameOrigin(hostOrigin)
+        }
         guard document.frame.size != documentSize else { return false }
         document.setFrameSize(documentSize)
         reflectScrolledClipView(clip)
@@ -257,7 +302,10 @@ private final class ScrollViewport<Content: View>: NSScrollView, ScrollAnchorVie
             offset, visibleSize: clip.bounds.size, contentSize: document.frame.size
         ))
         reflectScrolledClipView(clip)
+        isAtDefaultAnchor = clip.bounds.origin == defaultOffset
     }
+
+    var visibleContentRect: CGRect { clip.bounds }
 
     override func reflectScrolledClipView(_ clipView: NSClipView) {
         super.reflectScrolledClipView(clipView)
@@ -282,10 +330,14 @@ private final class ScrollDocumentView: NSView {
 
 private final class ScrollClipView: NSClipView {
     var allowsScrolling = true
+    var didScroll: (() -> Void)?
 
     override func scroll(to point: NSPoint) {
-        let target = allowsScrolling ? point : bounds.origin
-        super.scroll(to: target)
+        let origin = bounds.origin
+        super.scroll(to: allowsScrolling ? point : origin)
+        if bounds.origin != origin {
+            didScroll?()
+        }
     }
 
     // `scrollDisabled` only limits the user.

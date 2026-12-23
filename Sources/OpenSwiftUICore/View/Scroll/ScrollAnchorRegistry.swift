@@ -20,6 +20,8 @@ package protocol ScrollAnchorViewport: ScrollAnchorHost {
     func updateAnchorGraph()
     func scroll(to rect: CGRect, anchor: UnitPoint?)
     func scroll(toContentOffset offset: CGPoint)
+    /// The visible part of the content.
+    var visibleContentRect: CGRect { get }
 }
 
 /// Weak references to a dynamic layout container whose children may be scroll targets.
@@ -66,6 +68,8 @@ package final class ScrollAnchorRegistry {
     package weak var parent: ScrollAnchorRegistry?
     /// The graph of the reader. Its pending update may create the scroll view.
     package weak var readerGraph: ViewGraph?
+    /// Called when the user scrolled the first scroll view.
+    package var userDidScroll: (@MainActor (any ScrollAnchorViewport) -> Void)?
     private var viewports: [Viewport] = []
     private var requests: [Request] = []
 
@@ -101,6 +105,23 @@ package final class ScrollAnchorRegistry {
             viewport.scroll(toContentOffset: offset)
             return true
         }
+    }
+
+    /// Moves along the axes that have an offset.
+    package func scroll(toX x: CGFloat?, y: CGFloat?) {
+        enqueue { viewport in
+            let current = viewport.visibleContentRect.origin
+            viewport.scroll(toContentOffset: CGPoint(x: x ?? current.x, y: y ?? current.y))
+            return true
+        }
+    }
+
+    @MainActor
+    package func viewportDidScroll(_ viewport: any ScrollAnchorViewport) {
+        if viewports.lazy.compactMap(\.value).first === viewport {
+            userDidScroll?(viewport)
+        }
+        parent?.viewportDidScroll(viewport)
     }
 
     // The target may only exist after the pending update, for example a row appended
@@ -163,6 +184,42 @@ package final class ScrollAnchorRegistry {
 
     /// The frame, in the hosted content's coordinates, of the view identified by `id`.
     private func frame<ID>(of id: ID, in graph: ViewGraph) -> CGRect? where ID: Hashable {
+        firstResult(in: graph) { item, frame in
+            item.containsID(id) ? frame() : nil
+        }
+    }
+
+    /// The ID of a type whose view is nearest to the visible area, comparing the point at `anchor` of both.
+    // GUESS: without an anchor these are the leading top corners.
+    @MainActor
+    package func viewID<ID>(
+        ofType type: ID.Type,
+        nearest anchor: UnitPoint?,
+        in viewport: any ScrollAnchorViewport
+    ) -> (any Hashable & Sendable)? where ID: Hashable, ID: Sendable {
+        let anchor = anchor ?? .topLeading
+        func point(_ rect: CGRect) -> CGPoint {
+            CGPoint(x: rect.minX + anchor.x * rect.width, y: rect.minY + anchor.y * rect.height)
+        }
+        let target = point(viewport.visibleContentRect)
+        var nearest: (id: ID, distance: CGFloat)?
+        let _: Void? = firstResult(in: viewport.anchorGraph) { item, frame in
+            guard let id: ID = item.explicitID(for: type), let frame = frame() else { return nil }
+            let candidate = point(frame)
+            let distance = hypot(candidate.x - target.x, candidate.y - target.y)
+            if distance < nearest?.distance ?? .infinity {
+                nearest = (id, distance)
+            }
+            return nil
+        }
+        return nearest?.id
+    }
+
+    /// Goes through the views in the layout containers under this registry until `body` has a result.
+    private func firstResult<Result>(
+        in graph: ViewGraph,
+        _ body: (_ViewList_ID, () -> CGRect?) -> Result?
+    ) -> Result? {
         for container in graph.scrollAnchorContainers {
             guard let containerRegistry = container.environment.attribute?.value.scrollAnchorRegistry,
                   containerRegistry.isDescendant(of: self),
@@ -172,20 +229,23 @@ package final class ScrollAnchorRegistry {
             else { continue }
             let activeCount = info.items.count - info.unusedCount - info.removedCount
             for item in info.items.prefix(activeCount) {
-                guard item.id?.containsID(id) == true else { continue }
-                var frame = CGRect.null
-                for index in Int(item.precedingViewCount) ..< Int(item.count) where index < geometries.count {
-                    let geometry = geometries[index]
-                    var rect = CGRect(origin: .zero, size: geometry.dimensions.size.value)
-                    transform.appendPosition(geometry.origin)
-                    rect.convert(to: .global, transform: transform)
-                    frame = frame.union(rect)
+                guard let id = item.id else { continue }
+                let result = body(id) {
+                    var frame = CGRect.null
+                    for index in Int(item.precedingViewCount) ..< Int(item.count) where index < geometries.count {
+                        let geometry = geometries[index]
+                        var rect = CGRect(origin: .zero, size: geometry.dimensions.size.value)
+                        transform.appendPosition(geometry.origin)
+                        rect.convert(to: .global, transform: transform)
+                        frame = frame.union(rect)
+                    }
+                    guard !frame.isNull else { return nil }
+                    // Both points come from the same root transform, so the host's place in
+                    // the window cancels out.
+                    let root = graph.transform.convert(.localToSpace(.global), point: .zero)
+                    return frame.offsetBy(dx: -root.x, dy: -root.y)
                 }
-                guard !frame.isNull else { continue }
-                // Both points come from the same root transform, so the host's place in
-                // the window cancels out.
-                let root = graph.transform.convert(.localToSpace(.global), point: .zero)
-                return frame.offsetBy(dx: -root.x, dy: -root.y)
+                if let result { return result }
             }
         }
         return nil
