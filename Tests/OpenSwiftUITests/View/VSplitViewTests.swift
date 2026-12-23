@@ -104,7 +104,8 @@ struct VSplitViewTests {
         defer { fixture.window.close() }
         try fixture.drag(from: 153, by: 40, interrupted: true)
         #expect(fixture.frame(top).height == 190)
-        try fixture.drag(from: 193, by: 10)
+        // Not the point where the first drag stopped, so that heights from a drag that goes on give another result.
+        try fixture.drag(from: 195, by: 10)
         #expect(fixture.frame(top).height == 200)
         #expect(fixture.frame(bottom).height == 100)
     }
