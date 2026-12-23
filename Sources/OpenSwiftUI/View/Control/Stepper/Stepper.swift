@@ -67,20 +67,72 @@ extension Stepper where Label == Text {
         step: V.Stride = 1,
         onEditingChanged: @escaping (Bool) -> Void = { _ in }
     ) where V: Strideable {
+        self.init(title: Text(titleKey), value: value, in: bounds, step: step, onEditingChanged: onEditingChanged)
+    }
+
+    /// Creates a stepper with a string title that changes a value by `step` and keeps it in `bounds`. At an end of
+    /// the range, the direction that leaves it is disabled.
+    @_disfavoredOverload
+    public init<S, V>(
+        _ title: S,
+        value: Binding<V>,
+        in bounds: ClosedRange<V>,
+        step: V.Stride = 1,
+        onEditingChanged: @escaping (Bool) -> Void = { _ in }
+    ) where S: StringProtocol, V: Strideable {
+        self.init(title: Text(title), value: value, in: bounds, step: step, onEditingChanged: onEditingChanged)
+    }
+
+    private init<V>(
+        title: Text,
+        value: Binding<V>,
+        in bounds: ClosedRange<V>,
+        step: V.Stride,
+        onEditingChanged: @escaping (Bool) -> Void
+    ) where V: Strideable {
         // GUESS: a step that would leave the range stops at its end.
-        func change(by step: V.Stride) -> (() -> Void)? {
+        // The value is read again on a click, because it can change before the next render.
+        func change(up: Bool) -> (() -> Void)? {
             let current = value.wrappedValue
-            let next = min(max(current.advanced(by: step), bounds.lowerBound), bounds.upperBound)
-            guard next != current else { return nil }
-            return { value.wrappedValue = next }
+            guard up ? current < bounds.upperBound : current > bounds.lowerBound else { return nil }
+            return {
+                if let next = steppedValue(value.wrappedValue, by: step, in: bounds, up: up) {
+                    value.wrappedValue = next
+                }
+            }
         }
         self.init(
-            titleKey,
-            onIncrement: change(by: step),
-            onDecrement: change(by: -step),
+            label: { title },
+            onIncrement: change(up: true),
+            onDecrement: change(up: false),
             onEditingChanged: onEditingChanged
         )
     }
+}
+
+/// The value one step up or down and inside `bounds`, or `nil` when it is already at or beyond that end.
+/// No arithmetic reaches past the end, where integers trap.
+private func steppedValue<V: Strideable>(_ value: V, by step: V.Stride, in bounds: ClosedRange<V>, up: Bool) -> V? {
+    if up {
+        guard value < bounds.upperBound else { return nil }
+        if strideFits(from: value, to: bounds.upperBound), value.distance(to: bounds.upperBound) <= step { return bounds.upperBound }
+        return max(value.advanced(by: step), bounds.lowerBound)
+    } else {
+        guard value > bounds.lowerBound else { return nil }
+        if strideFits(from: bounds.lowerBound, to: value), value.distance(to: bounds.lowerBound) >= -step { return bounds.lowerBound }
+        return min(value.advanced(by: -step), bounds.upperBound)
+    }
+}
+
+/// Whether `V.Stride` can hold the distance from `low` up to `high`. `distance(to:)` traps when it cannot, as from 0 to
+/// `UInt.max`; such a gap is longer than any step.
+private func strideFits<V: Strideable>(from low: V, to high: V) -> Bool {
+    func fits<T: FixedWidthInteger>(_ low: T) -> Bool {
+        let gap = T.Magnitude(truncatingIfNeeded: high as! T) &- T.Magnitude(truncatingIfNeeded: low)
+        return T.Stride(exactly: gap) != nil
+    }
+    guard let integer = low as? any FixedWidthInteger else { return true }
+    return fits(integer)
 }
 
 private struct AppKitStepper: NSViewRepresentable {
