@@ -6,6 +6,7 @@
 import AppKit
 import Foundation
 import OpenSwiftUI
+@_spi(ForOpenSwiftUIOnly)
 import OpenSwiftUICore
 import Testing
 
