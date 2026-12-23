@@ -51,8 +51,10 @@ extension AccessibilityAttachment {
         result.value = value ?? .joining(children.compactMap(\.value))
         var hasDefault = actions.contains { $0.name == nil }
         for child in children {
-            // GUESS: an element has one menu and one adjustment, so the first child that has one gives it.
+            // GUESS: an element has one action of each of these kinds, so the first child that has one gives it.
             result.showMenu = result.showMenu ?? child.showMenu
+            result.escape = result.escape ?? child.escape
+            result.delete = result.delete ?? child.delete
             result.adjust = result.adjust ?? child.adjust
             result.focusRequests += child.focusRequests
             for var action in child.actions {

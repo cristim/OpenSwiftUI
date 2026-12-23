@@ -4,7 +4,7 @@
 
 #if os(macOS)
 import AppKit
-import OpenSwiftUI
+@testable import OpenSwiftUI
 import OpenSwiftUITestsSupport
 import Testing
 
@@ -34,12 +34,36 @@ private final class Harness {
     func close() { window.close() }
 }
 
+/// State changes and announcements are delivered by later turns of the main loop.
+@MainActor
+private func waitForAccessibilityFocus(_ harness: Harness, until condition: () -> Bool) async throws {
+    let deadline = Date(timeIntervalSinceNow: 5)
+    while !condition(), Date() < deadline {
+        harness.host.layoutSubtreeIfNeeded()
+        try await Task.sleep(nanoseconds: 10_000_000)
+    }
+    #expect(condition())
+}
+
+/// Records the labels of the elements that are announced as focused.
+@MainActor
+private final class FocusAnnouncements {
+    var labels: [String] = []
+    private let post = postAccessibilityFocusNotification
+
+    init() {
+        postAccessibilityFocusNotification = { [weak self] in self?.labels.append($0.accessibilityLabel() ?? "") }
+    }
+
+    func restore() { postAccessibilityFocusNotification = post }
+}
+
 private let press = #selector(NSAccessibilityElement.accessibilityPerformPress)
 private let menu = #selector(NSAccessibilityElement.accessibilityPerformShowMenu)
 private let increment = #selector(NSAccessibilityElement.accessibilityPerformIncrement)
 
 @MainActor
-@Suite(.tags(.aigc))
+@Suite(.serialized, .tags(.aigc))
 struct AppKitAccessibilityActionTests {
     private var box: some View {
         Color.red.frame(width: 40, height: 20)
@@ -77,6 +101,39 @@ struct AppKitAccessibilityActionTests {
     }
 
     @Test
+    func escapeAndDeleteReachTheirHandlers() throws {
+        var performed: [String] = []
+        let harness = Harness(
+            box.accessibilityAction(.escape) { performed.append("escape") }
+                .accessibilityAction(.delete) { performed.append("delete") }
+        )
+        defer { harness.close() }
+        #expect(harness.elements.count == 1)
+        let element = try #require(harness.elements.first)
+        #expect(!element.isAccessibilitySelectorAllowed(press))
+        let cancelled = element.accessibilityPerformCancel()
+        let deleted = element.accessibilityPerformDelete()
+        #expect(cancelled && deleted)
+        #expect(performed == ["escape", "delete"])
+    }
+
+    @Test
+    func namedActionsAreListedOuterFirstHoweverTheyAreAttached() throws {
+        let first = String("First"), second = String("Second")
+        // A String chains on the attachment of the previous modifier, a key makes its own.
+        let chained = Harness(box.accessibilityLabel("Box").accessibilityAction(named: first) {}
+            .accessibilityAction(named: second) {})
+        defer { chained.close() }
+        let separate = Harness(box.accessibilityAction(named: "First") {}.accessibilityAction(named: "Second") {})
+        defer { separate.close() }
+        for harness in [chained, separate] {
+            let element = try #require(harness.elements.first)
+            let actions = try #require(element.accessibilityCustomActions())
+            #expect(actions.map(\.name) == ["Second", "First"])
+        }
+    }
+
+    @Test
     func adjustingTellsTheDirection() throws {
         var directions: [AccessibilityAdjustmentDirection] = []
         let harness = Harness(
@@ -96,10 +153,12 @@ struct AppKitAccessibilityActionTests {
         @AccessibilityFocusState var first: Bool
         @AccessibilityFocusState var second: Bool
         var report: (Bool, Bool) -> Void
+        var focusFirst: (@escaping () -> Void) -> Void = { _ in }
         var focusSecond: (@escaping () -> Void) -> Void
 
         var body: some View {
             report(first, second)
+            focusFirst { first = true }
             focusSecond { second = true }
             return VStack {
                 Color.red.frame(width: 40, height: 20).accessibilityLabel("First").accessibilityFocused($first)
@@ -109,7 +168,7 @@ struct AppKitAccessibilityActionTests {
     }
 
     @Test
-    func theFocusOfTheAssistiveTechnologyReachesTheState() throws {
+    func theFocusOfTheAssistiveTechnologyReachesTheState() async throws {
         var state: [Bool] = []
         let harness = Harness(TwoFields(report: { state = [$0, $1] }, focusSecond: { _ in }))
         defer { harness.close() }
@@ -118,16 +177,16 @@ struct AppKitAccessibilityActionTests {
 
         try #require(harness.elements.first).setAccessibilityFocused(true)
         #expect(harness.elements.map { $0.isAccessibilityFocused() } == [true, false])
-        #expect(state == [true, false])
+        try await waitForAccessibilityFocus(harness) { state == [true, false] }
 
         // The states are separate, and only one view can have the focus.
         try #require(harness.elements.last).setAccessibilityFocused(true)
         #expect(harness.elements.map { $0.isAccessibilityFocused() } == [false, true])
-        #expect(state == [false, true])
+        try await waitForAccessibilityFocus(harness) { state == [false, true] }
 
         try #require(harness.elements.last).setAccessibilityFocused(false)
         #expect(harness.elements.map { $0.isAccessibilityFocused() } == [false, false])
-        #expect(state == [false, false])
+        try await waitForAccessibilityFocus(harness) { state == [false, false] }
     }
 
     @Test
@@ -155,17 +214,114 @@ struct AppKitAccessibilityActionTests {
     }
 
     @Test
-    func oneStateNamesTheFocusedView() throws {
+    func oneStateNamesTheFocusedView() async throws {
         var focus: String?
         let harness = Harness(Choice(report: { focus = $0 }))
         defer { harness.close() }
         #expect(harness.elements.count == 2)
         try #require(harness.elements.last).setAccessibilityFocused(true)
         #expect(harness.elements.count == 2)
-        #expect(focus == "b")
+        try await waitForAccessibilityFocus(harness) { focus == "b" }
         try #require(harness.elements.first).setAccessibilityFocused(true)
         #expect(harness.elements.map { $0.isAccessibilityFocused() } == [true, false])
-        #expect(focus == "a")
+        try await waitForAccessibilityFocus(harness) { focus == "a" }
+    }
+
+    private struct Removable: View {
+        @AccessibilityFocusState var focus: Bool
+        @State var shown = false
+        var controls: (_ read: @escaping () -> Bool, _ set: @escaping (Bool, Bool) -> Void) -> Void
+
+        var body: some View {
+            controls({ focus }, { focus = $0; shown = $1 })
+            return VStack {
+                if shown {
+                    Color.red.frame(width: 40, height: 20).accessibilityLabel("Late").accessibilityFocused($focus)
+                }
+            }
+        }
+    }
+
+    @Test
+    func aViewInsertedWithTheRequestIsFocusedAndRemovingItResetsTheState() async throws {
+        let announcements = FocusAnnouncements()
+        defer { announcements.restore() }
+        var read: () -> Bool = { false }
+        var set: (Bool, Bool) -> Void = { _, _ in }
+        let harness = Harness(Removable(controls: { read = $0; set = $1 }))
+        defer { harness.close() }
+        #expect(harness.elements.isEmpty)
+
+        set(true, true)
+        try await waitForAccessibilityFocus(harness) { announcements.labels.contains("Late") }
+        #expect(read())
+
+        set(true, false)
+        try await waitForAccessibilityFocus(harness) { !read() }
+    }
+
+    @Test
+    func aSecondStateSetInCodeClearsTheFirst() async throws {
+        let announcements = FocusAnnouncements()
+        defer { announcements.restore() }
+        var state: [Bool] = []
+        var focusFirst: () -> Void = {}
+        var focusSecond: () -> Void = {}
+        let harness = Harness(TwoFields(
+            report: { state = [$0, $1] },
+            focusFirst: { focusFirst = $0 },
+            focusSecond: { focusSecond = $0 }
+        ))
+        defer { harness.close() }
+
+        focusFirst()
+        try await waitForAccessibilityFocus(harness) { announcements.labels.last == "First" }
+        focusSecond()
+        try await waitForAccessibilityFocus(harness) {
+            announcements.labels.last == "Second" && state == [false, true]
+        }
+        #expect(harness.elements.map { $0.isAccessibilityFocused() } == [false, true])
+    }
+
+    private struct TwoHosts: View {
+        @AccessibilityFocusState var focus: String?
+        var controls: (_ read: @escaping () -> String?, _ set: @escaping (String?) -> Void) -> Void
+
+        var body: some View {
+            controls({ focus }, { focus = $0 })
+            return VStack {
+                Color.red.frame(width: 40, height: 20)
+                    .accessibilityLabel("Outer").accessibilityFocused($focus, equals: "outer")
+                ScrollView {
+                    Color.red.frame(width: 40, height: 20)
+                        .accessibilityLabel("Inner").accessibilityFocused($focus, equals: "inner")
+                }
+            }
+        }
+    }
+
+    @Test
+    func theFocusMovesBetweenHostingViews() async throws {
+        let announcements = FocusAnnouncements()
+        defer { announcements.restore() }
+        var read: () -> String? = { nil }
+        var set: (String?) -> Void = { _ in }
+        let harness = Harness(TwoHosts(controls: { read = $0; set = $1 }))
+        defer { harness.close() }
+
+        func element(_ label: String, in view: NSView) -> NSAccessibilityElement? {
+            let own = (view.accessibilityChildren() ?? []).lazy.compactMap { $0 as? NSAccessibilityElement }
+            return own.first { $0.accessibilityLabel() == label }
+                ?? view.subviews.lazy.compactMap { element(label, in: $0) }.first
+        }
+        try await waitForAccessibilityFocus(harness) { element("Inner", in: harness.host) != nil }
+
+        set("inner")
+        try await waitForAccessibilityFocus(harness) { announcements.labels.last == "Inner" }
+        try #require(element("Outer", in: harness.host)).setAccessibilityFocused(true)
+        #expect(read() == "outer")
+        try #require(element("Inner", in: harness.host)).setAccessibilityFocused(true)
+        #expect(read() == "inner")
     }
 }
 #endif

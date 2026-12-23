@@ -39,8 +39,10 @@ public struct FocusState<Value>: DynamicProperty where Value: Hashable {
                 location: ObjectIdentifier(location),
                 value: AnyHashable(value),
                 requested: wrappedValue == value,
-                matches: { location.get() == value },
-                update: { focused in
+                // Weak, because requests are remembered after their view is gone.
+                matches: { [weak location] in location?.get() == value },
+                update: { [weak location] focused in
+                    guard let location else { return }
                     if focused {
                         location.set(value, transaction: Transaction())
                     } else if location.get() == value {

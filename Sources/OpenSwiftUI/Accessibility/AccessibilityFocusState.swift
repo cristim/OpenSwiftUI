@@ -8,8 +8,10 @@ public import OpenSwiftUICore
 ///
 /// GUESS: the stored properties. Their names and order on macOS are not documented.
 @available(OpenSwiftUI_v3_0, *)
+@frozen
 @propertyWrapper
 public struct AccessibilityFocusState<Value>: DynamicProperty where Value: Hashable {
+    @frozen
     @propertyWrapper
     public struct Binding {
         fileprivate var focus: FocusState<Value>.Binding
@@ -58,11 +60,25 @@ extension View {
     }
 
     nonisolated private func accessibilityFocus(_ request: FocusRequest?) -> some View {
-        attaching(AccessibilityAttachment(focusRequests: request.map { [$0] } ?? []))
-            .onChange(of: request?.requested ?? false) { requested in
-                #if os(macOS)
-                if requested, let request { announceAccessibilityFocus(request) }
-                #endif
-            }
+        let observed = ObservedFocusRequest(
+            location: request?.location, value: request?.value, requested: request?.requested ?? false
+        )
+        let announce = {
+            #if os(macOS)
+            if let request, request.requested { announceAccessibilityFocus(request) }
+            #endif
+        }
+        // onChange(of:initial:) needs v5. This is what it is made of, and it runs the closure of the new view.
+        return attaching(AccessibilityAttachment(focusRequests: request.map { [$0] } ?? []))
+            .modifier(_ValueActionModifier2(value: observed) { _, _ in announce() })
+            // The update does nothing unless the state still names this view.
+            .modifier(_AppearanceActionModifier(appear: announce, disappear: { request?.update(false) }))
     }
+}
+
+/// What tells that a view has to move the focus: its target can change together with the state.
+private struct ObservedFocusRequest: Equatable {
+    var location: ObjectIdentifier?
+    var value: AnyHashable?
+    var requested: Bool
 }
