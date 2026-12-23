@@ -226,6 +226,9 @@ struct DragTests {
 
     @Test
     func clickAsksForNothingAndAMovedPressAsksOnce() async throws {
+        let forced = Semantics.forced.sdk
+        Semantics.forced.sdk = .v6
+        defer { Semantics.forced.sdk = forced }
         let counter = Counter()
         let host = NSHostingView(
             rootView: Color.red
@@ -257,6 +260,9 @@ struct DragTests {
 
     @Test
     func pressThatASessionTookDoesNotEatTheNextClick() async throws {
+        let forced = Semantics.forced.sdk
+        Semantics.forced.sdk = .v6
+        defer { Semantics.forced.sdk = forced }
         let counter = Counter()
         let host = NSHostingView(
             rootView: Color.red
