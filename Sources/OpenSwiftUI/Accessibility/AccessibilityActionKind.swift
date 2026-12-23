@@ -51,8 +51,15 @@ public struct AccessibilityActionKind: Equatable, Sendable {
         case .delete:
             attachment.delete = handler
         case let .named(name):
-            attachment.actions.append(.init(name: .text(name), handler: handler))
+            attachment.addNamedAction(.text(name), handler: handler)
         }
+    }
+}
+
+extension AccessibilityAttachment {
+    // GUESS: the action attached last is listed first, as when separate attachments are merged.
+    fileprivate mutating func addNamedAction(_ name: Label, handler: @escaping () -> Void) {
+        actions.insert(.init(name: name, handler: handler), at: 0)
     }
 }
 
@@ -97,6 +104,6 @@ extension ModifiedContent where Modifier == AccessibilityAttachmentModifier {
         named name: S,
         _ handler: @escaping () -> Void
     ) -> Self {
-        updatingAttachment { $0.actions.append(.init(name: .verbatim(String(name)), handler: handler)) }
+        updatingAttachment { $0.addNamedAction(.verbatim(String(name)), handler: handler) }
     }
 }

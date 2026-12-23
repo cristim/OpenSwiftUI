@@ -118,6 +118,22 @@ struct AppKitAccessibilityActionTests {
     }
 
     @Test
+    func namedActionsAreListedOuterFirstHoweverTheyAreAttached() throws {
+        let first = String("First"), second = String("Second")
+        // A String chains on the attachment of the previous modifier, a key makes its own.
+        let chained = Harness(box.accessibilityLabel("Box").accessibilityAction(named: first) {}
+            .accessibilityAction(named: second) {})
+        defer { chained.close() }
+        let separate = Harness(box.accessibilityAction(named: "First") {}.accessibilityAction(named: "Second") {})
+        defer { separate.close() }
+        for harness in [chained, separate] {
+            let element = try #require(harness.elements.first)
+            let actions = try #require(element.accessibilityCustomActions())
+            #expect(actions.map(\.name) == ["Second", "First"])
+        }
+    }
+
+    @Test
     func adjustingTellsTheDirection() throws {
         var directions: [AccessibilityAdjustmentDirection] = []
         let harness = Harness(
