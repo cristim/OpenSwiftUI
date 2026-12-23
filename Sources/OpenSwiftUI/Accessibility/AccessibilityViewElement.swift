@@ -107,6 +107,11 @@ final class AccessibilityViewElement: NSAccessibilityElement {
     #endif
 }
 
+/// Tests replace it, because they cannot observe a posted notification.
+@MainActor var postAccessibilityFocusNotification: (AccessibilityViewElement) -> Void = {
+    NSAccessibility.post(element: $0, notification: .focusedUIElementChanged)
+}
+
 /// Tells assistive technologies to move to the element that follows `request`.
 func announceAccessibilityFocus(_ request: FocusRequest) {
     // The view graph is still updating here, and finding the element reads it.
@@ -116,7 +121,7 @@ func announceAccessibilityFocus(_ request: FocusRequest) {
             guard let content = window.contentView, let element = focusedElement(in: content, for: request) else {
                 continue
             }
-            NSAccessibility.post(element: element, notification: .focusedUIElementChanged)
+            postAccessibilityFocusNotification(element)
             return
         }
     }

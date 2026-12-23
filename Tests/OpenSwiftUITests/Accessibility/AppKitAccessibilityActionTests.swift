@@ -4,7 +4,7 @@
 
 #if os(macOS)
 import AppKit
-import OpenSwiftUI
+@testable import OpenSwiftUI
 import OpenSwiftUITestsSupport
 import Testing
 
@@ -34,12 +34,36 @@ private final class Harness {
     func close() { window.close() }
 }
 
+/// State changes and announcements are delivered by later turns of the main loop.
+@MainActor
+private func waitForAccessibilityFocus(_ harness: Harness, until condition: () -> Bool) async throws {
+    let deadline = Date(timeIntervalSinceNow: 5)
+    while !condition(), Date() < deadline {
+        harness.host.layoutSubtreeIfNeeded()
+        try await Task.sleep(nanoseconds: 10_000_000)
+    }
+    #expect(condition())
+}
+
+/// Records the labels of the elements that are announced as focused.
+@MainActor
+private final class FocusAnnouncements {
+    var labels: [String] = []
+    private let post = postAccessibilityFocusNotification
+
+    init() {
+        postAccessibilityFocusNotification = { [weak self] in self?.labels.append($0.accessibilityLabel() ?? "") }
+    }
+
+    func restore() { postAccessibilityFocusNotification = post }
+}
+
 private let press = #selector(NSAccessibilityElement.accessibilityPerformPress)
 private let menu = #selector(NSAccessibilityElement.accessibilityPerformShowMenu)
 private let increment = #selector(NSAccessibilityElement.accessibilityPerformIncrement)
 
 @MainActor
-@Suite(.tags(.aigc))
+@Suite(.serialized, .tags(.aigc))
 struct AppKitAccessibilityActionTests {
     private var box: some View {
         Color.red.frame(width: 40, height: 20)
@@ -166,6 +190,39 @@ struct AppKitAccessibilityActionTests {
         try #require(harness.elements.first).setAccessibilityFocused(true)
         #expect(harness.elements.map { $0.isAccessibilityFocused() } == [true, false])
         #expect(focus == "a")
+    }
+
+    private struct Removable: View {
+        @AccessibilityFocusState var focus: Bool
+        @State var shown = false
+        var controls: (_ read: @escaping () -> Bool, _ set: @escaping (Bool, Bool) -> Void) -> Void
+
+        var body: some View {
+            controls({ focus }, { focus = $0; shown = $1 })
+            return VStack {
+                if shown {
+                    Color.red.frame(width: 40, height: 20).accessibilityLabel("Late").accessibilityFocused($focus)
+                }
+            }
+        }
+    }
+
+    @Test
+    func aViewInsertedWithTheRequestIsFocusedAndRemovingItResetsTheState() async throws {
+        let announcements = FocusAnnouncements()
+        defer { announcements.restore() }
+        var read: () -> Bool = { false }
+        var set: (Bool, Bool) -> Void = { _, _ in }
+        let harness = Harness(Removable(controls: { read = $0; set = $1 }))
+        defer { harness.close() }
+        #expect(harness.elements.isEmpty)
+
+        set(true, true)
+        try await waitForAccessibilityFocus(harness) { announcements.labels.contains("Late") }
+        #expect(read())
+
+        set(true, false)
+        try await waitForAccessibilityFocus(harness) { !read() }
     }
 }
 #endif
