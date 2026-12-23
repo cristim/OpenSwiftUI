@@ -143,6 +143,38 @@ struct PropertyListTests {
         """#)
     }
 
+    private final class Token {}
+
+    private struct TokenKey: PropertyKey {
+        static var defaultValue: Token? { nil }
+        static func valuesEqual(_ lhs: Token?, _ rhs: Token?) -> Bool { lhs === rhs }
+    }
+
+    // 600 elements do not fit the stack buffer that the graph library uses for short lists.
+    @Test(arguments: [1, 3, 600])
+    func mergingListsWithACommonTailKeepsNothingAlive(count: Int) {
+        weak var token: Token?
+        do {
+            var common = PropertyList()
+            common[BoolKey.self] = !BoolKey.defaultValue
+            var plist1 = common
+            plist1[IntKey.self] = 42
+            var plist2 = common
+            let value = Token()
+            token = value
+            plist2[TokenKey.self] = value
+            for index in 1 ..< count {
+                plist2[StringKey.self] = "\(index)"
+            }
+            plist1.merge(plist2)
+            #expect(plist1[TokenKey.self] === value)
+            #expect(plist1[IntKey.self] == 42)
+            #expect(plist1[BoolKey.self] == !BoolKey.defaultValue)
+            #expect(plist1[StringKey.self] == (count > 1 ? "\(count - 1)" : StringKey.defaultValue))
+        }
+        #expect(token == nil)
+    }
+
     @Test
     func mayNotBeEqualDoesNotMutateIgnoredTypes() {
         var plist1 = PropertyList()

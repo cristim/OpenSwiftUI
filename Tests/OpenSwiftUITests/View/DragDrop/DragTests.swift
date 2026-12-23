@@ -27,8 +27,10 @@ private final class Fixture {
         window.isReleasedWhenClosed = false
         window.contentView?.addSubview(view)
         source.view = view
-        source.isButtonDown = { [unowned self] in isButtonDown }
-        source.beginSession = { [unowned self] _, items, _, _ in
+        // A load may finish after the test that began it.
+        source.isButtonDown = { [weak self] in self?.isButtonDown ?? false }
+        source.beginSession = { [weak self] _, items, _, _ in
+            guard let self else { return false }
             sessions.append(items)
             return true
         }
