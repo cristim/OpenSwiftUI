@@ -70,7 +70,11 @@ extension EnvironmentValues {
             get: { PresentationMode(isPresented: isPresented) },
             set: { mode in
                 guard isPresented, !mode.isPresented else { return }
-                MainActor.assumeIsolated { dismiss() }
+                if Thread.isMainThread {
+                    MainActor.assumeIsolated { dismiss() }
+                } else {
+                    DispatchQueue.main.async { dismiss() }
+                }
             }
         )
     }
@@ -250,15 +254,11 @@ nonisolated private struct SheetHost<Content: View>: NSViewRepresentable {
             let ideal = host.idealSize()
             guard #available(OpenSwiftUI_v6_0, *),
                   let sizing = host.preferenceValue(PresentationSizingKey.self) else { return ideal }
-            // The hosting view otherwise limits the window to the sizes its content allows.
-            host.sizingOptions = []
-            sheet.contentMinSize = .zero
-            sheet.contentMaxSize = CGSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
             let root = PresentationSizingRoot { proposal in
                 host.sizeThatFits(_ProposedSize(width: proposal.width, height: proposal.height))
             }
-            return sizing.proposedSize(for: root, context: PresentationSizingContext())
-                .replacingUnspecifiedDimensions(by: ideal)
+            // The sizing chooses what the content is offered, and the sheet takes the size of the content.
+            return root.sizeThatFits(sizing.proposedSize(for: root, context: PresentationSizingContext()))
         }
 
         private func updateEnvironment(_ environment: EnvironmentValues) {

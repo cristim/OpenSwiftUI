@@ -60,6 +60,17 @@ private struct WideSizing: PresentationSizing {
     }
 }
 
+@available(macOS 15.0, *)
+private struct NarrowSizing: PresentationSizing {
+    func proposedSize(for root: PresentationSizingRoot, context: PresentationSizingContext) -> ProposedViewSize {
+        ProposedViewSize(width: 200, height: nil)
+    }
+}
+
+private struct UncheckedMode: @unchecked Sendable {
+    let binding: Binding<PresentationMode>
+}
+
 @MainActor
 @Suite(.serialized)
 struct AppKitPresentationTests {
@@ -102,12 +113,44 @@ struct AppKitPresentationTests {
 
     @Test
     @available(macOS 15.0, *)
-    func customSizingDecidesAndMissingLengthsAreIdeal() async throws {
-        let content = Color.blue.sheet(isPresented: Model().binding) {
-            VStack { Color.red.frame(width: 120, height: 80).presentationSizing(WideSizing()) }
+    func aSizingProposesASizeToTheContent() async throws {
+        let flexible = Color.blue.sheet(isPresented: Model().binding) {
+            Color.red.frame(minWidth: 10, idealWidth: 120, maxWidth: .infinity).frame(height: 80)
+                .presentationSizing(WideSizing())
         }
-        try await withSheet(content) { _, sheet in
+        try await withSheet(flexible) { _, sheet in
             #expect(sheet.contentView?.frame.size == CGSize(width: 240, height: 80))
+        }
+        let fixed = Color.blue.sheet(isPresented: Model().binding) {
+            Color.red.frame(width: 120, height: 80).presentationSizing(WideSizing())
+        }
+        try await withSheet(fixed) { _, sheet in
+            #expect(sheet.contentView?.frame.size == CGSize(width: 120, height: 80))
+        }
+    }
+
+    @Test
+    @available(macOS 15.0, *)
+    func textWrapsInTheProposedWidth() async throws {
+        let text = Text(verbatim: Array(repeating: "word", count: 60).joined(separator: " "))
+        let line = NSHostingView(rootView: text.fixedSize()).fittingSize
+        let content = Color.blue.sheet(isPresented: Model().binding) { text.presentationSizing(NarrowSizing()) }
+        try await withSheet(content) { _, sheet in
+            let size = try #require(sheet.contentView?.frame.size)
+            #expect(size.width <= 200)
+            #expect(size.height > line.height * 3)
+        }
+    }
+
+    @Test
+    func aBackgroundThreadCanDismiss() async throws {
+        let model = Model()
+        let content = Color.blue.sheet(isPresented: model.binding) { ModeReader(model: model) }
+        try await withSheet(content) { window, _ in
+            let mode = UncheckedMode(binding: try #require(model.modes.last))
+            await Task.detached { mode.binding.wrappedValue.dismiss() }.value
+            try await wait { window.attachedSheet == nil && !model.isPresented }
+            #expect(window.attachedSheet == nil)
         }
     }
 }
