@@ -1472,7 +1472,7 @@ public struct LayoutSubviews: Equatable, RandomAccessCollection, Sendable {
 
     /// Gets the subview proxies in the specified range.
     public subscript(bounds: Range<Int>) -> LayoutSubviews {
-        selecting(indices: indices)
+        selecting(indices: bounds)
     }
 
     /// Gets the subview proxies with the specified indicies.
