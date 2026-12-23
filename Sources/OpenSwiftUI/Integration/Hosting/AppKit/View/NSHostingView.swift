@@ -35,14 +35,15 @@ import COpenSwiftUI
 @available(watchOS, unavailable)
 @available(visionOS, unavailable)
 open class NSHostingView<Content>: NSView, XcodeViewDebugDataProvider, AccessibilityFocusHost where Content: View {
-    var accessibilityTree: AccessibilityAttachment.Tree {
+    @MainActor var accessibilityTree: AccessibilityAttachment.Tree {
         preferenceValue(AccessibilityAttachment.Key.self)
     }
 
     open override func accessibilityChildren() -> [Any]? {
         let platformChildren = super.accessibilityChildren()
         guard let window else { return platformChildren }
-        let elements = makeAccessibilityElements(in: accessibilityTree.merged(), window: window, parent: self)
+        let tree = preferenceValue(AccessibilityAttachment.Key.self)
+        let elements = makeAccessibilityElements(in: tree.merged(), window: window, parent: self)
         guard !elements.isEmpty else { return platformChildren }
         return (platformChildren ?? []) + elements
     }
