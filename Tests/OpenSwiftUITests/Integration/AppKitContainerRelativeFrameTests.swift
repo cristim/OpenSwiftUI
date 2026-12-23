@@ -101,6 +101,25 @@ struct AppKitContainerRelativeFrameTests {
 
     @Test
     @available(macOS 14.0, *)
+    func measuringDoesNotChangeTheFrame() {
+        _ = NSApplication.shared
+        let controller = NSHostingController(rootView: ScrollView(showsIndicators: false) {
+            Color.red.containerRelativeFrame(.horizontal).frame(height: 50).background { Probe(view: probe) }
+        })
+        controller.sizingOptions = []
+        let window = NSWindow(contentViewController: controller)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        window.setContentSize(CGSize(width: 300, height: 200))
+        layout(window)
+        #expect(probe.frame.width == 300)
+        #expect(controller.sizeThatFits(in: CGSize(width: 100, height: 100)) == CGSize(width: 100, height: 100))
+        layout(window)
+        #expect(probe.frame.width == 300)
+    }
+
+    @Test
+    @available(macOS 14.0, *)
     func theFrameFollowsTheContainer() {
         let content = ScrollView(showsIndicators: false) {
             Color.red.containerRelativeFrame([.horizontal, .vertical]).background { Probe(view: probe) }

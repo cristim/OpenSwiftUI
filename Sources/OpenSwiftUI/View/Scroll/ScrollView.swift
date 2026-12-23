@@ -169,11 +169,15 @@ private final class ScrollViewport<Content: View>: NSScrollView {
         let proposedWidth = width.flatMap { $0.isFinite ? $0 : nil }
         let proposedHeight = height.flatMap { $0.isFinite ? $0 : nil }
         // The parent asks before the first layout, and before layout() after a resize.
-        let known = host.visibleContainerSize ?? .zero
+        let known = host.visibleContainerSize
         host.visibleContainerSize = CGSize(
-            width: proposedWidth ?? known.width,
-            height: proposedHeight ?? known.height
+            width: proposedWidth ?? known?.width ?? 0,
+            height: proposedHeight ?? known?.height ?? 0
         )
+        defer {
+            // Measuring does not change what is on screen.
+            if let known { host.visibleContainerSize = known }
+        }
         let measured = measure(width: proposedWidth, height: proposedHeight)
         return CGSize(
             width: proposedWidth ?? measured.width,
