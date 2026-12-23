@@ -48,6 +48,41 @@ struct MutableCollectionExtensionTests {
         #expect(array.isEmpty)
     }
 
+    // MARK: - move(fromOffsets:toOffset:)
+
+    @Test(arguments: [
+        ([0], 3, [2, 3, 1, 4, 5]),
+        ([4], 0, [5, 1, 2, 3, 4]),
+        ([1, 3], 0, [2, 4, 1, 3, 5]),
+        ([0, 2], 5, [2, 4, 5, 1, 3]),
+        ([0, 4], 2, [2, 1, 5, 3, 4]),
+        ([2], 2, [1, 2, 3, 4, 5]),
+        ([2], 3, [1, 2, 3, 4, 5]),
+        ([1, 2, 3], 1, [1, 2, 3, 4, 5]),
+    ])
+    func moveFromOffsets(source: [Int], destination: Int, expected: [Int]) {
+        var array = [1, 2, 3, 4, 5]
+        array.move(fromOffsets: IndexSet(source), toOffset: destination)
+        #expect(array == expected)
+    }
+
+    @Test
+    func moveFromOffsetsIgnoresDestinationOutOfRange() {
+        var array = [1, 2, 3]
+        array.move(fromOffsets: IndexSet([0]), toOffset: 4)
+        #expect(array == [1, 2, 3])
+    }
+
+    // A collection that is mutable but not range-replaceable: SwiftUI declares the method on every MutableCollection.
+    @Test
+    func moveFromOffsetsInFixedSizeBuffer() {
+        var storage = [1, 2, 3, 4, 5, 6]
+        storage.withUnsafeMutableBufferPointer { buffer in
+            buffer.move(fromOffsets: IndexSet([1, 4]), toOffset: 6)
+        }
+        #expect(storage == [1, 3, 4, 6, 2, 5])
+    }
+
     // MARK: - _remove(atOffsets:)
 
     @Test
