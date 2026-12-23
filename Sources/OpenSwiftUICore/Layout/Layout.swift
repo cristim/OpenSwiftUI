@@ -1658,7 +1658,7 @@ public struct LayoutSubview: Equatable {
     /// to construct a new instance that's suitable for the subviews' container.
     /// See ``Layout/spacing(subviews:cache:)``.
     public var spacing: ViewSpacing {
-        ViewSpacing(proxy.spacing())
+        ViewSpacing(proxy.spacing(), layoutDirection: containerLayoutDirection)
     }
 
     /// Assigns a position and proposed size to the subview.

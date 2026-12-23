@@ -6,6 +6,8 @@
 import AppKit
 import Foundation
 import OpenSwiftUI
+@_spi(ForOpenSwiftUIOnly)
+import OpenSwiftUICore
 import Testing
 
 @MainActor
@@ -22,6 +24,13 @@ private func stackItem(_ name: String, width: CGFloat, log: StackFrameLog) -> so
         .background(GeometryReader { proxy in
             stackItemRecorder(name, proxy: proxy, log: log)
         })
+}
+
+private func stackItemSpacing(left: CGFloat, right: CGFloat) -> Spacing {
+    Spacing(minima: [
+        .init(category: nil, edge: .left): .distance(left),
+        .init(category: nil, edge: .right): .distance(right),
+    ])
 }
 
 @MainActor
@@ -65,6 +74,24 @@ struct StackRightToLeftTests {
             HStack(spacing: spacing) {
                 stackItem("first", width: 20, log: log)
                 stackItem("second", width: 80, log: log)
+            }
+        }
+        #expect(origins == ["first": first, "second": second])
+    }
+
+    // Right to left, the first item is on the right, so its left edge meets
+    // the second item's right edge: max(2, 16) instead of max(4, 8).
+    @Test(arguments: [
+        (LayoutDirection.leftToRight, CGFloat(0), CGFloat(28)),
+        (LayoutDirection.rightToLeft, CGFloat(46), CGFloat(0)),
+    ])
+    func defaultSpacing(direction: LayoutDirection, first: CGFloat, second: CGFloat) {
+        let origins = stackItemOrigins(direction) { log in
+            HStack {
+                stackItem("first", width: 20, log: log)
+                    .spacing(stackItemSpacing(left: 2, right: 4))
+                stackItem("second", width: 30, log: log)
+                    .spacing(stackItemSpacing(left: 8, right: 16))
             }
         }
         #expect(origins == ["first": first, "second": second])
