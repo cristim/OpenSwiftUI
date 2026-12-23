@@ -3,7 +3,7 @@
 #if canImport(Darwin)
 import Foundation
 import OpenAttributeGraphShims
-import OpenSwiftUICore
+@_spi(ForOpenSwiftUIOnly) @testable import OpenSwiftUICore
 import Testing
 
 @MainActor
