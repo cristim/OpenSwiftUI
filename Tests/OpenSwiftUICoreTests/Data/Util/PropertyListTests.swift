@@ -110,7 +110,7 @@ struct PropertyListTests {
     /// The lookup skips a block of 16 elements when its filter rules out both keys.
     @Test
     func valueWithSecondaryLookupBehindOtherElements() {
-        // The filters are made of type addresses, so one key could match by chance; three do not.
+        // The filters are made of type addresses, so one key could match by chance; three hardly can.
         check(FillerKey<Int>.self)
         check(FillerKey<Bool>.self)
         check(FillerKey<String>.self)
@@ -127,6 +127,21 @@ struct PropertyListTests {
                 plist[filler] = index
             }
             #expect(plist.valueWithSecondaryLookup(StringFromIntLookup.self) == "AA")
+            plist = PropertyList()
+            plist[StringFromIntLookup.Secondary.self] = 42
+            for index in 1 ... 40 {
+                plist[filler] = index
+            }
+            #expect(plist.valueWithSecondaryLookup(StringFromIntLookup.self) == "42")
+            // An override of two elements stays a list of its own inside the other one.
+            var inner = PropertyList()
+            inner[StringFromIntLookup.Primary.self] = "BB"
+            inner[filler] = 0
+            plist.override(with: inner)
+            for index in 1 ... 40 {
+                plist[filler] = index
+            }
+            #expect(plist.valueWithSecondaryLookup(StringFromIntLookup.self) == "BB")
         }
     }
 
