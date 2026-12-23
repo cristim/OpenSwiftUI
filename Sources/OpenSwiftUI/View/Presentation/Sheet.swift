@@ -1,6 +1,7 @@
 // Copyright (C) 2026 Lubos Dolezel
 
 #if os(macOS)
+@_spi(Private)
 public import OpenSwiftUICore
 import AppKit
 import Dispatch
@@ -39,6 +40,43 @@ extension EnvironmentValues {
 
     public var isPresented: Bool {
         self[IsSheetPresentedKey.self]
+    }
+}
+
+/// Whether a view is presented, and a way to dismiss it.
+@available(OpenSwiftUI_v1_0, *)
+public struct PresentationMode {
+    public internal(set) var isPresented: Bool
+
+    /// Dismisses the view if it is presented.
+    public mutating func dismiss() {
+        isPresented = false
+    }
+}
+
+@available(*, unavailable)
+extension PresentationMode: Sendable {}
+
+@available(OpenSwiftUI_v1_0, *)
+extension EnvironmentValues {
+    /// The presentation of the view that reads it. New code uses `isPresented` and `dismiss`.
+    public var presentationMode: Binding<PresentationMode> {
+        let isPresented = self[IsSheetPresentedKey.self]
+        guard #available(OpenSwiftUI_v3_0, *) else {
+            return .constant(PresentationMode(isPresented: isPresented))
+        }
+        let dismiss = self[SheetDismissKey.self]
+        return Binding(
+            get: { PresentationMode(isPresented: isPresented) },
+            set: { mode in
+                guard isPresented, !mode.isPresented else { return }
+                if Thread.isMainThread {
+                    MainActor.assumeIsolated { dismiss() }
+                } else {
+                    DispatchQueue.main.async { dismiss() }
+                }
+            }
+        )
     }
 }
 
@@ -203,12 +241,24 @@ nonisolated private struct SheetHost<Content: View>: NSViewRepresentable {
         }
 
         private func updateSheetSize() {
-            let ideal = controller.host.idealSize()
+            let ideal = preferredSize()
             guard ideal.width.isFinite, ideal.height.isFinite else { return }
             let size = NSSize(width: max(1, ideal.width), height: max(1, ideal.height))
             if sheet.contentView?.frame.size != size {
                 sheet.setContentSize(size)
             }
+        }
+
+        private func preferredSize() -> CGSize {
+            let host = controller.host
+            let ideal = host.idealSize()
+            guard #available(OpenSwiftUI_v6_0, *),
+                  let sizing = host.preferenceValue(PresentationSizingKey.self) else { return ideal }
+            let root = PresentationSizingRoot { proposal in
+                host.sizeThatFits(_ProposedSize(width: proposal.width, height: proposal.height))
+            }
+            // The sizing chooses what the content is offered, and the sheet takes the size of the content.
+            return root.sizeThatFits(sizing.proposedSize(for: root, context: PresentationSizingContext()))
         }
 
         private func updateEnvironment(_ environment: EnvironmentValues) {
