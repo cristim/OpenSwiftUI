@@ -15,17 +15,6 @@ nonisolated struct AppKitNavigationSplitView<Sidebar: View, Detail: View>: NSVie
     @Binding var visibility: NavigationSplitViewVisibility
     var isVisibilityBound: Bool
 
-    // Reading the whole environment makes a change to it alone reach the columns.
-    @Environment(\.self) private var environment
-
-    // The private property rules out the memberwise initializer.
-    init(sidebar: Sidebar, detail: Detail, visibility: Binding<NavigationSplitViewVisibility>, isVisibilityBound: Bool) {
-        self.sidebar = sidebar
-        self.detail = detail
-        self._visibility = visibility
-        self.isVisibilityBound = isVisibilityBound
-    }
-
     // A split view nested in a column or an inspector must not size it.
     static func _modifyBridgedViewInputs(_ inputs: inout _ViewInputs) {
         inputs.preferences.remove(SplitColumnWidthKey.self)
@@ -51,7 +40,7 @@ nonisolated struct AppKitNavigationSplitView<Sidebar: View, Detail: View>: NSVie
         context.coordinator.update(
             sidebar: AnyView(sidebar),
             detail: AnyView(detail),
-            environment: environment,
+            environment: context.environment,
             transaction: context.transaction
         )
         context.coordinator.update(visibility: $visibility, isBound: isVisibilityBound)
