@@ -70,7 +70,7 @@ private struct AnchorPreference<AnchorValue, Key>: Rule, AsyncAttribute where Ke
             )
         )
         return $modifier.syncMainIfReferences { modifier in
-            withObservation {
+            withClientObservation {
                 modifier.transform(anchor)
             }
         }

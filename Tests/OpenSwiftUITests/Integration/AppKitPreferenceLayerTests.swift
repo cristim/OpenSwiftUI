@@ -2,7 +2,7 @@
 
 #if os(macOS)
 import AppKit
-import Observation
+import OpenObservation
 import OpenSwiftUI
 import Testing
 
@@ -23,10 +23,21 @@ private struct Marker: NSViewRepresentable {
     }
 }
 
-@available(macOS 14.0, *)
 @Observable
 private final class Model {
     var id = 5
+}
+
+/// Moves its content inside a width that stays the same.
+private struct Shifted<Content: View>: View {
+    let leading: Model
+    let content: Content
+
+    var body: some View {
+        content
+            .padding(.leading, CGFloat(leading.id))
+            .padding(.trailing, CGFloat(50 - leading.id))
+    }
 }
 
 private struct SumKey: PreferenceKey {
@@ -172,9 +183,6 @@ struct AppKitPreferenceLayerTests {
 
     @Test
     func theLayerFollowsAnObservableModel() {
-        guard #available(macOS 14.0, *) else {
-            return
-        }
         let model = Model()
         let stage = Stage(primary(5).overlayPreferenceValue(SumKey.self) { _ in
             Marker(id: model.id).frame(width: 10, height: 10)
@@ -250,30 +258,29 @@ struct AppKitPreferenceLayerTests {
         stage.expect([Placed(1, 110, 30, 30, 20), Placed(2, 110, 30, 30, 20), Placed(3, 60, 30, 80, 40)])
     }
 
-    // The padded view stays 80 by 40, so only the anchor tells the layer that the marker moved.
+    // The padded view stays 80 by 40 and no modifier of a preference changes, so only the position of the
+    // marker tells the layer that it moved.
     @Test
     func theLayerFollowsAMovedAnchor() {
-        func content(_ leading: CGFloat) -> some View {
-            Marker(id: 1)
-                .frame(width: 30, height: 20)
-                .anchorPreference(key: BoundsKey.self, value: .bounds) { $0 }
-                .padding(.leading, leading)
-                .padding(.trailing, 50 - leading)
-                .padding(.bottom, 20)
-                .overlayPreferenceValue(BoundsKey.self) { anchor in
-                    GeometryReader { proxy in
-                        let bounds = anchor.map { proxy[$0] } ?? .zero
-                        Marker(id: 2)
-                            .frame(width: bounds.width, height: bounds.height)
-                            .padding(.leading, bounds.minX)
-                            .padding(.top, bounds.minY)
-                    }
+        let leading = Model()
+        leading.id = 50
+        let marker = Marker(id: 1)
+            .frame(width: 30, height: 20)
+            .anchorPreference(key: BoundsKey.self, value: .bounds) { $0 }
+        let stage = Stage(Shifted(leading: leading, content: marker)
+            .padding(.bottom, 20)
+            .overlayPreferenceValue(BoundsKey.self) { anchor in
+                GeometryReader { proxy in
+                    let bounds = anchor.map { proxy[$0] } ?? .zero
+                    Marker(id: 2)
+                        .frame(width: bounds.width, height: bounds.height)
+                        .padding(.leading, bounds.minX)
+                        .padding(.top, bounds.minY)
                 }
-        }
-        let stage = Stage(content(50))
+            })
         defer { stage.window.close() }
         stage.expect([Placed(1, 110, 30, 30, 20), Placed(2, 110, 30, 30, 20)])
-        stage.host.rootView = content(10)
+        leading.id = 10
         stage.expect([Placed(1, 70, 30, 30, 20), Placed(2, 70, 30, 30, 20)])
     }
 }
