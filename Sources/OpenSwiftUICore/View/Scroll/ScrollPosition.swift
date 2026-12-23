@@ -163,7 +163,9 @@ extension ScrollPosition {
     }
 
     /// Asks for this position. The automatic one and one by the user leave the scroll view where it is.
+    /// An edge or a view is held while content and sizes change, an offset is asked for once.
     package func apply(to registry: ScrollAnchorRegistry, anchor: UnitPoint?, layoutDirection: LayoutDirection) {
+        registry.releaseHeldRequest()
         switch target {
         case .automatic, .user:
             break
@@ -172,15 +174,15 @@ extension ScrollPosition {
             let end = CGFloat.greatestFiniteMagnitude
             let isLeft = (edge == .leading) == (layoutDirection == .leftToRight)
             switch edge {
-            case .top: registry.scroll(toX: nil, y: 0)
-            case .bottom: registry.scroll(toX: nil, y: end)
-            case .leading, .trailing: registry.scroll(toX: isLeft ? 0 : end, y: nil)
+            case .top: registry.scroll(toX: nil, y: 0, isHeld: true)
+            case .bottom: registry.scroll(toX: nil, y: end, isHeld: true)
+            case .leading, .trailing: registry.scroll(toX: isLeft ? 0 : end, y: nil, isHeld: true)
             }
         case let .offset(x, y):
             registry.scroll(toX: x, y: y)
         case let .view(id, ownAnchor):
             func scroll(to id: some Hashable) {
-                registry.scroll(toID: id, anchor: ownAnchor ?? anchor)
+                registry.scroll(toID: id, anchor: ownAnchor ?? anchor, isHeld: true)
             }
             scroll(to: id.value)
         }

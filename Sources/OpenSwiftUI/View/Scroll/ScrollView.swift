@@ -179,8 +179,10 @@ private final class ScrollViewport<Content: View>: NSScrollView, ScrollAnchorVie
         documentView = document
         #endif
         host.viewport = self
+        clip.observeScrolling()
         clip.didScroll = { [unowned self] in
-            guard !isLayingOut else { return }
+            // AppKit also scrolls when an update configures the view.
+            guard !isLayingOut, !GraphHost.isUpdating else { return }
             isAtDefaultAnchor = clip.bounds.origin == defaultOffset
             registry?.viewportDidScroll(self)
         }
@@ -239,6 +241,7 @@ private final class ScrollViewport<Content: View>: NSScrollView, ScrollAnchorVie
             reflectScrolledClipView(clip)
         }
         flashIndicatorsAfterLayout()
+        registry?.viewportDidLayout()
     }
 
     override func viewDidMoveToWindow() {
@@ -298,10 +301,14 @@ private final class ScrollViewport<Content: View>: NSScrollView, ScrollAnchorVie
     }
 
     func scroll(toContentOffset offset: CGPoint) {
-        clip.scrollProgrammatically(to: ScrollAnchorRegistry.clampedContentOffset(
+        let target = ScrollAnchorRegistry.clampedContentOffset(
             offset, visibleSize: clip.bounds.size, contentSize: document.frame.size
-        ))
-        reflectScrolledClipView(clip)
+        )
+        // Moving nowhere must not ask for another layout, which would apply a held position again.
+        if target != clip.bounds.origin {
+            clip.scrollProgrammatically(to: target)
+            reflectScrolledClipView(clip)
+        }
         isAtDefaultAnchor = clip.bounds.origin == defaultOffset
     }
 
@@ -332,16 +339,40 @@ private final class ScrollClipView: NSClipView {
     var allowsScrolling = true
     var didScroll: (() -> Void)?
 
-    override func scroll(to point: NSPoint) {
-        let origin = bounds.origin
-        super.scroll(to: allowsScrolling ? point : origin)
-        if bounds.origin != origin {
+    private var lastOrigin = CGPoint.zero
+    private var isScrollingProgrammatically = false
+
+    // Not every user scroll goes through `scroll(to:)`, but all of them move the bounds.
+    func observeScrolling() {
+        #if OPENSWIFTUI_DARLING
+        // Cocotron's getter and setter import as separate methods.
+        setPostsBoundsChangedNotifications(true)
+        #else
+        postsBoundsChangedNotifications = true
+        #endif
+        // By name, as the Darling SDK may not import the constant.
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(boundsDidMove(_:)),
+            name: Notification.Name("NSViewBoundsDidChangeNotification"), object: self
+        )
+    }
+
+    @objc private func boundsDidMove(_ notification: Notification) {
+        guard bounds.origin != lastOrigin else { return }
+        lastOrigin = bounds.origin
+        if !isScrollingProgrammatically {
             didScroll?()
         }
     }
 
+    override func scroll(to point: NSPoint) {
+        super.scroll(to: allowsScrolling ? point : bounds.origin)
+    }
+
     // `scrollDisabled` only limits the user.
     func scrollProgrammatically(to point: NSPoint) {
+        isScrollingProgrammatically = true
+        defer { isScrollingProgrammatically = false }
         super.scroll(to: point)
     }
 }

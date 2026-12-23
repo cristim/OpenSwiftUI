@@ -23,6 +23,8 @@ package protocol ScrollAnchorViewport: ScrollAnchorHost {
     /// The visible part of the content.
     var visibleContentRect: CGRect { get }
     var axes: Axis.Set { get }
+    /// The innermost registry that reaches this scroll view.
+    var registry: ScrollAnchorRegistry? { get }
 }
 
 /// Weak references to a dynamic layout container whose children may be scroll targets.
@@ -73,6 +75,7 @@ package final class ScrollAnchorRegistry {
 
     private struct Request {
         var isRetry = false
+        var isHeld = false
         let perform: @MainActor (any ScrollAnchorViewport) -> Bool
     }
 
@@ -84,6 +87,9 @@ package final class ScrollAnchorRegistry {
     package var userDidScroll: (@MainActor (any ScrollAnchorViewport) -> Void)?
     private var viewports: [Viewport] = []
     private var requests: [Request] = []
+    /// The request that is repeated after each layout, until the user scrolls or another one replaces it.
+    private var heldRequest: (@MainActor (any ScrollAnchorViewport) -> Bool)?
+    private var isHeldRequestScheduled = false
 
     package init() {}
 
@@ -97,8 +103,9 @@ package final class ScrollAnchorRegistry {
     }
 
     /// Scrolls the first scroll view whose content has a view identified by `id`.
-    package func scroll<ID>(toID id: ID, anchor: UnitPoint?) where ID: Hashable {
-        enqueue { viewport in
+    package func scroll<ID>(toID id: ID, anchor: UnitPoint?, isHeld: Bool = false) where ID: Hashable {
+        // Unowned, because a held request is stored in the registry.
+        enqueue(isHeld: isHeld) { [unowned self] viewport in
             guard let rect = self.frame(of: id, in: viewport.anchorGraph) else { return false }
             viewport.scroll(to: rect, anchor: anchor)
             return true
@@ -120,8 +127,8 @@ package final class ScrollAnchorRegistry {
     }
 
     /// Moves along the axes that have an offset.
-    package func scroll(toX x: CGFloat?, y: CGFloat?) {
-        enqueue { viewport in
+    package func scroll(toX x: CGFloat?, y: CGFloat?, isHeld: Bool = false) {
+        enqueue(isHeld: isHeld) { viewport in
             let current = viewport.visibleContentRect.origin
             viewport.scroll(toContentOffset: CGPoint(x: x ?? current.x, y: y ?? current.y))
             return true
@@ -131,18 +138,53 @@ package final class ScrollAnchorRegistry {
     @MainActor
     package func viewportDidScroll(_ viewport: any ScrollAnchorViewport) {
         if viewports.lazy.compactMap(\.value).first === viewport {
+            releaseHeldRequest()
             userDidScroll?(viewport)
         }
         parent?.viewportDidScroll(viewport)
     }
 
+    package func releaseHeldRequest() {
+        heldRequest = nil
+    }
+
+    /// Content or sizes may have changed, so a held request applies again.
+    @MainActor
+    package func viewportDidLayout() {
+        parent?.viewportDidLayout()
+        guard heldRequest != nil, !isHeldRequestScheduled else { return }
+        isHeldRequestScheduled = true
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated { self.applyHeldRequest() }
+        }
+    }
+
+    // Unlike `resolve`, this forces no layout: it would call `viewportDidLayout` again and never end.
+    @MainActor
+    private func applyHeldRequest() {
+        isHeldRequestScheduled = false
+        guard let heldRequest else { return }
+        let targets = viewports.compactMap(\.value)
+        Update.ensure {
+            for viewport in targets {
+                viewport.updateAnchorGraph()
+            }
+            for viewport in targets where heldRequest(viewport) {
+                break
+            }
+        }
+    }
+
     // The target may only exist after the pending update, for example a row appended
     // by the same action, so requests wait for the next layout.
-    private func enqueue(_ perform: @escaping @MainActor (any ScrollAnchorViewport) -> Bool) {
+    private func enqueue(isHeld: Bool = false, _ perform: @escaping @MainActor (any ScrollAnchorViewport) -> Bool) {
+        if isHeld {
+            heldRequest = perform
+        }
         if requests.isEmpty {
             scheduleResolve()
         }
-        requests.append(Request(perform: perform))
+        requests.append(Request(isHeld: isHeld, perform: perform))
     }
 
     private func scheduleResolve() {
@@ -170,10 +212,18 @@ package final class ScrollAnchorRegistry {
                 var isMatched = false
                 for viewport in targets where !isMatched {
                     isMatched = request.perform(viewport)
+                    // A later request, also one of a reader, wins over what an inner registry holds.
+                    if isMatched, !request.isHeld {
+                        var registry = viewport.registry
+                        while let current = registry {
+                            current.releaseHeldRequest()
+                            registry = current.parent
+                        }
+                    }
                 }
                 // One more turn for a view which the layout above did not create yet.
                 if !isMatched, !request.isRetry {
-                    retries.append(Request(isRetry: true, perform: request.perform))
+                    retries.append(Request(isRetry: true, isHeld: request.isHeld, perform: request.perform))
                 }
             }
         }
