@@ -56,6 +56,23 @@ struct AppKitAccessibilityModifierTests {
     }
 
     @Test
+    func aStringValueReachesTheElement() throws {
+        let value = String("Half")
+        let element = try onlyElement(box.accessibilityValue(value))
+        #expect(element.accessibilityValue() as? String == "Half")
+    }
+
+    @Test
+    func aTextContentTypeKeepsTheOtherProperties() throws {
+        let element = try onlyElement(
+            box.accessibilityTextContentType(.sourceCode).accessibilityLabel("Editor")
+                .accessibilityTextContentType(.plain)
+        )
+        #expect(element.accessibilityLabel() == "Editor")
+        #expect(accessibilityElements(box.accessibilityTextContentType(.sourceCode)).isEmpty)
+    }
+
+    @Test
     func aSecondAttachmentOfTheSameViewDescribesTheSameElement() throws {
         let element = try onlyElement(
             box.accessibilityLabel("Play").accessibilityValue(Text(verbatim: "On"))
