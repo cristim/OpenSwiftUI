@@ -24,5 +24,24 @@ extension View {
         }
         return popover(isPresented: isPresented, attachmentAnchor: attachmentAnchor, arrowEdge: edge, content: content)
     }
+
+    @usableFromInline
+    nonisolated internal func popoverCore<Item: Identifiable, Content: View>(
+        item: Binding<Item?>,
+        attachmentAnchor: PopoverAttachmentAnchor,
+        arrowEdges: Edge.Set?,
+        @ViewBuilder content: @escaping (Item) -> Content
+    ) -> some View {
+        popoverCore(
+            isPresented: item.isPresent(),
+            attachmentAnchor: attachmentAnchor,
+            arrowEdges: arrowEdges,
+            isDetachable: false
+        ) {
+            if let value = item.wrappedValue {
+                content(value).id(value.id)
+            }
+        }
+    }
 }
 #endif

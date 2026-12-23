@@ -38,6 +38,29 @@ extension View {
     ) -> some View {
         popover(isPresented: isPresented, attachmentAnchor: attachmentAnchor, arrowEdge: arrowEdge ?? .top, content: content)
     }
+
+    /// Presents a popover for as long as `item` has a value. A value with another identity gets new content.
+    nonisolated public func popover<Item: Identifiable, Content: View>(
+        item: Binding<Item?>,
+        attachmentAnchor: PopoverAttachmentAnchor = .rect(.bounds),
+        arrowEdge: Edge,
+        @ViewBuilder content: @escaping (Item) -> Content
+    ) -> some View {
+        popover(isPresented: item.isPresent(), attachmentAnchor: attachmentAnchor, arrowEdge: arrowEdge) {
+            if let value = item.wrappedValue {
+                content(value).id(value.id)
+            }
+        }
+    }
+
+    nonisolated public func popover<Item: Identifiable, Content: View>(
+        item: Binding<Item?>,
+        attachmentAnchor: PopoverAttachmentAnchor = .rect(.bounds),
+        arrowEdge: Edge? = nil,
+        @ViewBuilder content: @escaping (Item) -> Content
+    ) -> some View {
+        popover(item: item, attachmentAnchor: attachmentAnchor, arrowEdge: arrowEdge ?? .top, content: content)
+    }
 }
 
 @available(OpenSwiftUI_v1_0, *)

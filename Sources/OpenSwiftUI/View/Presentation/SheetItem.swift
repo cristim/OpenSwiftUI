@@ -11,19 +11,25 @@ extension View {
         onDismiss: (() -> Void)? = nil,
         @ViewBuilder content: @escaping (Item) -> Content
     ) -> some View {
-        let isPresented = Binding<Bool>(
-            get: { item.wrappedValue != nil },
-            set: { presented in
-                if !presented {
-                    item.wrappedValue = nil
-                }
-            }
-        )
-        return sheet(isPresented: isPresented, onDismiss: onDismiss) {
+        sheet(isPresented: item.isPresent(), onDismiss: onDismiss) {
             if let value = item.wrappedValue {
                 content(value).id(value.id)
             }
         }
+    }
+}
+
+extension Binding {
+    /// Whether there is an item. Setting it to false removes the item.
+    func isPresent<Item>() -> Binding<Bool> where Value == Item? {
+        Binding<Bool>(
+            get: { wrappedValue != nil },
+            set: { present in
+                if !present {
+                    wrappedValue = nil
+                }
+            }
+        )
     }
 }
 #endif
