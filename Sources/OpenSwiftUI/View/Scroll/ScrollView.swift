@@ -79,6 +79,9 @@ private struct AppKitScrollView<Content: View>: NSViewRepresentable {
         viewport.hasHorizontalScroller = showsIndicators && axes.contains(.horizontal)
         viewport.hasVerticalScroller = showsIndicators && axes.contains(.vertical)
         viewport.allowsScrolling = environment.scrollInputEnabled
+        let margins = environment.contentMargins
+        viewport.documentMargins = margins.contentInsets(layoutDirection: environment.layoutDirection)
+        viewport.scrollerInsets = margins.indicatorInsets(layoutDirection: environment.layoutDirection)
         if #available(OpenSwiftUI_v4_0, *) {
             let current = viewport.drawsBackground
             let visible = environment.scrollContentBackgroundVisibility == .visible
@@ -118,6 +121,8 @@ private final class ScrollDocumentHost<Content: View>: NSHostingView<Content> {
 private final class ScrollViewport<Content: View>: NSScrollView {
     let host: ScrollDocumentHost<Content>
     var axes: Axis.Set = .vertical
+    /// The space between the edges of the document and the content.
+    var documentMargins = NSEdgeInsets()
     private let clip = ScrollClipView(frame: .zero)
     private let document = ScrollDocumentView(frame: .zero)
     private var didFlashIndicators = false
@@ -158,11 +163,15 @@ private final class ScrollViewport<Content: View>: NSScrollView {
 
     required init?(coder: NSCoder) { return nil }
 
+    /// The size of the content with its margins.
     private func measure(width: CGFloat?, height: CGFloat?) -> CGSize {
-        host.sizeThatFits(_ProposedSize(
-            width: axes.contains(.horizontal) ? nil : width,
-            height: axes.contains(.vertical) ? nil : height
+        let horizontal = documentMargins.left + documentMargins.right
+        let vertical = documentMargins.top + documentMargins.bottom
+        let content = host.sizeThatFits(_ProposedSize(
+            width: axes.contains(.horizontal) ? nil : width.map { max(0, $0 - horizontal) },
+            height: axes.contains(.vertical) ? nil : height.map { max(0, $0 - vertical) }
         ))
+        return CGSize(width: content.width + horizontal, height: content.height + vertical)
     }
 
     func viewportSize(width: CGFloat?, height: CGFloat?) -> CGSize {
@@ -208,8 +217,14 @@ private final class ScrollViewport<Content: View>: NSScrollView {
             width: axes.contains(.horizontal) && measured.width.isFinite ? max(0, measured.width) : visible.width,
             height: axes.contains(.vertical) && measured.height.isFinite ? max(0, measured.height) : visible.height
         )
-        if host.frame.size != contentSize {
-            host.setFrameSize(contentSize)
+        let hostFrame = CGRect(
+            x: documentMargins.left,
+            y: documentMargins.top,
+            width: max(0, contentSize.width - documentMargins.left - documentMargins.right),
+            height: max(0, contentSize.height - documentMargins.top - documentMargins.bottom)
+        )
+        if host.frame != hostFrame {
+            host.frame = hostFrame
         }
         let documentSize = CGSize(
             width: max(visible.width, contentSize.width),
