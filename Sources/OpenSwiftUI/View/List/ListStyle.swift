@@ -52,7 +52,18 @@ struct GroupedFormTextFieldLabeledContentStyle: LabeledContentStyle {
 }
 
 struct ToolbarLabeledContentStyle: LabeledContentStyle {
+    @Environment(\.labelsVisibility)
+    private var labelsVisibility: Visibility
+
+    @ViewBuilder
     func makeBody(configuration: Configuration) -> some View {
-        _openSwiftUIUnimplementedFailure()
+        if labelsVisibility == .visible {
+            HStack {
+                configuration.label
+                configuration.content
+            }
+        } else {
+            configuration.content
+        }
     }
 }
