@@ -199,7 +199,8 @@ struct DragTests {
         try await wait { held.finish != nil }
         fixture.source.released()
         fixture.drag(from: CGPoint(x: 1, y: 1), NSItemProvider())
-        try #require(held.finish)()
+        let finish = try #require(held.finish)
+        finish()
         try await settle()
         #expect(fixture.sessions.isEmpty)
     }
@@ -293,7 +294,8 @@ struct DragTests {
         inner.drag(provider(["public.png": Data([1])]))
         try await wait { !inner.sessions.isEmpty }
         inner.source.sessionEnded()
-        try #require(held.finish)()
+        let finish = try #require(held.finish)
+        finish()
         try await settle()
         #expect(outer.sessions.isEmpty)
     }

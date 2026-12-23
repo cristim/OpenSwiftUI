@@ -2,6 +2,7 @@
 
 #if os(macOS)
 import AppKit
+@_spi(ForOpenSwiftUIOnly)
 public import OpenSwiftUICore
 
 /// A scrolling column of rows with optional single or multiple selection.

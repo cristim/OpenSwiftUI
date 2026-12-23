@@ -1,5 +1,7 @@
 // Copyright (C) 2026 Lubos Dolezel
 
+@_spi(ForOpenSwiftUIOnly)
+@_spi(Private)
 public import OpenSwiftUICore
 
 #if os(macOS)

@@ -212,7 +212,7 @@ final class DropTargetView: NSView {
     }
 
     private func info(for sender: any NSDraggingInfo) -> DropInfo {
-        DropInfo(location: convert(sender.draggingLocation(), from: nil), pasteboard: sender.draggingPasteboard()!)
+        DropInfo(location: convert(sender.location, from: nil), pasteboard: sender.pasteboard)
     }
 
     @MainActor
@@ -278,6 +278,17 @@ final class DropTargetView: NSView {
     }
 }
 
+// Darling declares both as methods, macOS as properties.
+private extension NSDraggingInfo {
+    #if OPENSWIFTUI_DARLING
+    var location: NSPoint { draggingLocation() }
+    var pasteboard: NSPasteboard { draggingPasteboard()! }
+    #else
+    var location: NSPoint { draggingLocation }
+    var pasteboard: NSPasteboard { draggingPasteboard }
+    #endif
+}
+
 // MARK: - Container
 
 /// The hosting view, seen without its generic parameter.
@@ -293,11 +304,11 @@ private func dropTargets(in view: NSView) -> [DropTargetView] {
 enum DropRouter {
     /// Moves the drag to the smallest destination under the pointer and returns what it accepts.
     static func update(in container: NSView, _ sender: any NSDraggingInfo) -> NSDragOperation {
-        let types = dropTypes(on: sender.draggingPasteboard()!)
+        let types = dropTypes(on: sender.pasteboard)
         let targets = dropTargets(in: container)
         let target = targets
             .filter { target in
-                target.bounds.contains(target.convert(sender.draggingLocation(), from: nil)) &&
+                target.bounds.contains(target.convert(sender.location, from: nil)) &&
                     types.contains { conforms($0, to: target.contentTypes) }
             }
             .min { $0.bounds.width * $0.bounds.height < $1.bounds.width * $1.bounds.height }

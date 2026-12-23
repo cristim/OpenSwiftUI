@@ -7,6 +7,7 @@
 //  ID: 28161D0154DF546094400EFEC8044F4B (SwiftUI)
 
 import OpenAttributeGraphShims
+@_spi(ForOpenSwiftUIOnly)
 @_spi(Private)
 import OpenSwiftUICore
 

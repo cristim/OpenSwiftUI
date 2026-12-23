@@ -4,6 +4,18 @@
 public import CoreGraphics
 import OpenSwiftUI_SPI
 
+#if OPENSWIFTUI_DARLING
+// Darling's CoreGraphics has these only as C functions; the names are those of macOS.
+private extension CGContext {
+    func setShouldAntialias(_ shouldAntialias: Bool) { CGContextSetShouldAntialias(self, shouldAntialias) }
+    func setBlendMode(_ mode: CGBlendMode) { CGContextSetBlendMode(self, mode) }
+    func setFillColor(_ color: CGColor) { CGContextSetFillColorWithColor(self, color) }
+    func fill(_ rect: CGRect) { CGContextFillRect(self, rect) }
+    func beginTransparencyLayer(auxiliaryInfo: CFDictionary?) { CGContextBeginTransparencyLayer(self, auxiliaryInfo) }
+    func endTransparencyLayer() { CGContextEndTransparencyLayer(self) }
+}
+#endif
+
 @available(OpenSwiftUI_v3_0, *)
 extension GraphicsContext {
     /// An image resolved against the context's environment, ready to be drawn.
@@ -34,25 +46,25 @@ extension GraphicsContext {
         let tint = image.shading?.color.provider.resolve(in: storage.environment)
             ?? graphicsImage.maskColor
         withCGContext { context in
-            CGContextSetShouldAntialias(context, style.isAntialiased)
+            context.setShouldAntialias(style.isAntialiased)
             switch graphicsImage.contents {
             case let .cgImage(cgImage):
                 context.translateBy(x: rect.minX, y: rect.maxY)
                 context.scaleBy(x: 1, y: -1)
                 let target = CGRect(origin: .zero, size: rect.size)
                 if graphicsImage.isTemplate, let tint {
-                    CGContextBeginTransparencyLayer(context, nil)
+                    context.beginTransparencyLayer(auxiliaryInfo: nil)
                     context.draw(cgImage, in: target)
-                    CGContextSetBlendMode(context, .sourceIn)
-                    CGContextSetFillColorWithColor(context, tint.cgColor)
-                    CGContextFillRect(context, target)
-                    CGContextEndTransparencyLayer(context)
+                    context.setBlendMode(.sourceIn)
+                    context.setFillColor(tint.cgColor)
+                    context.fill(target)
+                    context.endTransparencyLayer()
                 } else {
                     context.draw(cgImage, in: target)
                 }
             case let .color(color):
-                CGContextSetFillColorWithColor(context, color.cgColor)
-                CGContextFillRect(context, rect)
+                context.setFillColor(color.cgColor)
+                context.fill(rect)
             default:
                 _openSwiftUIUnimplementedWarning()
             }
