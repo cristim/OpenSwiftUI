@@ -26,7 +26,7 @@ private func stackItem(_ name: String, width: CGFloat, log: StackFrameLog) -> so
 
 @MainActor
 private func stackItemRecorder(_ name: String, proxy: GeometryProxy, log: StackFrameLog) -> Color {
-    log.frames[name] = proxy.frame(in: .named(stackSpaceName))
+    log.frames[name] = proxy.frame(in: CoordinateSpace.named(stackSpaceName))
     return Color.clear
 }
 
