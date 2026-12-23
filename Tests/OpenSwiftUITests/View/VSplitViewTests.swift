@@ -32,6 +32,12 @@ private struct Fixture {
 
     func frame(_ view: NSView) -> CGRect { view.convert(view.bounds, to: host) }
 
+    /// Lets the run loop render the last change, as it does between the events of a real drag.
+    private func settle() {
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05))
+        host.layoutSubtreeIfNeeded()
+    }
+
     func drag(from y: CGFloat, by distance: CGFloat) throws {
         host.updateViewGraph { $0.instantiateIfNeeded() }
         let recognizer = try #require(host.gestureRecognizers.first as? AppKitGestureRecognizer)
@@ -49,11 +55,10 @@ private struct Fixture {
         Update.perform { recognizer.mouseDown(with: down) }
         for event in [halfway, moved] {
             Update.perform { recognizer.mouseDragged(with: event) }
-            // The divider moves before the next event arrives.
-            host.layoutSubtreeIfNeeded()
+            settle()
         }
         Update.perform { recognizer.mouseUp(with: up) }
-        host.layoutSubtreeIfNeeded()
+        settle()
     }
 }
 
