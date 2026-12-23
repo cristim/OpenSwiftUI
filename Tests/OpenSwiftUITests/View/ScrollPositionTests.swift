@@ -39,6 +39,10 @@ private struct ChangingRows: View {
     }
 }
 
+private final class ScrollCount: @unchecked Sendable {
+    var value = 0
+}
+
 private struct StatePosition: View {
     @State private var position = ScrollPosition(idType: Int.self)
     let capture: (_ read: @escaping () -> ScrollPosition, _ write: @escaping (ScrollPosition) -> Void) -> Void
@@ -283,6 +287,33 @@ struct ScrollPositionTests {
             views()[0].contentView.setBoundsOrigin(NSPoint(x: 0, y: 200))
             try await waitForScrollPosition { read().isPositionedByUser }
             #expect(read().viewID(type: Int.self) == 10)
+        }
+    }
+
+    @Test
+    func aCenteredViewAtHalfAPointIsScrolledToOnce() async throws {
+        let model = Model(ScrollPosition(idType: Int.self))
+        let content = ScrollView(showsIndicators: false) {
+            VStack(spacing: 0) {
+                ForEach(Array(0 ..< 100), id: \.self) { _ in Color.red.frame(width: 100, height: 21) }
+            }
+        }
+        try await withViewports(Positioned(model: model) { content }) { views in
+            let scrolls = ScrollCount()
+            let token = NotificationCenter.default.addObserver(
+                forName: NSView.boundsDidChangeNotification, object: views()[0].contentView, queue: nil
+            ) { _ in scrolls.value += 1 }
+            defer { NotificationCenter.default.removeObserver(token) }
+
+            // 210 + 10.5 - 50, rounded.
+            move(model) { $0.scrollTo(id: 10, anchor: .center) }
+            try await waitForScrollPosition { offset(views()[0]) == 171 }
+            for _ in 0 ..< 5 {
+                views()[0].needsLayout = true
+                views()[0].layoutSubtreeIfNeeded()
+                try await Task.sleep(nanoseconds: 20_000_000)
+            }
+            #expect(scrolls.value == 1)
         }
     }
 
