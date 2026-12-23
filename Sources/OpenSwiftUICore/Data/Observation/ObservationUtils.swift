@@ -193,7 +193,7 @@ private func installObservationSlow<T>(
 /// Accesses to models of the standard Observation module, which only Darling follows, made by closures
 /// of the app that run before they can be registered.
 package struct ClientObservationAccesses {
-    fileprivate var lists: [Any] = []
+    fileprivate var list: Any?
 
     package init() {}
 
@@ -201,9 +201,7 @@ package struct ClientObservationAccesses {
         #if OPENSWIFTUI_DARLING_OBSERVATION
         if #available(OpenSwiftUI_v5_0, *) {
             let (value, accesses) = collectStandardObservation(work)
-            if let accesses {
-                lists.append(accesses)
-            }
+            list = accesses
             return value
         }
         #endif
@@ -213,7 +211,7 @@ package struct ClientObservationAccesses {
     package func install<V>(for attribute: Attribute<V>) {
         #if OPENSWIFTUI_DARLING_OBSERVATION
         if #available(OpenSwiftUI_v5_0, *) {
-            installStandardObservation(lists, for: attribute.identifier)
+            installStandardObservation(list, for: attribute.identifier)
         }
         #endif
     }
@@ -225,7 +223,7 @@ private func withStandardClientObservation<T>(
 ) -> T {
     #if OPENSWIFTUI_DARLING_OBSERVATION
     if #available(OpenSwiftUI_v5_0, *) {
-        return withStandardObservation(after: earlier.lists, work)
+        return withStandardObservation(after: earlier.list, work)
     }
     #endif
     return work()

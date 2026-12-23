@@ -180,6 +180,8 @@ struct PlatformViewChild<Content: PlatformViewRepresentable>: StatefulRule {
     var coordinator: Content.Coordinator?
     var platformView: PlatformViewHost<Content>?
     var resetSeed: UInt32
+    // Every update registers anew for this attribute, so each of them takes over what making the view read.
+    private var makeAccesses = ClientObservationAccesses()
     let tracker: PropertyList.Tracker
 
     init(
@@ -257,8 +259,6 @@ struct PlatformViewChild<Content: PlatformViewRepresentable>: StatefulRule {
             }
             environment.preferenceBridge = bridge
             let context: PlatformViewRepresentableContext<Content>
-            // The update below registers for this attribute, so it takes over what making the view read.
-            var makeAccesses = ClientObservationAccesses()
             if let platformView {
                 if environmentChanged, tracker.hasDifferentUsedValues(environment.plist) {
                     tracker.reset()
@@ -296,7 +296,8 @@ struct PlatformViewChild<Content: PlatformViewRepresentable>: StatefulRule {
                     environmentStorage: .eager(env)
                 )
                 let host = ViewGraph.viewRendererHost
-                platformView = makeAccesses.collect {
+                var accesses = ClientObservationAccesses()
+                platformView = accesses.collect {
                     withObservation {
                         Graph.withoutUpdate {
                             context.values.asCurrent {
@@ -311,6 +312,7 @@ struct PlatformViewChild<Content: PlatformViewRepresentable>: StatefulRule {
                         }
                     }
                 }
+                makeAccesses = accesses
             }
             guard changed else {
                 return
@@ -371,6 +373,7 @@ extension PlatformViewChild: ObservedAttribute {
     private mutating func reset() {
         coordinator = nil
         platformView = nil
+        makeAccesses = .init()
     }
 }
 
