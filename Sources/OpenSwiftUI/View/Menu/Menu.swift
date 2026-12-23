@@ -100,6 +100,57 @@ extension Menu where Label == Text {
     }
 }
 
+@available(OpenSwiftUI_v5_0, *)
+extension Menu where Label == OpenSwiftUI.Label<Text, Image> {
+    /// Creates a menu whose label is a localized text and a symbol.
+    nonisolated public init(
+        _ titleKey: LocalizedStringKey,
+        systemImage: String,
+        @ViewBuilder content: () -> Content
+    ) {
+        self.init(content: content) { OpenSwiftUI.Label(titleKey, systemImage: systemImage) }
+    }
+
+    /// Creates a menu whose label is a text and a symbol.
+    @_disfavoredOverload
+    nonisolated public init<S>(
+        _ title: S,
+        systemImage: String,
+        @ViewBuilder content: () -> Content
+    ) where S: StringProtocol {
+        self.init(content: content) { OpenSwiftUI.Label(title, systemImage: systemImage) }
+    }
+
+    /// Creates a menu with a primary action whose label is a localized text and a symbol.
+    nonisolated public init(
+        _ titleKey: LocalizedStringKey,
+        systemImage: String,
+        @ViewBuilder content: () -> Content,
+        primaryAction: @escaping () -> Void
+    ) {
+        self.init(
+            content: content,
+            label: { OpenSwiftUI.Label(titleKey, systemImage: systemImage) },
+            primaryAction: primaryAction
+        )
+    }
+
+    /// Creates a menu with a primary action whose label is a text and a symbol.
+    @_disfavoredOverload
+    nonisolated public init<S>(
+        _ title: S,
+        systemImage: String,
+        @ViewBuilder content: () -> Content,
+        primaryAction: @escaping () -> Void
+    ) where S: StringProtocol {
+        self.init(
+            content: content,
+            label: { OpenSwiftUI.Label(title, systemImage: systemImage) },
+            primaryAction: primaryAction
+        )
+    }
+}
+
 @available(OpenSwiftUI_v2_0, *)
 extension Menu where Label == MenuStyleConfiguration.Label, Content == MenuStyleConfiguration.Content {
     /// Creates the menu that a style was asked to draw.
@@ -115,7 +166,8 @@ extension Menu: Sendable {}
 
 // MARK: - MenuControl
 
-/// The menu as a button, drawn by the current button style.
+/// The menu as a button, drawn by the current button style. The anchor takes the clicks, so the style never sees
+/// the button pressed.
 @available(OpenSwiftUI_v2_0, *)
 struct MenuControl<Label: View>: View {
     var label: Label
@@ -139,6 +191,17 @@ struct MenuControl<Label: View>: View {
         .overlay {
             MenuAnchor(content: content, primaryAction: primaryAction, showsIndicator: showsIndicator)
         }
+    }
+}
+
+@available(OpenSwiftUI_v2_0, *)
+extension MenuControl where Label == MenuStyleConfiguration.Label {
+    init(_ configuration: MenuStyleConfiguration) {
+        self.init(
+            label: configuration.label,
+            content: configuration.content.content,
+            primaryAction: configuration.primaryAction
+        )
     }
 }
 
@@ -195,6 +258,12 @@ final class MenuAnchorView: NSView {
     override func mouseDown(with event: NSEvent) {
         guard currentEnvironment.isEnabled else {
             return
+        }
+        // The loops of this method and of the menu take the release from the gestures, which saw the press.
+        defer {
+            if let view = window?.contentView {
+                AppKitGestureRecognizer.forgetPress(in: AppKitGestureRecognizer.recognizers(under: view))
+            }
         }
         if let primaryAction, !isOnIndicator(convert(event.locationInWindow, from: nil)) {
             // Without an event in this time it is a long press, which shows the menu.

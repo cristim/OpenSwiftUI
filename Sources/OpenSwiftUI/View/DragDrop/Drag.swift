@@ -170,22 +170,13 @@ final class DragSource: NSObject {
         )
 
         // Found now: the view may be gone when the session ends.
-        recognizers = sequence(first: view) { $0.superview }.flatMap { Self.hostRecognizers(of: $0) }
+        recognizers = sequence(first: view) { $0.superview }.flatMap { AppKitGestureRecognizer.recognizers(of: $0) }
         sessionWindow = window
         sessionSelf = self
         if !beginSession(view, [draggingItem], dragEvent, self) {
             sessionSelf = nil
             recognizers = []
         }
-    }
-
-    // Only the hosting views' recognizers: they have no action, so cancelling them calls none of the app's.
-    private static func hostRecognizers(of view: NSView) -> [NSGestureRecognizer] {
-        view.gestureRecognizers.filter { $0 is AppKitGestureRecognizer }
-    }
-
-    private static func hostRecognizers(under view: NSView) -> [NSGestureRecognizer] {
-        hostRecognizers(of: view) + view.subviews.flatMap { Self.hostRecognizers(under: $0) }
     }
 
     private func placeholder(size: CGSize) -> NSImage {
@@ -199,15 +190,10 @@ final class DragSource: NSObject {
     }
 
     func sessionEnded() {
-        // The drag took the release, so the gestures are still in the press. Disabling cancels a recognizer
-        // that began; one still possible only forgets the press when it is reset. The press may be in a
-        // hosting view inside the dragged view (a scroll view's content), so the window is searched too.
-        let inWindow = sessionWindow?.contentView.map { Self.hostRecognizers(under: $0) } ?? []
-        for recognizer in recognizers + inWindow {
-            recognizer.isEnabled = false
-            recognizer.isEnabled = true
-            recognizer.reset()
-        }
+        // The drag took the release, so the gestures are still in the press. The press may be in a hosting view
+        // inside the dragged view (a scroll view's content), so the window is searched too.
+        let inWindow = sessionWindow?.contentView.map { AppKitGestureRecognizer.recognizers(under: $0) } ?? []
+        AppKitGestureRecognizer.forgetPress(in: recognizers + inWindow)
         recognizers = []
         sessionSelf = nil
         Self.endedSessions += 1

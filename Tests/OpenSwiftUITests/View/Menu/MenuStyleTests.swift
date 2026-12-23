@@ -3,6 +3,7 @@
 #if os(macOS)
 import AppKit
 @testable import OpenSwiftUI
+@_spi(ForOpenSwiftUIOnly)
 import OpenSwiftUICore
 import Testing
 
@@ -143,6 +144,7 @@ struct MenuStyleTests {
     @Test
     func aClickOnTheLabelRunsThePrimaryAction() throws {
         var count = 0
+        var taps = 0
         let content = Menu {
             Button("Copy") {}
         } label: {
@@ -150,6 +152,7 @@ struct MenuStyleTests {
         } primaryAction: {
             count += 1
         }
+        .onTapGesture { taps += 1 }
         try show(content.menuStyle(MarkedStyle(marker: NSView()))) { anchor in
             func event(_ type: NSEvent.EventType, x: CGFloat) throws -> NSEvent {
                 try #require(NSEvent.mouseEvent(
@@ -160,8 +163,16 @@ struct MenuStyleTests {
                 ))
             }
             NSApplication.shared.postEvent(try event(.leftMouseUp, x: 10), atStart: true)
+            let recognizer = try #require(
+                sequence(first: anchor as NSView) { $0.superview }
+                    .flatMap(AppKitGestureRecognizer.recognizers(of:)).first as? AppKitGestureRecognizer
+            )
+            Update.perform { recognizer.mouseDown(with: try! event(.leftMouseDown, x: 10)) }
             anchor.mouseDown(with: try event(.leftMouseDown, x: 10))
             #expect(count == 1)
+            // The gesture around the menu forgot the press.
+            Update.perform { recognizer.mouseUp(with: try! event(.leftMouseUp, x: 10)) }
+            #expect(taps == 0)
 
             // Released outside, it does nothing.
             NSApplication.shared.postEvent(try event(.leftMouseUp, x: -50), atStart: true)
@@ -177,11 +188,12 @@ struct MenuStyleTests {
         reader.setContent(AnyView(Group {
             Menu("Edit") { Button("Copy") {} }
             Menu(name) { Button("Copy") {} }
+            Menu("Symbol", systemImage: "star") { Button("Copy") {} }
         }))
         let titles = reader.entries().map { entry -> String in
             if case let .submenu(title, _, _) = entry { title } else { "" }
         }
-        #expect(titles == ["Edit", "Verbatim"])
+        #expect(titles == ["Edit", "Verbatim", "Symbol"])
     }
 
     @Test

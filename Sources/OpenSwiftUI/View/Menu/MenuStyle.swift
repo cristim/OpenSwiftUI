@@ -69,11 +69,7 @@ public struct DefaultMenuStyle: MenuStyle {
     nonisolated public init() {}
 
     public func makeBody(configuration: Configuration) -> some View {
-        MenuControl(
-            label: configuration.label,
-            content: AnyView(configuration.content),
-            primaryAction: configuration.primaryAction
-        )
+        MenuControl(configuration)
     }
 }
 
@@ -84,11 +80,7 @@ public struct ButtonMenuStyle: MenuStyle {
     nonisolated public init() {}
 
     public func makeBody(configuration: Configuration) -> some View {
-        MenuControl(
-            label: configuration.label,
-            content: AnyView(configuration.content),
-            primaryAction: configuration.primaryAction
-        )
+        MenuControl(configuration)
     }
 }
 
@@ -100,11 +92,7 @@ public struct BorderlessButtonMenuStyle: MenuStyle {
     nonisolated public init() {}
 
     public func makeBody(configuration: Configuration) -> some View {
-        MenuControl(
-            label: configuration.label,
-            content: AnyView(configuration.content),
-            primaryAction: configuration.primaryAction
-        )
+        MenuControl(configuration)
         .buttonStyle(BorderlessButtonStyle())
     }
 }
