@@ -97,6 +97,10 @@ package final class ViewGraph: GraphHost {
 
     @Attribute package var gesturePreferenceKeys: PreferenceKeys
 
+    package var scrollAnchorContainers: [ScrollAnchorContainer] = []
+
+    package var liveScrollAnchorContainerCount: Int = 0
+
     private var eventSubgraph: Subgraph?
 
     @Attribute package var defaultLayoutComputer: LayoutComputer
