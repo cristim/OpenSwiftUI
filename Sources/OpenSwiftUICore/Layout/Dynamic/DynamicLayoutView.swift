@@ -88,9 +88,11 @@ extension Layout {
         if requiresScrollable || scrollTargetRole.attribute == nil || withinAccessibilityRotor {
             // TODO: Scrollable related
         }
+        // Register on the host graph without evaluating inputs.environment while
+        // the dynamic container tree is still being built.
         if let geometries = childGeometry.attribute,
-           let registry = Graph.withoutUpdate({ inputs.environment.value.scrollAnchorRegistry }) {
-            registry.register(info: containerInfo, geometries: geometries, transform: inputs.transform)
+           let graph = GraphHost.currentHost as? ViewGraph {
+            graph.registerScrollAnchorContainer(info: containerInfo, geometries: geometries, transform: inputs.transform)
         }
         if inputs.requestsLayoutComputer, let childComputer {
             outputs.layoutComputer = childComputer
