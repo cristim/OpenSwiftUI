@@ -35,11 +35,16 @@ private struct ScrollViewReaderContent<Content: View>: View {
     @State private var registry = ScrollAnchorRegistry()
     @Environment(\.scrollAnchorRegistry) private var enclosingRegistry
     @Environment(\.enclosingScrollViewport) private var enclosingViewport
+    private var graph = ContainingViewGraph()
     let content: (ScrollViewProxy) -> Content
+
+    init(content: @escaping (ScrollViewProxy) -> Content) {
+        self.content = content
+    }
 
     var body: some View {
         registry.parent = enclosingRegistry
-        registry.readerGraph = ViewGraph.current
+        registry.readerGraph = graph.value
         // A reader inside a scroll view can scroll that scroll view.
         if let viewport = enclosingViewport.value {
             registry.add(viewport)
