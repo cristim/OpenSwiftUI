@@ -44,8 +44,7 @@ struct GridCellModifierTests {
     @Test
     func theColumnIsAligned() {
         let cell = Probe(view: probe).frame(width: 20, height: 10)
-        let aligned = ModifiedContent(content: cell, modifier: _GridAlignmentModifier(guide: .trailing))
-        #expect(frame(in: grid(aligned)) == CGRect(x: 80, y: 60, width: 20, height: 10))
+        #expect(frame(in: grid(cell.gridColumnAlignment(.trailing))) == CGRect(x: 80, y: 60, width: 20, height: 10))
         #expect(frame(in: grid(cell.gridColumnAlignment(.leading))) == CGRect(x: 0, y: 60, width: 20, height: 10))
     }
 

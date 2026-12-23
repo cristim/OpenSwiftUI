@@ -1700,14 +1700,23 @@ extension LayoutDirection {
 
 #if canImport(Darwin) && canImport(DeveloperToolsSupport)
 
+#if OPENSWIFTUI_DARLING
+@_spi(Darling) public import DeveloperToolsSupport
+#else
 public import DeveloperToolsSupport
+#endif
 
-// MARK: - Image + ImageResource [TODO]
+// MARK: - Image + ImageResource
 
 extension Image {
     /// Initialize a `Image` with a image resource.
     public init(_ resource: ImageResource) {
+        #if OPENSWIFTUI_DARLING
+        // Darling: an image resource names an image asset in a bundle, so this is the image of that name in that bundle.
+        self.init(resource._darlingName, bundle: resource._darlingBundle)
+        #else
         _openSwiftUIUnimplementedFailure()
+        #endif
     }
 }
 #endif

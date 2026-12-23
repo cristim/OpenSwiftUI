@@ -317,6 +317,22 @@ open class NSHostingView<Content>: NSView, XcodeViewDebugDataProvider where Cont
 
     final override public var isFlipped: Bool { true }
 
+    open override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        MainActor.assumeIsolated { DropRouter.update(in: self, sender) }
+    }
+
+    open override func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        MainActor.assumeIsolated { DropRouter.update(in: self, sender) }
+    }
+
+    open override func draggingExited(_ sender: (any NSDraggingInfo)?) {
+        MainActor.assumeIsolated { DropRouter.exit(in: self, sender) }
+    }
+
+    open override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        MainActor.assumeIsolated { DropRouter.perform(in: self, sender) }
+    }
+
     open override class var requiresConstraintBasedLayout: Bool { true }
 
     open override var layerContentsRedrawPolicy: NSView.LayerContentsRedrawPolicy {
@@ -388,6 +404,30 @@ open class NSHostingView<Content>: NSView, XcodeViewDebugDataProvider where Cont
         )
         // TODO
         super.init(frame: .zero)
+        finishInitialization()
+    }
+
+    /// Creates a hosting view object from an archive, showing the specified OpenSwiftUI view.
+    ///
+    /// The archive supplies the state of the view itself; the view hierarchy is never archived.
+    ///
+    /// - Parameters:
+    ///   - aDecoder: The decoder that holds the archived view.
+    ///   - rootView: The root view of the OpenSwiftUI view hierarchy that
+    ///     you want to manage using this hosting view.
+    public init?(coder aDecoder: NSCoder, rootView: Content) {
+        self._rootView = rootView
+        self.viewGraph = Update.locked {
+            ViewGraph(rootViewType: ModifiedContent<Content, HitTestBindingModifier>.self)
+        }
+        super.init(coder: aDecoder)
+        // Begins only now: a decoding failure above must not leave an update open.
+        Update.begin()
+        finishInitialization()
+    }
+
+    // The part of initialization that follows the superclass's; the caller has begun an update, which ends here.
+    private func finishInitialization() {
         initializeViewGraph()
         // TODO
         clipsToBounds = false
@@ -1203,6 +1243,8 @@ extension NSHostingView {
 }
 
 // MARK: - NSHostingView + HitTestingLeafPlatformView [6.5.4]
+
+extension NSHostingView: DropDestinationContainer {}
 
 extension NSHostingView: HitTestingLeafPlatformView {
     var usesResponderForHitTesting: Bool {

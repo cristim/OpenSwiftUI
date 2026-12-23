@@ -79,39 +79,56 @@ extension MutableCollection {
 }
 
 @available(OpenSwiftUI_v1_0, *)
-extension MutableCollection where Self: RangeReplaceableCollection {
+extension MutableCollection {
+    // Darling: declared on every MutableCollection, as SwiftUI does (applications bind
+    // MutableCollection.move(fromOffsets:toOffset:) with no constraint), and done in place: the elements before
+    // the destination are stably partitioned with the moved ones last, the elements from the destination on with
+    // the moved ones first, so the moved elements end up together, in their order, before the element that was at
+    // the destination. Offsets out of range are ignored.
     public mutating func move(fromOffsets source: IndexSet, toOffset destination: Int) {
-        guard !source.isEmpty else { return }
-        guard destination >= 0 && destination <= count else { return }
-        
-        let sourceIndices = source.compactMap { offset -> Index? in
-            guard offset >= 0 && offset < count else { return nil }
-            return index(startIndex, offsetBy: offset)
-        }
-        
-        guard !sourceIndices.isEmpty else { return }
-        
-        let sourceElements = sourceIndices.map { self[$0] }
-        
-        var adjustedDestination = destination
-        for offset in source.sorted() {
-            if offset < destination {
-                adjustedDestination -= 1
-            }
-        }
-        
-        for offset in source.sorted(by: >) {
-            guard offset >= 0 && offset < count else { continue }
-            let indexToRemove = index(startIndex, offsetBy: offset)
-            remove(at: indexToRemove)
-        }
-        
-        if adjustedDestination >= 0 && adjustedDestination <= count {
-            let insertionIndex = index(startIndex, offsetBy: adjustedDestination)
-            insert(contentsOf: sourceElements, at: insertionIndex)
-        }
+        let n = count
+        guard !source.isEmpty, destination >= 0, destination <= n else { return }
+        let split = index(startIndex, offsetBy: destination)
+        _ = _stablePartition(startIndex..<split, count: destination, startOffset: 0) { source.contains($0) }
+        _ = _stablePartition(split..<endIndex, count: n - destination, startOffset: destination) { !source.contains($0) }
     }
 
+    // Stable partition of range (count elements, the first at offset startOffset of the collection): the elements whose
+    // offset does not satisfy isSecond keep their order at the front, the others keep their order after them. Returns
+    // the index of the first element of the second group. The predicate is asked about each element once, before the
+    // element is moved.
+    private mutating func _stablePartition(_ range: Range<Index>, count n: Int, startOffset: Int,
+                                           isSecond: (Int) -> Bool) -> Index {
+        if n == 0 { return range.lowerBound }
+        if n == 1 { return isSecond(startOffset) ? range.lowerBound : range.upperBound }
+        let half = n / 2
+        let middle = index(range.lowerBound, offsetBy: half)
+        let left = _stablePartition(range.lowerBound..<middle, count: half, startOffset: startOffset, isSecond: isSecond)
+        let right = _stablePartition(middle..<range.upperBound, count: n - half, startOffset: startOffset + half, isSecond: isSecond)
+        return _rotate(left..<right, toStartAt: middle)
+    }
+
+    // Rotates range so that the element at middle comes first; returns the new index of the element that was first.
+    private mutating func _rotate(_ range: Range<Index>, toStartAt middle: Index) -> Index {
+        if middle == range.lowerBound { return range.upperBound }
+        if middle == range.upperBound { return range.lowerBound }
+        let result = index(range.lowerBound, offsetBy: distance(from: middle, to: range.upperBound))
+        var first = range.lowerBound, mid = middle, next = middle
+        while first != next {
+            swapAt(first, next)
+            formIndex(after: &first)
+            formIndex(after: &next)
+            if next == range.upperBound {
+                next = mid
+            } else if first == mid {
+                mid = next
+            }
+        }
+        return result
+    }
+}
+
+extension MutableCollection where Self: RangeReplaceableCollection {
     @discardableResult
     package mutating func stablePartitionByOffset(
         in range: Range<Index>,
