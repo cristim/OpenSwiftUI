@@ -78,10 +78,10 @@ struct AppKitContainerRelativeFrameTests {
                 item
             }
         }
-        let window = show(content.frame(width: 120, height: 80))
+        let window = show(content.frame(width: 130, height: 80))
         defer { window.close() }
-        // Four columns share the 120 points less three gaps; three columns and two gaps are one item.
-        #expect(probe.frame.width == 87.5)
+        // Four columns share the 130 points less three gaps; three columns and two gaps are one item.
+        #expect(probe.frame.width == 95)
     }
 
     @Test

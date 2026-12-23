@@ -22,7 +22,8 @@ extension View {
         alignment: Alignment = .center
     ) -> some View {
         containerRelativeFrame(axes, alignment: alignment) { length, _ in
-            let part = (length - spacing * CGFloat(count - 1)) / CGFloat(count)
+            // A container without room for the spacing, such as one that has no size yet, has empty parts.
+            let part = max(0, length - spacing * CGFloat(count - 1)) / CGFloat(count)
             return part * CGFloat(span) + spacing * CGFloat(span - 1)
         }
     }
