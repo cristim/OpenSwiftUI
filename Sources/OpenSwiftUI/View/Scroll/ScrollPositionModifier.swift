@@ -39,6 +39,7 @@ private struct ScrollPositionModifier: ViewModifier {
     @State private var tracker = Tracker()
     @Environment(\.scrollAnchorRegistry) private var enclosingRegistry
     @Environment(\.layoutDirection) private var layoutDirection
+    private var graph = ContainingViewGraph()
 
     nonisolated init(position: Binding<ScrollPosition>, anchor: UnitPoint?) {
         self._position = position
@@ -49,7 +50,7 @@ private struct ScrollPositionModifier: ViewModifier {
         let tracker = self.tracker
         let registry = tracker.registry
         registry.parent = enclosingRegistry
-        registry.readerGraph = ViewGraph.current
+        registry.readerGraph = graph.value
         let binding = $position
         registry.userDidScroll = { [unowned tracker, anchor] viewport in
             var new = binding.wrappedValue
