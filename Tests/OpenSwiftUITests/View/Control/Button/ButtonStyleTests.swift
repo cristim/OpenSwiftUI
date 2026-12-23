@@ -211,11 +211,45 @@ struct ButtonStyleTests {
     @Test
     func theBorderedStylesStillDrawAndWork() throws {
         var count = 0
-        try show(button { count += 1 }.buttonStyle(.bordered)) { _, send in
+        for content in [
+            AnyView(button { count += 1 }.buttonStyle(.bordered)),
+            AnyView(button { count += 1 }.buttonStyle(.borderedProminent)),
+        ] {
+            let before = count
+            try show(content) { _, send in
+                #expect(recorder.label.window != nil)
+                try send(.leftMouseDown, center)
+                try send(.leftMouseUp, center)
+                #expect(count == before + 1)
+            }
+        }
+    }
+
+    @Test
+    func aDisabledButtonWithoutAStyleDoesNothing() throws {
+        var count = 0
+        for isDisabled in [true, false] {
+            try show(button { count += 1 }.disabled(isDisabled)) { _, send in
+                try send(.leftMouseDown, center)
+                try send(.leftMouseUp, center)
+                #expect(count == (isDisabled ? 0 : 1))
+            }
+        }
+    }
+
+    @Test
+    func thePartsOfOtherControlsDoNotGetTheStyle() throws {
+        let label = LabelView(view: recorder.label).frame(width: 40, height: 20)
+        let picker = Picker("Size", selection: .constant(1)) { label.tag(1) }.pickerStyle(.radioGroup)
+        try show(picker.buttonStyle(RecordingStyle(recorder: recorder))) { _, _ in
             #expect(recorder.label.window != nil)
-            try send(.leftMouseDown, center)
-            try send(.leftMouseUp, center)
-            #expect(count == 1)
+            #expect(recorder.log.isEmpty)
+        }
+        let group = DisclosureGroup(isExpanded: .constant(true)) { button() } label: { Text("More") }
+        try show(group.buttonStyle(RecordingStyle(recorder: recorder))) { _, _ in
+            // Only the button in the content.
+            #expect(recorder.log == Array(repeating: "up enabled", count: recorder.log.count))
+            #expect(!recorder.log.isEmpty)
         }
     }
 }
