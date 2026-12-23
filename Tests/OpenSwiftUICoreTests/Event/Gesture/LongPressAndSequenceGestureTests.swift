@@ -129,6 +129,24 @@ struct LongPressAndSequenceGestureTests {
         }
     }
 
+    @Test
+    func aSecondGestureThatFailedDuringTheFirstStartsAfresh() {
+        let second = PhaseBox<Bool>()
+        let tap = Press().dependency(.failIfActive).map { $0 }
+        withFixture(Press().sequenced(before: Observed(base: tap, box: second))) { fixture in
+            fixture.inheritedPhase.value = .active
+            fixture.send(.began, id: 0, time: 10)
+            #expect(fixture.phase == .active(.first(true)))
+            #expect(second.phase?.value == .failed)
+            fixture.inheritedPhase.value = .failed
+            fixture.send(.ended, id: 0, time: 10.1)
+            #expect(fixture.phase == .active(.second(true, nil)))
+            fixture.send(.began, id: 1, time: 10.2)
+            fixture.send(.ended, id: 1, time: 10.3)
+            #expect(fixture.phase == .ended(.second(true, true)))
+        }
+    }
+
     private func withFixture<G: Gesture>(_ gesture: G, _ body: (Fixture<G>) -> Void) {
         let graph = ViewGraph(rootViewType: EmptyView.self)
         graph.rootSubgraph.apply { body(Fixture(gesture, graph: graph)) }
@@ -139,6 +157,25 @@ struct LongPressAndSequenceGestureTests {
 private struct Press: Gesture {
     var body: some Gesture<Bool> {
         EventListener<MouseEvent>().map { _ in true }
+    }
+}
+
+private final class PhaseBox<V> {
+    var phase: Attribute<GesturePhase<V>>?
+}
+
+/// Lets a test read the phase of a gesture inside another one.
+private struct Observed<Base: Gesture>: PrimitiveGesture, Gesture {
+    var base: Base
+    let box: PhaseBox<Base.Value>
+
+    nonisolated static func _makeGesture(
+        gesture: _GraphValue<Self>,
+        inputs: _GestureInputs
+    ) -> _GestureOutputs<Base.Value> {
+        let outputs = Base.makeDebuggableGesture(gesture: gesture[offset: { .of(&$0.base) }], inputs: inputs)
+        gesture.value.value.box.phase = outputs.phase
+        return outputs
     }
 }
 

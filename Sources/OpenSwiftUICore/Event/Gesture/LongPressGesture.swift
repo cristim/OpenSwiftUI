@@ -43,7 +43,8 @@ public struct LongPressGesture: PrimitiveGesture, PubliclyPrimitiveGesture, Gest
             case .failed: .failed
             }
         }
-        // GUESS: like a drag, waits for the gestures inside the view, which come first.
+        // GUESS: like a drag, waits for the gestures inside the view, which come first. Until those fail, `updating`
+        // and `onChanged` do not start either.
         .dependency(.pausedUntilFailed)
         .category(.longPress)
     }
