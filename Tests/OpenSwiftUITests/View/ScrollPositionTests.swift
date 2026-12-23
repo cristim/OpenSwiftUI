@@ -43,6 +43,19 @@ private final class ScrollCount: @unchecked Sendable {
     var value = 0
 }
 
+/// Rows which reorder by a state inside the content, so the scroll view is not updated.
+private struct InnerRows: View {
+    @State var rows: [Int]
+    let capture: (@escaping ([Int]) -> Void) -> Void
+
+    var body: some View {
+        let _ = capture { rows = $0 }
+        VStack(spacing: 0) {
+            ForEach(rows, id: \.self) { _ in ScrollTestRow() }
+        }
+    }
+}
+
 private struct StatePosition: View {
     @State private var position = ScrollPosition(idType: Int.self)
     let capture: (_ read: @escaping () -> ScrollPosition, _ write: @escaping (ScrollPosition) -> Void) -> Void
@@ -314,6 +327,23 @@ struct ScrollPositionTests {
                 try await Task.sleep(nanoseconds: 20_000_000)
             }
             #expect(scrolls.value == 1)
+        }
+    }
+
+    @Test
+    func aReorderByAnInnerStateKeepsTheTargetAtTheAnchor() async throws {
+        var replace: ([Int]) -> Void = { _ in }
+        let model = Model(ScrollPosition(id: 30, anchor: .top))
+        let content = ScrollView(showsIndicators: false) {
+            InnerRows(rows: Array(0 ..< 50)) { replace = $0 }
+        }
+        try await withViewports(Positioned(model: model) { content }) { views in
+            try await waitForScrollPosition { offset(views()[0]) == 600 }
+            var rows = Array(0 ..< 50)
+            rows.remove(at: 30)
+            rows.insert(30, at: 5)
+            replace(rows)
+            try await waitForScrollPosition { offset(views()[0]) == 100 }
         }
     }
 

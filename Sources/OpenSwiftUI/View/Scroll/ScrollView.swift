@@ -126,6 +126,12 @@ extension NSHostingView: ScrollAnchorHost {
 @available(OpenSwiftUI_v1_0, *)
 private final class ScrollDocumentHost<Content: View>: NSHostingView<Content> {
     weak var viewport: NSScrollView?
+    var didLayout: (() -> Void)?
+
+    override func layout() {
+        super.layout()
+        didLayout?()
+    }
 
     override func invalidateIntrinsicContentSize() {
         super.invalidateIntrinsicContentSize()
@@ -181,6 +187,7 @@ private final class ScrollViewport<Content: View>: NSScrollView, ScrollAnchorVie
         documentView = document
         #endif
         host.viewport = self
+        host.didLayout = { [weak self] in self?.registry?.viewportDidLayout() }
         clip.observeScrolling()
         clip.didScroll = { [unowned self] in
             // AppKit also scrolls when an update configures the view.
