@@ -142,6 +142,7 @@ struct LongPressAndSequenceGestureTests {
             fixture.send(.ended, id: 0, time: 10.1)
             #expect(fixture.phase == .active(.second(true, nil)))
             fixture.send(.began, id: 1, time: 10.2)
+            #expect(fixture.phase == .active(.second(true, true)))
             fixture.send(.ended, id: 1, time: 10.3)
             #expect(fixture.phase == .ended(.second(true, true)))
         }
