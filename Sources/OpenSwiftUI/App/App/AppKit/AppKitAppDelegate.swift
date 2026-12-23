@@ -9,10 +9,10 @@
 #if os(macOS)
 import Foundation
 import AppKit
+import OpenSwiftUICore
 
 class AppDelegate: NSResponder, NSApplicationDelegate {
     var graph: AppGraph
-//    var windowsController: AppWindowsController
     private var sceneListVersion: DisplayList.Version = .init()
     private var commandsListVersion: DisplayList.Version = .init()
     private var appDelegate: NSApplicationDelegate? = nil
@@ -20,6 +20,7 @@ class AppDelegate: NSResponder, NSApplicationDelegate {
 //    private var dialogController: AppModalDialogsController = .init()
 //    private var badgeSeed: VersionSeedTracker<BadgePreferenceKey> = .init(.invalid)
     var isFinishedLaunching: Bool = false
+    private var primarySceneIsWindow = false
     var shouldPresentInitialWindowOnLauncher: Bool = true
 
     init(appGraph: AppGraph) {
@@ -45,6 +46,10 @@ class AppDelegate: NSResponder, NSApplicationDelegate {
     }
 
     override func responds(to aSelector: Selector!) -> Bool {
+        // Answering at all changes what AppKit does after the last window closes.
+        if aSelector == #selector(NSApplicationDelegate.applicationShouldTerminateAfterLastWindowClosed(_:)) {
+            return primarySceneIsWindow || appDelegate?.responds(to: aSelector) ?? false
+        }
         let canDelegateRespond = appDelegate?.responds(to: aSelector) ?? false
         let canSelfRespond = AppDelegate.instancesRespond(to: aSelector)
         return canDelegateRespond || canSelfRespond
@@ -57,21 +62,83 @@ class AppDelegate: NSResponder, NSApplicationDelegate {
     func applicationWillFinishLaunching(_ notification: Notification) {
         Update.begin()
         defer { Update.end() }
+        AppWindowsController.shared = windowsController
         // FIXME
-        let items = AppGraph.shared?.rootSceneList?.items ?? []
-        let view = items[0].value.view
-        let hostingVC = NSHostingController(rootView: view.frame(width: 500, height: 300).rootEnvironment())
-        /* OpenSwiftUI Addition Begin */
-        if let rendererConfiguration = graph.rendererConfiguration {
-            hostingVC._rendererConfiguration = rendererConfiguration
+        let sceneList = graph.rootSceneList
+        graph.addObserver(self)
+        // Before any window, so that each one is sized with the menu in place.
+        updateMainMenu()
+        guard let item = sceneList?.primaryItem else {
+            // An app with only a Settings scene launches without a window.
+            if sceneList?.settingsItem == nil {
+                Log.runtimeIssues("The app declares no scene to show")
+            }
+            return
         }
-        /* OpenSwiftUI Addition End */
-        let windowVC = WindowController(hostingVC)
-        windowVC.showWindow(nil)
-        self.windowVC = windowVC
+        if case .singleWindow = item.value {
+            primarySceneIsWindow = true
+        }
+        windowsController.present(item)
     }
-    
-    var windowVC: NSWindowController?
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        appDelegate?.applicationShouldTerminateAfterLastWindowClosed?(sender) ?? primarySceneIsWindow
+    }
+
+    /// Installs the main menu once there is something for it, and brings its
+    /// command menus up to date.
+    private func updateMainMenu() {
+        commandMenus.update()
+        let settings = graph.rootSceneList?.settingsItem
+        if mainMenu == nil, settings != nil || !commandMenus.menus.isEmpty {
+            let application = NSApplication.shared
+            guard application.mainMenu == nil else {
+                Log.runtimeIssues("The app has its own main menu, so its commands and Settings scene aren't in it")
+                return
+            }
+            let menu = makeMainMenu(
+                appName: currentAppName(),
+                showsSettings: settings.map { !$0.options.contains(.commandsRemoved) } ?? false,
+                target: settingsMenuTarget,
+                action: #selector(SettingsMenuTarget.showSettingsWindow(_:))
+            )
+            application.mainMenu = menu
+            mainMenu = menu
+        }
+        if let mainMenu {
+            commandMenus.show(in: mainMenu)
+        }
+    }
+
+    // A menu item doesn't retain its target.
+    private lazy var settingsMenuTarget = SettingsMenuTarget()
+
+    private lazy var windowsController = AppWindowsController(graph: graph)
+
+    private var mainMenu: NSMenu?
+
+    private lazy var commandMenus = AppKitCommandMenus(graph: graph)
+}
+
+// MARK: - AppDelegate + AppGraphObserver
+
+extension AppDelegate: AppGraphObserver {
+    // The windows don't follow later changes of the scenes yet.
+    func scenesDidChange(phaseChanged: Bool) {
+        _openSwiftUIEmptyStub()
+    }
+
+    func commandsDidChange() {
+        // Arrives during the app graph's update, where building the menus' view
+        // graphs is re-entrant.
+        DispatchQueue.main.async { [weak self] in
+            MainActor.assumeIsolated {
+                Update.ensure {
+                    self?.updateMainMenu()
+                }
+            }
+        }
+    }
 }
 
 // MARK: - App Utils

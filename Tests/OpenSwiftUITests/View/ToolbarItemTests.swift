@@ -1,0 +1,111 @@
+//
+//  ToolbarItemTests.swift
+//  OpenSwiftUITests
+
+#if os(macOS)
+import AppKit
+@testable import OpenSwiftUI
+import OpenSwiftUICore
+import OpenSwiftUITestsSupport
+import Testing
+
+@MainActor
+@Suite(.tags(.aigc))
+struct ToolbarItemTests {
+    @MainActor
+    private final class Fixture {
+        let bridge = AppKitToolbarBridge()
+        let window: NSWindow
+        private var seed: UInt32 = 0
+
+        init() {
+            _ = NSApplication.shared
+            window = NSWindow(
+                contentRect: NSRect(x: 0, y: 0, width: 400, height: 200),
+                styleMask: [.titled],
+                backing: .buffered,
+                defer: true
+            )
+        }
+
+        func show(_ ids: [String]) {
+            show(ids.flatMap { id in
+                toolbarElements(ToolbarItem(id: id, showsByDefault: true) {
+                    Color.red.frame(width: 20, height: 20)
+                })
+            })
+        }
+
+        func showUnnamed(_ count: Int) {
+            show((0 ..< count).flatMap { _ in
+                toolbarElements(ToolbarItem { Color.red.frame(width: 20, height: 20) })
+            })
+        }
+
+        private func show(_ items: [ToolbarElement]) {
+            seed += 1
+            bridge.update(
+                items.map { ToolbarPreferenceKey.Item(element: $0, environment: EnvironmentValues()) },
+                seed: VersionSeed(value: seed),
+                in: window
+            )
+        }
+
+        func view(at index: Int) throws -> NSView {
+            let toolbar = try #require(window.toolbar)
+            let item = bridge.toolbar(
+                toolbar,
+                itemForItemIdentifier: bridge.identifiers[index],
+                willBeInsertedIntoToolbar: true
+            )
+            return try #require(item?.view)
+        }
+    }
+
+    @Test
+    func identifiersFollowTheIDsNotThePositions() {
+        let fixture = Fixture()
+        fixture.show(["info", "size"])
+        let before = fixture.bridge.identifiers
+        fixture.show(["size", "info"])
+        #expect(Set(before).count == 2)
+        #expect(fixture.bridge.identifiers == before.reversed())
+    }
+
+    @Test
+    func equalIDsGetDifferentIdentifiers() {
+        let fixture = Fixture()
+        fixture.show(["info", "info", "info.2"])
+        #expect(Set(fixture.bridge.identifiers).count == 3)
+    }
+
+    @Test
+    func aRemainingItemKeepsItsViewWhenAnotherIsAdded() throws {
+        let fixture = Fixture()
+        fixture.show(["info"])
+        let host = try fixture.view(at: 0)
+        fixture.show(["size", "info"])
+        #expect(try fixture.view(at: 1) === host)
+        #expect(try fixture.view(at: 0) !== host)
+    }
+
+    // The new item may be the first one, so the old view is not its own.
+    @Test
+    func unnamedItemsGetNewViewsWhenTheirNumberChanges() throws {
+        let fixture = Fixture()
+        fixture.showUnnamed(1)
+        let host = try fixture.view(at: 0)
+        fixture.showUnnamed(2)
+        #expect(try fixture.view(at: 0) !== host)
+        #expect(try fixture.view(at: 1) !== host)
+    }
+
+    @Test
+    func anItemNotShownByDefaultIsLeftOut() {
+        let hidden = ToolbarItem(id: "hidden", showsByDefault: false) { Color.red }
+        let shown = ToolbarItem(id: "shown", showsByDefault: true) { Color.red }
+        #expect(toolbarElements(hidden).isEmpty)
+        #expect(toolbarElements(shown).map(\.id) == ["shown"])
+    }
+}
+#endif

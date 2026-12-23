@@ -214,6 +214,7 @@ where Content: PlatformViewRepresentable {
     }
 
     func updateEnvironment(_ environment: EnvironmentValues, viewPhase: _GraphInputs.Phase) {
+        self.environment = environment
         _openSwiftUIUnimplementedWarning()
     }
 
