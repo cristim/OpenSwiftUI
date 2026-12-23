@@ -7,6 +7,7 @@
 
 #if os(macOS)
 import AppKit
+import ObjectiveC
 @_spi(ForOpenSwiftUIOnly)
 import OpenSwiftUICore
 
@@ -63,16 +64,27 @@ class NSViewResponder: PlatformViewResponderBase {
             if current is HostingViewProtocol || current is NSText {
                 return true
             }
-            // Images and labels are controls that do nothing with a click.
+            // Plain images and labels are controls that do nothing with a click.
             if let field = current as? NSTextField {
-                return field.isEditable || field.isSelectable
-            }
-            if current is NSControl, !(current is NSImageView) {
+                if field.isEditable || field.isSelectable || overridesMouseDown(field, NSTextField.self) {
+                    return true
+                }
+            } else if current is NSImageView {
+                if overridesMouseDown(current, NSImageView.self) {
+                    return true
+                }
+            } else if current is NSControl || overridesMouseDown(current, NSView.self) {
                 return true
             }
             view = current.superview
         }
         return false
+    }
+
+    private func overridesMouseDown(_ view: NSView, _ base: NSView.Type) -> Bool {
+        let selector = #selector(NSResponder.mouseDown(with:))
+        return class_getMethodImplementation(type(of: view), selector)
+            != class_getMethodImplementation(base, selector)
     }
 
     override func containsGlobalPoints(
