@@ -12,14 +12,14 @@ import Observation
 /// Registers the standard Observation accesses made during an actual evaluation for the current attribute,
 /// together with `earlier` ones collected for the same evaluation.
 @available(OpenSwiftUI_v5_0, *)
-package func withStandardObservation<T>(after earlier: [Any] = [], _ body: () -> T) -> T {
+package func withStandardObservation<T>(after earlier: Any? = nil, _ body: () -> T) -> T {
     guard let attribute = AnyAttribute.current, attribute.subgraph2 != nil else {
         return body()
     }
     // A write made by the body must not fire the registration it replaces.
     removeStandardObservation(for: attribute)
     let (value, accesses) = collectStandardObservation(body)
-    installStandardObservation(earlier + (accesses.map { [$0] } ?? []), for: attribute)
+    installStandardObservation(earlier, accesses, for: attribute)
     return value
 }
 
@@ -32,11 +32,13 @@ package func collectStandardObservation<T>(_ body: () -> T) -> (value: T, access
 
 /// Replaces the registration of `attribute` with one for `accesses`.
 @available(OpenSwiftUI_v5_0, *)
-package func installStandardObservation(_ accesses: [Any], for attribute: AnyAttribute) {
+package func installStandardObservation(_ accesses: Any?..., for attribute: AnyAttribute) {
     guard let subgraph = attribute.subgraph2 else {
         return
     }
+    // A re-entrant evaluation may have registered while the body ran.
     removeStandardObservation(for: attribute)
+    let accesses = accesses.compactMap { $0 }
     guard !accesses.isEmpty else {
         return
     }
