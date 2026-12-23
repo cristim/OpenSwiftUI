@@ -62,7 +62,7 @@ struct ButtonStyleTests {
         _ content: some View,
         check: (NSView, (NSEvent.EventType, CGPoint) throws -> Void) throws -> Void
     ) throws {
-        // As in an app built for macOS 15 or later; the test helper would get the oldest behavior.
+        // SwiftUI gestures reach an AppKit view only with the hit testing of apps built for macOS 15 or later.
         try Semantics.v6.test {
             _ = NSApplication.shared
             let frame = CGRect(x: 0, y: 0, width: 200, height: 100)
