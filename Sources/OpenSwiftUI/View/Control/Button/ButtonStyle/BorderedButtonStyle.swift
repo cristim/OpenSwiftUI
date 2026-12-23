@@ -20,17 +20,6 @@ extension PrimitiveButtonStyle where Self == BorderedButtonStyle {
     public static var bordered: Self { .init() }
 }
 
-private struct BorderedButtonProminenceKey: EnvironmentKey {
-    static var defaultValue: Bool? { nil }
-}
-
-extension EnvironmentValues {
-    var borderedButtonProminence: Bool? {
-        get { self[BorderedButtonProminenceKey.self] }
-        set { self[BorderedButtonProminenceKey.self] = newValue }
-    }
-}
-
 @available(OpenSwiftUI_v3_0, *)
 struct BorderedButtonSurface<Label: View>: View {
     let label: Label

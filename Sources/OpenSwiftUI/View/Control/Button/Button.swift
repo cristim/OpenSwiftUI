@@ -9,7 +9,8 @@ public struct Button<Label>: View where Label: View {
     private let role: ButtonRole?
     private let action: () -> Void
     private let label: Label
-    @Environment(\.borderedButtonProminence) private var borderedProminence
+    @Environment(\.buttonStyles) private var styles
+    @Environment(\.isEnabled) private var isEnabled
     #if os(macOS)
     @Environment(\.collectsAlertActions) private var collectsAlertActions
     #endif
@@ -41,13 +42,38 @@ public struct Button<Label>: View where Label: View {
     }
 
     @ViewBuilder private var styledLabel: some View {
-        if #available(OpenSwiftUI_v3_0, *), let borderedProminence {
-            BorderedButtonSurface(label: label, role: role, action: action, prominent: borderedProminence)
+        if let style = styles.last {
+            styled(style)
         } else if role == .destructive {
-            label.foregroundColor(.red).onTapGesture(perform: action)
+            label.foregroundColor(.red).onTapGesture(perform: trigger)
         } else {
-            label.onTapGesture(perform: action)
+            label.onTapGesture(perform: trigger)
         }
+    }
+
+    private func trigger() {
+        if isEnabled {
+            action()
+        }
+    }
+
+    private func styled<S: PrimitiveButtonStyle>(_ style: S) -> AnyView {
+        AnyView(
+            ResolvedButtonStyle(configuration: PrimitiveButtonStyleConfiguration(role: role, action: trigger))
+                .modifier(PrimitiveButtonStyleModifier(style: style))
+                .viewAlias(PrimitiveButtonStyleConfiguration.Label.self) { label }
+                // A button that the style itself makes gets the next style.
+                .transformEnvironment(\.buttonStyles) { _ = $0.popLast() }
+        )
+    }
+}
+
+extension Button where Label == PrimitiveButtonStyleConfiguration.Label {
+    /// Creates the button that a style was asked to draw.
+    public init(_ configuration: PrimitiveButtonStyleConfiguration) {
+        self.role = configuration.role
+        self.action = configuration.trigger
+        self.label = configuration.label
     }
 }
 
