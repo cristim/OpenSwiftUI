@@ -90,6 +90,8 @@ package final class ScrollAnchorRegistry {
     /// The request that is repeated after each layout, until the user scrolls or another one replaces it.
     private var heldRequest: (@MainActor (any ScrollAnchorViewport) -> Bool)?
     private var isHeldRequestScheduled = false
+    /// The scroll view that the held request last moved, which may be a nested one.
+    private weak var heldViewport: (any ScrollAnchorViewport)?
 
     package init() {}
 
@@ -137,8 +139,11 @@ package final class ScrollAnchorRegistry {
 
     @MainActor
     package func viewportDidScroll(_ viewport: any ScrollAnchorViewport) {
-        if viewports.lazy.compactMap(\.value).first === viewport {
+        let isFirst = viewports.lazy.compactMap(\.value).first === viewport
+        if isFirst || heldViewport === viewport {
             releaseHeldRequest()
+        }
+        if isFirst {
             userDidScroll?(viewport)
         }
         parent?.viewportDidScroll(viewport)
@@ -170,6 +175,7 @@ package final class ScrollAnchorRegistry {
                 viewport.updateAnchorGraph()
             }
             for viewport in targets where heldRequest(viewport) {
+                heldViewport = viewport
                 break
             }
         }
@@ -212,6 +218,9 @@ package final class ScrollAnchorRegistry {
                 var isMatched = false
                 for viewport in targets where !isMatched {
                     isMatched = request.perform(viewport)
+                    if isMatched, request.isHeld {
+                        heldViewport = viewport
+                    }
                     // A later request, also one of a reader, wins over what an inner registry holds.
                     if isMatched, !request.isHeld {
                         var registry = viewport.registry

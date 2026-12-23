@@ -73,6 +73,10 @@ private struct AppKitScrollView<Content: View>: NSViewRepresentable {
     }
 
     private func configure(_ viewport: ScrollViewport<Content>, environment: EnvironmentValues) {
+        viewport.ignoringScrolls { apply(to: viewport, environment: environment) }
+    }
+
+    private func apply(to viewport: ScrollViewport<Content>, environment: EnvironmentValues) {
         var hosted = environment
         hosted.enclosingScrollViewport = ScrollAnchorViewportReference(viewport)
         // The content has scroll views of its own.
@@ -131,6 +135,12 @@ extension NSHostingView: ScrollAnchorHost {
 @available(OpenSwiftUI_v1_0, *)
 private final class ScrollDocumentHost<Content: View>: NSHostingView<Content> {
     weak var viewport: NSScrollView?
+    var didLayout: (() -> Void)?
+
+    override func layout() {
+        super.layout()
+        didLayout?()
+    }
 
     override func invalidateIntrinsicContentSize() {
         super.invalidateIntrinsicContentSize()
@@ -153,6 +163,8 @@ private final class ScrollViewport<Content: View>: NSScrollView, ScrollAnchorVie
     private var isAtDefaultAnchor = true
     // AppKit also scrolls when sizes change.
     private var isLayingOut = false
+    // What was last asked for, and the sizes it was asked for with.
+    private var lastScroll: (offset: CGPoint, content: CGSize, visible: CGSize)?
     var flashesIndicatorsOnAppear = false {
         didSet {
             #if OPENSWIFTUI_DARLING
@@ -186,11 +198,13 @@ private final class ScrollViewport<Content: View>: NSScrollView, ScrollAnchorVie
         documentView = document
         #endif
         host.viewport = self
+        host.didLayout = { [weak self] in self?.registry?.viewportDidLayout() }
         clip.observeScrolling()
         clip.didScroll = { [unowned self] in
             // AppKit also scrolls when an update configures the view.
             guard !isLayingOut, !GraphHost.isUpdating else { return }
             isAtDefaultAnchor = clip.bounds.origin == defaultOffset
+            lastScroll = nil
             registry?.viewportDidScroll(self)
         }
     }
@@ -212,6 +226,15 @@ private final class ScrollViewport<Content: View>: NSScrollView, ScrollAnchorVie
     }
 
     required init?(coder: NSCoder) { return nil }
+
+    /// Runs `body`, whose moves of the content are not the user's.
+    func ignoringScrolls(_ body: () -> Void) {
+        clip.ignoringScrolls(body)
+    }
+
+    override func tile() {
+        ignoringScrolls { super.tile() }
+    }
 
     /// The size of the content with its margins.
     private func measure(width: CGFloat?, height: CGFloat?) -> CGSize {
@@ -260,6 +283,7 @@ private final class ScrollViewport<Content: View>: NSScrollView, ScrollAnchorVie
         if defaultAnchor != nil, isAtDefaultAnchor, clip.bounds.origin != defaultOffset {
             clip.scrollProgrammatically(to: defaultOffset)
             reflectScrolledClipView(clip)
+            lastScroll = nil
         }
         flashIndicatorsAfterLayout()
         registry?.viewportDidLayout()
@@ -329,14 +353,19 @@ private final class ScrollViewport<Content: View>: NSScrollView, ScrollAnchorVie
     }
 
     func scroll(toContentOffset offset: CGPoint) {
-        let target = ScrollAnchorRegistry.clampedContentOffset(
+        let clamped = ScrollAnchorRegistry.clampedContentOffset(
             offset, visibleSize: clip.bounds.size, contentSize: document.frame.size
         )
-        // Moving nowhere must not ask for another layout, which would apply a held position again.
-        if target != clip.bounds.origin {
+        // Rounded as `defaultOffset` is, because AppKit may not stop at a fraction of a point.
+        let target = CGPoint(x: clamped.x.rounded(), y: clamped.y.rounded())
+        let request = (offset: target, content: document.frame.size, visible: clip.bounds.size)
+        // A held position comes back after each layout. Asking again with unchanged sizes, also when AppKit
+        // stopped elsewhere, or moving nowhere would ask for another layout without end.
+        if target != clip.bounds.origin, lastScroll.map({ $0 != request }) ?? true {
             clip.scrollProgrammatically(to: target)
             reflectScrolledClipView(clip)
         }
+        lastScroll = request
         isAtDefaultAnchor = clip.bounds.origin == defaultOffset
     }
 
@@ -397,11 +426,28 @@ private final class ScrollClipView: NSClipView {
         super.scroll(to: allowsScrolling ? point : bounds.origin)
     }
 
+    // Darling's NSClipView has no insets.
+    #if !OPENSWIFTUI_DARLING
+    override var contentInsets: NSEdgeInsets {
+        get { super.contentInsets }
+        set { ignoringScrolls { super.contentInsets = newValue } }
+    }
+    #endif
+
+    func ignoringScrolls(_ body: () -> Void) {
+        let wasScrolling = isScrollingProgrammatically
+        isScrollingProgrammatically = true
+        defer { isScrollingProgrammatically = wasScrolling }
+        body()
+    }
+
     // `scrollDisabled` only limits the user.
     func scrollProgrammatically(to point: NSPoint) {
-        isScrollingProgrammatically = true
-        defer { isScrollingProgrammatically = false }
-        super.scroll(to: point)
+        ignoringScrolls { super.scroll(to: point) }
+    }
+
+    deinit {
+        NotificationCenter.default.removeObserver(self)
     }
 }
 #endif
