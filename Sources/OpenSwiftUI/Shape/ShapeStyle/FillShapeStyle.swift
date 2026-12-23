@@ -11,6 +11,7 @@ extension ShapeStyle where Self == FillShapeStyle {
 
 /// An overlay fill that uses the system colors for four levels of emphasis.
 @available(OpenSwiftUI_v5_0, *)
+@frozen
 public struct FillShapeStyle: ShapeStyle {
     public init() {}
 
