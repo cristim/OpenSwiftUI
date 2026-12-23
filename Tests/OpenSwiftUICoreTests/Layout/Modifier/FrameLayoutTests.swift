@@ -8,6 +8,20 @@ import Numerics
 import OpenSwiftUITestsSupport
 import Testing
 
+// MARK: - FixedFrameLayoutTests
+
+struct FixedFrameLayoutTests {
+    @Test
+    func anInvalidLengthIsIgnoredOnItsOwnAxis() {
+        for invalid in [-1, CGFloat.infinity, .nan] {
+            let height = _FrameLayout(width: 10, height: invalid, alignment: .center)
+            #expect(height.width == 10 && height.height == nil)
+            let width = _FrameLayout(width: invalid, height: 10, alignment: .center)
+            #expect(width.width == nil && width.height == 10)
+        }
+    }
+}
+
 // MARK: - FlexFrameLayoutTests
 
 struct FlexFrameLayoutTests {

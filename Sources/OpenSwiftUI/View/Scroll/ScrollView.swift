@@ -214,6 +214,12 @@ private final class ScrollViewport<Content: View>: NSScrollView, ScrollAnchorVie
     func viewportSize(width: CGFloat?, height: CGFloat?) -> CGSize {
         let proposedWidth = width.flatMap { $0.isFinite ? $0 : nil }
         let proposedHeight = height.flatMap { $0.isFinite ? $0 : nil }
+        // The parent asks before the first layout, and before layout() after a resize.
+        let known = host.visibleContainerSize ?? .zero
+        host.visibleContainerSize = CGSize(
+            width: proposedWidth ?? known.width,
+            height: proposedHeight ?? known.height
+        )
         let measured = measure(width: proposedWidth, height: proposedHeight)
         return CGSize(
             width: proposedWidth ?? measured.width,
@@ -255,6 +261,7 @@ private final class ScrollViewport<Content: View>: NSScrollView, ScrollAnchorVie
     }
 
     private func layoutDocument(in visible: CGSize) -> Bool {
+        host.visibleContainerSize = visible
         let measured = measure(width: visible.width, height: visible.height)
         let contentSize = CGSize(
             width: axes.contains(.horizontal) && measured.width.isFinite ? max(0, measured.width) : visible.width,
