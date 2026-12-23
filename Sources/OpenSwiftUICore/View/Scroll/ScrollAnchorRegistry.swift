@@ -22,6 +22,7 @@ package protocol ScrollAnchorViewport: ScrollAnchorHost {
     func scroll(toContentOffset offset: CGPoint)
     /// The visible part of the content.
     var visibleContentRect: CGRect { get }
+    var axes: Axis.Set { get }
 }
 
 /// Weak references to a dynamic layout container whose children may be scroll targets.
@@ -200,30 +201,43 @@ package final class ScrollAnchorRegistry {
         }
     }
 
-    /// The ID of a type whose view is nearest to the visible area, comparing the point at `anchor` of both.
-    // GUESS: without an anchor these are the leading top corners.
+    /// The ID of a type whose view is visible. With an `anchor` it is the view nearest to it, comparing the
+    /// point at `anchor` of both; without one the top-most view, or the leading-most one of a horizontal scroll view.
+    // GUESS: the order among views that start at the same height or place.
     @MainActor
     package func viewID<ID>(
         ofType type: ID.Type,
         nearest anchor: UnitPoint?,
-        in viewport: any ScrollAnchorViewport
+        in viewport: any ScrollAnchorViewport,
+        layoutDirection: LayoutDirection
     ) -> (any Hashable & Sendable)? where ID: Hashable, ID: Sendable {
-        let anchor = anchor ?? .topLeading
-        func point(_ rect: CGRect) -> CGPoint {
-            CGPoint(x: rect.minX + anchor.x * rect.width, y: rect.minY + anchor.y * rect.height)
-        }
-        let target = point(viewport.visibleContentRect)
-        var nearest: (id: ID, distance: CGFloat)?
-        let _: Void? = firstResult(in: viewport.anchorGraph) { item, frame in
-            guard let id: ID = item.explicitID(for: type), let frame = frame() else { return nil }
-            let candidate = point(frame)
-            let distance = hypot(candidate.x - target.x, candidate.y - target.y)
-            if distance < nearest?.distance ?? .infinity {
-                nearest = (id, distance)
+        var best: (id: ID, rank: (CGFloat, CGFloat))?
+        // A user scroll arrives outside of an update.
+        Update.ensure {
+            viewport.updateAnchorGraph()
+            let visible = viewport.visibleContentRect
+            let isHorizontal = viewport.axes == .horizontal
+            func rank(_ frame: CGRect) -> (CGFloat, CGFloat) {
+                if let anchor {
+                    let x = frame.minX + anchor.x * frame.width - (visible.minX + anchor.x * visible.width)
+                    let y = frame.minY + anchor.y * frame.height - (visible.minY + anchor.y * visible.height)
+                    return (hypot(x, y), 0)
+                }
+                let leading = layoutDirection == .leftToRight ? frame.minX : -frame.maxX
+                return isHorizontal ? (leading, frame.minY) : (frame.minY, leading)
             }
-            return nil
+            let _: Void? = firstResult(in: viewport.anchorGraph) { item, frame in
+                guard let id: ID = item.explicitID(for: type), let frame = frame() else { return nil }
+                let shown = frame.intersection(visible)
+                guard shown.width > 0, shown.height > 0 else { return nil }
+                let candidate = rank(frame)
+                if best.map({ candidate < $0.rank }) ?? true {
+                    best = (id, candidate)
+                }
+                return nil
+            }
         }
-        return nearest?.id
+        return best?.id
     }
 
     /// Goes through the views in the layout containers under this registry until `body` has a result.

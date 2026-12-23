@@ -96,14 +96,34 @@ struct ScrollPositionTests {
             clip.scroll(to: NSPoint(x: 0, y: 206))
             #expect(model.position.isPositionedByUser)
             #expect(model.position.viewID(type: Int.self) == 10)
+            // The top-most visible row, however little of it shows.
             clip.scroll(to: NSPoint(x: 0, y: 216))
+            #expect(model.position.viewID(type: Int.self) == 10)
+            clip.scroll(to: NSPoint(x: 0, y: 220))
             #expect(model.position.viewID(type: Int.self) == 11)
+            clip.scroll(to: NSPoint(x: 0, y: 216))
             model.refresh()
             try await settleScrollViews()
             #expect(offset(views()[0]) == 216)
             try await move(model) { $0.scrollTo(edge: .top) }
             #expect(offset(views()[0]) == 0)
             #expect(!model.position.isPositionedByUser)
+        }
+    }
+
+    @Test
+    func aTallRowStaysTheTopOneWhileItShows() async throws {
+        let model = Model(ScrollPosition(idType: Int.self))
+        let content = ScrollView(showsIndicators: false) {
+            VStack(spacing: 0) {
+                ForEach([0, 1, 2], id: \.self) { row in
+                    Color.red.frame(width: 100, height: row == 1 ? 20 : 200)
+                }
+            }
+        }
+        try await withViewports(Positioned(model: model) { content }) { views in
+            views()[0].contentView.scroll(to: NSPoint(x: 0, y: 190))
+            #expect(model.position.viewID(type: Int.self) == 0)
         }
     }
 
