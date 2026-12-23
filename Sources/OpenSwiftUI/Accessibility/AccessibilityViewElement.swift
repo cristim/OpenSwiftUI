@@ -7,9 +7,9 @@ import AppKit
 import OpenSwiftUICore
 
 /// The hosting view, seen without its generic parameter.
-@MainActor
+// Only the member is on the main actor: on the protocol it would isolate the whole hosting view, also on Darling.
 protocol AccessibilityFocusHost: NSView {
-    var accessibilityTree: AccessibilityAttachment.Tree { get }
+    @MainActor var accessibilityTree: AccessibilityAttachment.Tree { get }
 }
 
 /// What AppKit sees of one accessibility attachment.
