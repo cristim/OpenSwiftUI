@@ -236,7 +236,7 @@ extension ListRows: View {
         // Always the same stacks, so that a row keeps its state when its badge comes or goes.
         // The inner one keeps a Divider row horizontal.
         let view = HStack(spacing: 8) {
-            VStack(alignment: .leading, spacing: 0) { row.content }
+            VStack(alignment: .leading, spacing: 0) { tintedRowContent(row) }
                 .frame(maxWidth: .infinity, alignment: .leading)
             if badge != 0 {
                 Text(verbatim: String(badge))
@@ -290,6 +290,20 @@ extension ListRows: View {
     private func rowMarker(_ value: Value?) -> some View {
         if let contextMenu, let value {
             ListRowMarker(value: value, menu: contextMenu)
+        }
+    }
+
+    @ViewBuilder
+    private func tintedRowContent(_ row: Row) -> some View {
+        if #available(OpenSwiftUI_v3_0, *), let itemTint = row.content[ListItemTintTraitKey.self] {
+            switch itemTint.effect {
+            case let .fixed(color), let .preferred(color):
+                row.content.tint(color)
+            case .monochrome:
+                row.content.tint(.primary)
+            }
+        } else {
+            row.content
         }
     }
 
