@@ -264,4 +264,16 @@ struct BindingTests {
         #expect(type(of: binding.name) == Binding<String>.self)
         #expect(binding.id == storage.id)
     }
+
+    #if arch(arm64) || arch(x86_64)
+    @Test("Binding<Bool> matches frozen 64-bit layout")
+    func frozenBoolLayout() {
+        #expect(MemoryLayout<Binding<Bool>>.size == 17)
+        #expect(MemoryLayout<Binding<Bool>>.alignment == 8)
+        #expect(MemoryLayout<Binding<Bool>>.stride == 24)
+        #expect(MemoryLayout<Binding<Bool>>.offset(of: \.transaction) == 0)
+        #expect(MemoryLayout<Binding<Bool>>.offset(of: \.location) == 8)
+        #expect(MemoryLayout<Binding<Bool>>.offset(of: \._value) == 16)
+    }
+    #endif
 }
