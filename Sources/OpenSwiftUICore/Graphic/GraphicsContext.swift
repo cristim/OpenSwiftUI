@@ -533,7 +533,7 @@ public struct GraphicsContext {
 
     // FIXME
     public struct Shading: Sendable {
-        fileprivate let color: Color
+        package let color: Color
 
         /// Creates a shading that paints a solid color.
         public static func color(_ color: Color) -> Shading {
