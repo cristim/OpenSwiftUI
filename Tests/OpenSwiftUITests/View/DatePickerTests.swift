@@ -63,14 +63,27 @@ struct DatePickerTests {
     }
 
     @Test
+    func theLabelTakesSpaceUnlessItIsHidden() throws {
+        let content = DatePicker("Start", selection: Model().binding)
+        let labeled = NSHostingView(rootView: content.fixedSize()).fittingSize.width
+        let hidden = NSHostingView(rootView: content.labelsHidden().fixedSize()).fittingSize.width
+        let bare = try show(content.labelsHidden().fixedSize()).1.frame.width
+        #expect(hidden > 0 && abs(hidden - bare) <= 1)
+        #expect(labeled > hidden + 10)
+    }
+
+    @Test
     func followsTheEnvironment() throws {
         let zone = try #require(TimeZone(secondsFromGMT: 3 * 3600))
         let content = DatePicker("Start", selection: Model().binding)
             .environment(\.timeZone, zone)
+            .environment(\.calendar, Calendar(identifier: .buddhist))
             .environment(\.locale, Locale(identifier: "ro_RO"))
             .disabled(true)
         let (host, picker) = try show(content)
         #expect(picker.timeZone == zone)
+        #expect(picker.calendar?.timeZone == zone)
+        #expect(picker.calendar?.identifier == .buddhist)
         #expect(picker.locale?.identifier == "ro_RO")
         #expect(!picker.isEnabled)
         withExtendedLifetime(host) {}

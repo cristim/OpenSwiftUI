@@ -28,6 +28,7 @@ public nonisolated struct DatePicker<Label: View>: View {
     public typealias Components = DatePickerComponents
 
     @Binding private var selection: Date
+    @Environment(\.labelsVisibility) private var labelsVisibility
     private let components: Components
     private let label: Label
 
@@ -35,7 +36,7 @@ public nonisolated struct DatePicker<Label: View>: View {
     @preconcurrency
     public var body: some View {
         HStack {
-            label
+            if labelsVisibility != .hidden { label }
             AppKitDatePicker(selection: $selection, components: components)
         }
     }
@@ -80,7 +81,10 @@ private struct AppKitDatePicker: NSViewRepresentable {
         let environment = context.environment
         picker.datePickerElements = .init(rawValue: components.rawValue)
         picker.locale = environment.locale
-        picker.calendar = environment.calendar
+        // Darling's date picker reads the time zone only from its calendar.
+        var calendar = environment.calendar
+        calendar.timeZone = environment.timeZone
+        picker.calendar = calendar
         picker.timeZone = environment.timeZone
         picker.isEnabled = environment.isEnabled
         // Setting the same date again would end the editing of a part of it.
