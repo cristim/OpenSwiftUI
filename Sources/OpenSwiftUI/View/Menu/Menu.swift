@@ -234,6 +234,20 @@ private protocol PositionedMenu {
     func popUp(item: NSMenuItem?, at location: NSPoint, in view: NSView?) -> Bool
 }
 
+extension NSWindow {
+    /// The next drag or release of the left mouse button.
+    fileprivate func nextPressEvent(until deadline: Date) -> NSEvent? {
+        #if OPENSWIFTUI_DARLING
+        let mask = 1 << Int(NSEvent.EventType.leftMouseUp.rawValue) | 1 << Int(NSEvent.EventType.leftMouseDragged.rawValue)
+        return nextEvent(matchingMask: mask, until: deadline, inMode: .eventTracking, dequeue: true)
+        #else
+        return nextEvent(
+            matching: [.leftMouseUp, .leftMouseDragged], until: deadline, inMode: .eventTracking, dequeue: true
+        )
+        #endif
+    }
+}
+
 @preconcurrency
 @MainActor
 final class MenuAnchorView: NSView {
@@ -268,9 +282,7 @@ final class MenuAnchorView: NSView {
         if let primaryAction, !isOnIndicator(convert(event.locationInWindow, from: nil)) {
             // Without an event in this time it is a long press, which shows the menu.
             let deadline = Date(timeIntervalSinceNow: 0.5)
-            while let next = window?.nextEvent(
-                matching: [.leftMouseUp, .leftMouseDragged], until: deadline, inMode: .eventTracking, dequeue: true
-            ) {
+            while let next = window?.nextPressEvent(until: deadline) {
                 guard next.type == .leftMouseUp else {
                     continue
                 }
