@@ -2,7 +2,6 @@
 
 import Foundation
 @testable import OpenSwiftUI
-@_spi(ForOpenSwiftUIOnly)
 import OpenSwiftUICore
 import Testing
 
@@ -148,6 +147,29 @@ struct ToolbarLabeledContentStyleTests {
             let itemView = try #require(window.toolbar?.items.first?.view)
             settle(in: itemView) { markers(in: itemView).map(\.id) == [2] }
             #expect(markers(in: itemView).map(\.id) == [2])
+        }
+    }
+
+    @Test
+    @available(macOS 15.0, *)
+    func toolbarItemShowsLabelWhenVisible() throws {
+        let view = Text("Body")
+            .toolbar {
+                ToolbarItem {
+                    LabeledContent {
+                        Marker(id: 2).frame(width: 24, height: 20)
+                    } label: {
+                        Marker(id: 1).frame(width: 40, height: 20)
+                    }
+                }
+            }
+            .labelsVisibility(.visible)
+
+        try withHosted(view) { window, host in
+            settle(in: host) { window.toolbar?.items.count == 1 }
+            let itemView = try #require(window.toolbar?.items.first?.view)
+            settle(in: itemView) { markers(in: itemView).map(\.id) == [1, 2] }
+            #expect(markers(in: itemView).map(\.id) == [1, 2])
         }
     }
     #endif
