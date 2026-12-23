@@ -22,6 +22,50 @@ private struct HitTestButtonRepresentable: NSViewRepresentable {
     func updateNSView(_ nsView: NSButton, context: Context) {}
 }
 
+private final class HitTestMouseDownView: NSView {
+    override func mouseDown(with event: NSEvent) {}
+}
+
+private struct HitTestMouseDownRepresentable: NSViewRepresentable {
+    func makeNSView(context: Context) -> HitTestMouseDownView { HitTestMouseDownView() }
+    func updateNSView(_ nsView: HitTestMouseDownView, context: Context) {}
+}
+
+/// A button covered by a label, so that the label is what AppKit hits.
+private struct HitTestLabeledButtonRepresentable: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSButton {
+        let button = NSButton(title: "", target: nil, action: nil)
+        let label = NSTextField(labelWithString: "Go")
+        label.frame = button.bounds
+        label.autoresizingMask = [.width, .height]
+        button.addSubview(label)
+        return button
+    }
+
+    func updateNSView(_ nsView: NSButton, context: Context) {}
+}
+
+private struct HitTestImageRepresentable: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSImageView { NSImageView() }
+    func updateNSView(_ nsView: NSImageView, context: Context) {}
+}
+
+private struct HitTestRoot<Content: View>: View {
+    var content: Content
+
+    var body: some View {
+        content.frame(width: 120, height: 80, alignment: .topLeading)
+    }
+}
+
+@MainActor
+private func hitTestPlatformHost(in view: NSView) -> (any AnyPlatformViewHost)? {
+    if let host = view as? any AnyPlatformViewHost {
+        return host
+    }
+    return view.subviews.lazy.compactMap { hitTestPlatformHost(in: $0) }.first
+}
+
 @MainActor
 private final class TapCounter {
     var count = 0
@@ -34,13 +78,13 @@ private var representableClickTime: TimeInterval = 0
 @MainActor
 private func withHitTestHost<Content: View>(
     _ content: Content,
-    check: (NSWindow, NSView) throws -> Void
+    check: (NSWindow, NSHostingView<HitTestRoot<Content>>) throws -> Void
 ) throws {
     _ = NSApplication.shared
     let frame = CGRect(x: 0, y: 0, width: 120, height: 80)
     let window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
     window.isReleasedWhenClosed = false
-    let host = NSHostingView(rootView: content.frame(width: 120, height: 80, alignment: .topLeading))
+    let host = NSHostingView(rootView: HitTestRoot(content: content))
     host.sizingOptions = []
     host.frame = frame
     window.contentView = host
@@ -128,17 +172,121 @@ struct RepresentableHitTestingTests {
         }
     }
 
-    @Test(.disabled(if: attributeGraphVendor == .oag), .tags(.aigc))
-    func disabledRepresentableIgnoresTaps() throws {
+    @Test(.disabled(if: attributeGraphVendor == .oag), .tags(.aigc), arguments: [(false, 1), (true, 0)])
+    func disabledRepresentableIgnoresTaps(disabled: Bool, expected: Int) throws {
         try Semantics.v6.test {
             let taps = TapCounter()
             let content = HitTestPlainRepresentable()
                 .frame(width: 40, height: 20)
                 .onTapGesture { taps.count += 1 }
-                .disabled(true)
+                .disabled(disabled)
             try withHitTestHost(content) { window, host in
                 try clickRecognizer(of: host, in: window, at: CGPoint(x: 20, y: 10))
+                #expect(taps.count == expected)
+            }
+        }
+    }
+
+    @Test(.disabled(if: attributeGraphVendor == .oag), .tags(.aigc))
+    func imageViewPassesItsClick() throws {
+        try Semantics.v6.test {
+            let taps = TapCounter()
+            let content = HitTestImageRepresentable()
+                .frame(width: 80, height: 40)
+                .onTapGesture { taps.count += 1 }
+            try withHitTestHost(content) { window, host in
+                try clickRecognizer(of: host, in: window, at: CGPoint(x: 40, y: 20))
+                #expect(taps.count == 1)
+            }
+        }
+    }
+
+    @Test(.disabled(if: attributeGraphVendor == .oag), .tags(.aigc))
+    func viewHandlingMouseDownKeepsItsClick() throws {
+        try Semantics.v6.test {
+            let taps = TapCounter()
+            let content = HitTestMouseDownRepresentable()
+                .frame(width: 80, height: 40)
+                .onTapGesture { taps.count += 1 }
+            try withHitTestHost(content) { window, host in
+                try clickRecognizer(of: host, in: window, at: CGPoint(x: 40, y: 20))
                 #expect(taps.count == 0)
+            }
+        }
+    }
+
+    @Test(.disabled(if: attributeGraphVendor == .oag), .tags(.aigc))
+    func labelInsideControlLeavesTheClickToTheControl() throws {
+        try Semantics.v6.test {
+            let taps = TapCounter()
+            let content = HitTestLabeledButtonRepresentable()
+                .frame(width: 80, height: 40)
+                .onTapGesture { taps.count += 1 }
+            try withHitTestHost(content) { window, host in
+                let point = CGPoint(x: 40, y: 20)
+                #expect(host.hitTest(host.convert(point, to: host.superview)) is NSTextField)
+                try clickRecognizer(of: host, in: window, at: point)
+                #expect(taps.count == 0)
+            }
+        }
+    }
+
+    @Test(.disabled(if: attributeGraphVendor == .oag), .tags(.aigc))
+    func movedRepresentableIsHitAtItsNewPlace() throws {
+        try Semantics.v6.test {
+            let taps = TapCounter()
+            func content(x: CGFloat) -> some View {
+                HitTestPlainRepresentable()
+                    .frame(width: 40, height: 20)
+                    .offset(x: x)
+                    .onTapGesture { taps.count += 1 }
+            }
+            try withHitTestHost(content(x: 0)) { window, host in
+                host.rootView = HitTestRoot(content: content(x: 60))
+                host.layoutSubtreeIfNeeded()
+                try clickRecognizer(of: host, in: window, at: CGPoint(x: 20, y: 10))
+                #expect(taps.count == 0)
+                try clickRecognizer(of: host, in: window, at: CGPoint(x: 80, y: 10))
+                #expect(taps.count == 1)
+            }
+        }
+    }
+
+    @Test(.disabled(if: attributeGraphVendor == .oag), .tags(.aigc))
+    func shapeAboveControlTakesTheTap() throws {
+        try Semantics.v6.test {
+            let below = TapCounter()
+            let above = TapCounter()
+            let content = ZStack {
+                HitTestButtonRepresentable()
+                    .onTapGesture { below.count += 1 }
+                Rectangle()
+                    .onTapGesture { above.count += 1 }
+            }
+            .frame(width: 80, height: 40)
+            try withHitTestHost(content) { window, host in
+                try clickRecognizer(of: host, in: window, at: CGPoint(x: 40, y: 20))
+                #expect(above.count == 1)
+                #expect(below.count == 0)
+            }
+        }
+    }
+
+    @Test(.disabled(if: attributeGraphVendor == .oag), .tags(.aigc))
+    func responderNeedsUnifiedHitTesting() throws {
+        let content = HitTestPlainRepresentable().frame(width: 40, height: 20)
+        try Semantics.v5.test {
+            try withHitTestHost(content) { _, host in
+                let platformHost = try #require(hitTestPlatformHost(in: host))
+                let missing = platformHost.responder == nil
+                #expect(missing)
+            }
+        }
+        try Semantics.v6.test {
+            try withHitTestHost(content) { _, host in
+                let platformHost = try #require(hitTestPlatformHost(in: host))
+                let present = platformHost.responder != nil
+                #expect(present)
             }
         }
     }
