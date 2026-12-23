@@ -245,6 +245,10 @@ struct ButtonStyleTests {
             #expect(recorder.label.window != nil)
             #expect(recorder.log.isEmpty)
         }
+        let closed = DisclosureGroup(isExpanded: .constant(false)) { button() } label: { Text("More") }
+        try show(closed.buttonStyle(RecordingStyle(recorder: recorder))) { _, _ in
+            #expect(recorder.log.isEmpty)
+        }
         let group = DisclosureGroup(isExpanded: .constant(true)) { button() } label: { Text("More") }
         try show(group.buttonStyle(RecordingStyle(recorder: recorder))) { _, _ in
             // Only the button in the content.
