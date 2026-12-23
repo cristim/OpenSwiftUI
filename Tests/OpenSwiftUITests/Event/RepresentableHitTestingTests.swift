@@ -194,16 +194,16 @@ struct RepresentableHitTestingTests {
         }
     }
 
-    @Test(.disabled(if: attributeGraphVendor == .oag), .tags(.aigc))
-    func imageViewPassesItsClick() throws {
+    @Test(.disabled(if: attributeGraphVendor == .oag), .tags(.aigc), arguments: [(false, 1), (true, 0)])
+    func onlyAnEditableImageViewKeepsItsClick(isEditable: Bool, expected: Int) throws {
         try Semantics.v6.test {
             let taps = TapCounter()
-            let content = HitTestImageRepresentable()
+            let content = HitTestImageRepresentable(isEditable: isEditable)
                 .frame(width: 80, height: 40)
                 .onTapGesture { taps.count += 1 }
             try withHitTestHost(content) { window, host in
                 try clickRecognizer(of: host, in: window, at: CGPoint(x: 40, y: 20))
-                #expect(taps.count == 1)
+                #expect(taps.count == expected)
             }
         }
     }
