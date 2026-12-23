@@ -59,7 +59,7 @@ struct ScrollPositionTests {
     private func move(_ model: Model, _ change: (inout ScrollPosition) -> Void) async throws {
         change(&model.position)
         model.refresh()
-        try await settle()
+        try await settleScrollViews()
     }
 
     @Test
@@ -99,7 +99,7 @@ struct ScrollPositionTests {
             clip.scroll(to: NSPoint(x: 0, y: 216))
             #expect(model.position.viewID(type: Int.self) == 11)
             model.refresh()
-            try await settle()
+            try await settleScrollViews()
             #expect(offset(views()[0]) == 216)
             try await move(model) { $0.scrollTo(edge: .top) }
             #expect(offset(views()[0]) == 0)
@@ -123,15 +123,15 @@ struct ScrollPositionTests {
         try await withViewports(GrowingList(model: model)) { views in
             #expect(offset(views()[0]) == 300)
             model.refresh()
-            try await settle()
+            try await settleScrollViews()
             #expect(offset(views()[0]) == 400)
             views()[0].contentView.scroll(to: NSPoint(x: 0, y: 50))
             model.refresh()
-            try await settle()
+            try await settleScrollViews()
             #expect(offset(views()[0]) == 50)
             views()[0].contentView.scroll(to: NSPoint(x: 0, y: 500))
             model.refresh()
-            try await settle()
+            try await settleScrollViews()
             #expect(offset(views()[0]) == 600)
         }
     }
