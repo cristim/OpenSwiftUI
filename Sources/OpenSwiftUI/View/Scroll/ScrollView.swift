@@ -73,6 +73,10 @@ private struct AppKitScrollView<Content: View>: NSViewRepresentable {
     }
 
     private func configure(_ viewport: ScrollViewport<Content>, environment: EnvironmentValues) {
+        viewport.ignoringScrolls { apply(to: viewport, environment: environment) }
+    }
+
+    private func apply(to viewport: ScrollViewport<Content>, environment: EnvironmentValues) {
         var hosted = environment
         hosted.enclosingScrollViewport = ScrollAnchorViewportReference(viewport)
         // The content has scroll views of its own.
@@ -215,6 +219,15 @@ private final class ScrollViewport<Content: View>: NSScrollView, ScrollAnchorVie
     }
 
     required init?(coder: NSCoder) { return nil }
+
+    /// Runs `body`, whose moves of the content are not the user's.
+    func ignoringScrolls(_ body: () -> Void) {
+        clip.ignoringScrolls(body)
+    }
+
+    override func tile() {
+        ignoringScrolls { super.tile() }
+    }
 
     private func measure(width: CGFloat?, height: CGFloat?) -> CGSize {
         host.sizeThatFits(_ProposedSize(
@@ -385,11 +398,28 @@ private final class ScrollClipView: NSClipView {
         super.scroll(to: allowsScrolling ? point : bounds.origin)
     }
 
+    // Darling's NSClipView has no insets.
+    #if !OPENSWIFTUI_DARLING
+    override var contentInsets: NSEdgeInsets {
+        get { super.contentInsets }
+        set { ignoringScrolls { super.contentInsets = newValue } }
+    }
+    #endif
+
+    func ignoringScrolls(_ body: () -> Void) {
+        let wasScrolling = isScrollingProgrammatically
+        isScrollingProgrammatically = true
+        defer { isScrollingProgrammatically = wasScrolling }
+        body()
+    }
+
     // `scrollDisabled` only limits the user.
     func scrollProgrammatically(to point: NSPoint) {
-        isScrollingProgrammatically = true
-        defer { isScrollingProgrammatically = false }
-        super.scroll(to: point)
+        ignoringScrolls { super.scroll(to: point) }
+    }
+
+    deinit {
+        NotificationCenter.default.removeObserver(self)
     }
 }
 #endif
