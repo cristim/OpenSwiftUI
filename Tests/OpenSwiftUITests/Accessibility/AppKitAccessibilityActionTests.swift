@@ -101,6 +101,23 @@ struct AppKitAccessibilityActionTests {
     }
 
     @Test
+    func escapeAndDeleteReachTheirHandlers() throws {
+        var performed: [String] = []
+        let harness = Harness(
+            box.accessibilityAction(.escape) { performed.append("escape") }
+                .accessibilityAction(.delete) { performed.append("delete") }
+        )
+        defer { harness.close() }
+        #expect(harness.elements.count == 1)
+        let element = try #require(harness.elements.first)
+        #expect(!element.isAccessibilitySelectorAllowed(press))
+        let cancelled = element.accessibilityPerformCancel()
+        let deleted = element.accessibilityPerformDelete()
+        #expect(cancelled && deleted)
+        #expect(performed == ["escape", "delete"])
+    }
+
+    @Test
     func adjustingTellsTheDirection() throws {
         var directions: [AccessibilityAdjustmentDirection] = []
         let harness = Harness(

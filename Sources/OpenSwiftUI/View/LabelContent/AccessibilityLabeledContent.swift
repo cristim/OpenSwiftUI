@@ -220,6 +220,8 @@ package struct AccessibilityAttachment {
     var behavior: AccessibilityChildBehavior?
     var actions: [Action] = []
     var showMenu: (() -> Void)?
+    var escape: (() -> Void)?
+    var delete: (() -> Void)?
     var adjust: ((AccessibilityAdjustmentDirection) -> Void)?
     /// The focus states that follow the assistive technology's focus on this element.
     var focusRequests: [FocusRequest] = []
@@ -237,7 +239,8 @@ package struct AccessibilityAttachment {
 
     var hasContent: Bool {
         identifier != nil || label != nil || hint != nil || value != nil || !actions.isEmpty ||
-            showMenu != nil || adjust != nil || !focusRequests.isEmpty
+            showMenu != nil || escape != nil || delete != nil ||
+            adjust != nil || !focusRequests.isEmpty
     }
 
     var needsElement: Bool {

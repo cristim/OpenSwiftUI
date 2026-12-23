@@ -11,6 +11,8 @@ public struct AccessibilityActionKind: Equatable, Sendable {
     private enum Kind: Equatable, Sendable {
         case `default`
         case showMenu
+        case escape
+        case delete
         case named(Text)
     }
 
@@ -21,6 +23,12 @@ public struct AccessibilityActionKind: Equatable, Sendable {
 
     /// The action that shows the menu of the element.
     public static let showMenu = AccessibilityActionKind(kind: .showMenu)
+
+    /// The action that dismisses the element.
+    public static let escape = AccessibilityActionKind(kind: .escape)
+
+    /// The action that deletes the element.
+    public static let delete = AccessibilityActionKind(kind: .delete)
 
     private init(kind: Kind) {
         self.kind = kind
@@ -38,6 +46,10 @@ public struct AccessibilityActionKind: Equatable, Sendable {
             attachment.actions.append(.init(handler: handler))
         case .showMenu:
             attachment.showMenu = handler
+        case .escape:
+            attachment.escape = handler
+        case .delete:
+            attachment.delete = handler
         case let .named(name):
             attachment.actions.append(.init(name: .text(name), handler: handler))
         }

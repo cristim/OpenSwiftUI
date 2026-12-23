@@ -16,11 +16,15 @@ protocol AccessibilityFocusHost: NSView {
 final class AccessibilityViewElement: NSAccessibilityElement {
     private let press: (() -> Void)?
     private let showMenu: (() -> Void)?
+    private let escape: (() -> Void)?
+    private let delete: (() -> Void)?
     private let adjust: ((AccessibilityAdjustmentDirection) -> Void)?
     let focusRequests: [FocusRequest]
     init(_ attachment: AccessibilityAttachment) {
         press = attachment.actions.first { $0.name == nil }?.handler
         showMenu = attachment.showMenu
+        escape = attachment.escape
+        delete = attachment.delete
         adjust = attachment.adjust
         focusRequests = attachment.focusRequests
         super.init()
@@ -49,6 +53,9 @@ final class AccessibilityViewElement: NSAccessibilityElement {
         switch NSStringFromSelector(selector) {
         case "accessibilityPerformPress": press != nil
         case "accessibilityPerformShowMenu": showMenu != nil
+        // AppKit's name for the escape action is cancel.
+        case "accessibilityPerformCancel": escape != nil
+        case "accessibilityPerformDelete": delete != nil
         case "accessibilityPerformIncrement", "accessibilityPerformDecrement": adjust != nil
         default: nil
         }
@@ -75,6 +82,16 @@ final class AccessibilityViewElement: NSAccessibilityElement {
         return showMenu != nil
     }
 
+    @objc func accessibilityPerformCancel() -> Bool {
+        escape?()
+        return escape != nil
+    }
+
+    @objc func accessibilityPerformDelete() -> Bool {
+        delete?()
+        return delete != nil
+    }
+
     @objc func accessibilityPerformIncrement() -> Bool { performAdjustment(.increment) }
 
     @objc func accessibilityPerformDecrement() -> Bool { performAdjustment(.decrement) }
@@ -91,6 +108,16 @@ final class AccessibilityViewElement: NSAccessibilityElement {
     override func accessibilityPerformShowMenu() -> Bool {
         showMenu?()
         return showMenu != nil
+    }
+
+    override func accessibilityPerformCancel() -> Bool {
+        escape?()
+        return escape != nil
+    }
+
+    override func accessibilityPerformDelete() -> Bool {
+        delete?()
+        return delete != nil
     }
 
     override func accessibilityPerformIncrement() -> Bool { performAdjustment(.increment) }
