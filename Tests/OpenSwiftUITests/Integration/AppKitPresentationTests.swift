@@ -22,17 +22,21 @@ private struct ModeReader: View {
     }
 }
 
+/// Sheets are presented from the main queue, which a nested run loop in a test does not drain.
 @MainActor
-private func wait(until condition: () -> Bool) {
+private func wait(until condition: () -> Bool) async throws {
     let end = Date(timeIntervalSinceNow: 5)
     while !condition(), Date() < end {
-        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.02))
+        try await Task.sleep(nanoseconds: 20_000_000)
     }
 }
 
 /// Shows `content` in a window and passes its sheet to `check`.
 @MainActor
-private func withSheet<Content: View>(_ content: Content, check: (NSWindow, NSWindow) throws -> Void) throws {
+private func withSheet<Content: View>(
+    _ content: Content,
+    check: @MainActor (NSWindow, NSWindow) async throws -> Void
+) async throws {
     _ = NSApplication.shared
     let frame = CGRect(x: 0, y: 0, width: 400, height: 300)
     let window = NSWindow(contentRect: frame, styleMask: [.titled], backing: .buffered, defer: false)
@@ -44,8 +48,9 @@ private func withSheet<Content: View>(_ content: Content, check: (NSWindow, NSWi
         window.close()
     }
     window.contentView?.layoutSubtreeIfNeeded()
-    wait { window.attachedSheet != nil }
-    try check(window, #require(window.attachedSheet))
+    try await wait { window.attachedSheet != nil }
+    let sheet = try #require(window.attachedSheet)
+    try await check(window, sheet)
 }
 
 @available(macOS 15.0, *)
@@ -59,14 +64,14 @@ private struct WideSizing: PresentationSizing {
 @Suite(.serialized)
 struct AppKitPresentationTests {
     @Test
-    func presentationModeDismissesItsSheet() throws {
+    func presentationModeDismissesItsSheet() async throws {
         let model = Model()
         let content = Color.blue.sheet(isPresented: model.binding) { ModeReader(model: model) }
-        try withSheet(content) { window, _ in
+        try await withSheet(content) { window, _ in
             let mode = try #require(model.modes.last)
             #expect(mode.wrappedValue.isPresented)
             mode.wrappedValue.dismiss()
-            wait { window.attachedSheet == nil }
+            try await wait { window.attachedSheet == nil && !model.isPresented }
             #expect(window.attachedSheet == nil)
             #expect(!model.isPresented)
         }
@@ -86,22 +91,22 @@ struct AppKitPresentationTests {
 
     @Test
     @available(macOS 15.0, *)
-    func fittedSheetHasTheIdealSizeOfItsContent() throws {
+    func fittedSheetHasTheIdealSizeOfItsContent() async throws {
         let content = Color.blue.sheet(isPresented: Model().binding) {
             Color.red.frame(width: 120, height: 80).presentationSizing(.fitted)
         }
-        try withSheet(content) { _, sheet in
+        try await withSheet(content) { _, sheet in
             #expect(sheet.contentView?.frame.size == CGSize(width: 120, height: 80))
         }
     }
 
     @Test
     @available(macOS 15.0, *)
-    func customSizingDecidesAndMissingLengthsAreIdeal() throws {
+    func customSizingDecidesAndMissingLengthsAreIdeal() async throws {
         let content = Color.blue.sheet(isPresented: Model().binding) {
             VStack { Color.red.frame(width: 120, height: 80).presentationSizing(WideSizing()) }
         }
-        try withSheet(content) { _, sheet in
+        try await withSheet(content) { _, sheet in
             #expect(sheet.contentView?.frame.size == CGSize(width: 240, height: 80))
         }
     }
