@@ -13,10 +13,6 @@ public import OpenQuartzCoreShims
 #if canImport(QuartzCore)
 import QuartzCore_Private
 #endif
-// On macOS, AppKit brings in Apple's SwiftUICore, whose declarations clash with this module's.
-#if os(macOS) && OPENSWIFTUI_DARLING
-import AppKit
-#endif
 import OpenSwiftUI_SPI
 
 // MARK: - PlatformDrawable
@@ -110,12 +106,6 @@ public struct PlatformDrawableContent: @unchecked Sendable {
             #if canImport(Darwin)
             let cgContext = CoreGraphicsContext(cgContext: ctx)
             cgContext.push()
-            #if os(macOS) && OPENSWIFTUI_DARLING
-            // The bitmap context can have either vertical direction. Keep
-            // AppKit's flipped flag in sync with the actual CGContext so
-            // text layout and its glyph baseline use the same coordinates.
-            NSGraphicsContext.setCurrent(NSGraphicsContext(cgContext: ctx, flipped: ctx.ctm.d < 0))
-            #endif
             callback(size)
             cgContext.pop()
             #else

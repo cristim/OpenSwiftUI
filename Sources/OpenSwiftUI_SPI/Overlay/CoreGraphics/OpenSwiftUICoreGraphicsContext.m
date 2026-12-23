@@ -64,8 +64,9 @@ IMP _popContextIMP;
     _current = self;
     if (_nsGraphicsContextClass) {
         [_nsGraphicsContextClass saveGraphicsState];
-        [_nsGraphicsContextClass graphicsContextWithCGContext: _ctx flipped: YES];
-        NSGraphicsContext *graphicsContext = [_nsGraphicsContextClass graphicsContextWithCGContext: _ctx flipped: YES];
+        // The context can have either vertical direction. Text layout and the glyph baseline need the real one.
+        BOOL flipped = CGContextGetCTM(_ctx).d < 0;
+        NSGraphicsContext *graphicsContext = [_nsGraphicsContextClass graphicsContextWithCGContext: _ctx flipped: flipped];
         [_nsGraphicsContextClass setCurrentContext: graphicsContext];
     }
     #else
