@@ -633,7 +633,8 @@ extension AttributedString {
             if run.strikethroughStyle != nil {
                 return true
             }
-            if run.underlineStyle != nil {
+            // Named in full: the AppKit scope has an underlineStyle attribute too.
+            if run[AttributeScopes.OpenSwiftUIAttributes.UnderlineStyleAttribute.self] != nil {
                 return true
             }
             if run.kern != nil {
