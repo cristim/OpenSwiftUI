@@ -79,12 +79,16 @@ extension View {
         isTargeted: Binding<Bool>?,
         perform action: @escaping (_ providers: [NSItemProvider]) -> Bool
     ) -> some View {
-        overlay {
-            DropHost(
-                contentTypes: supportedContentTypes,
-                handler: .closure(isTargeted: isTargeted, perform: action)
-            )
-        }
+        onDrop(of: supportedContentTypes, isTargeted: isTargeted) { providers, _ in action(providers) }
+    }
+
+    /// Accepts dragged items of the given types on this view, and tells `action` where they were dropped.
+    nonisolated public func onDrop(
+        of supportedContentTypes: [UTType],
+        isTargeted: Binding<Bool>?,
+        perform action: @escaping (_ providers: [NSItemProvider], _ location: CGPoint) -> Bool
+    ) -> some View {
+        dropTarget(of: supportedContentTypes, isTargeted: { isTargeted?.wrappedValue = $0 }, perform: action)
     }
 
     /// Lets a delegate handle drags of the given types over this view.
@@ -94,6 +98,18 @@ extension View {
     ) -> some View {
         overlay {
             DropHost(contentTypes: supportedContentTypes, handler: .delegate(delegate))
+        }
+    }
+}
+
+extension View {
+    nonisolated func dropTarget(
+        of contentTypes: [UTType],
+        isTargeted: @escaping (Bool) -> Void,
+        perform action: @escaping ([NSItemProvider], CGPoint) -> Bool
+    ) -> some View {
+        overlay {
+            DropHost(contentTypes: contentTypes, handler: .closure(isTargeted: isTargeted, perform: action))
         }
     }
 }
@@ -148,7 +164,7 @@ private func registrationTypes(for contentTypes: [UTType]) -> [String] {
 // MARK: - Destination view
 
 private enum DropHandler {
-    case closure(isTargeted: Binding<Bool>?, perform: ([NSItemProvider]) -> Bool)
+    case closure(isTargeted: (Bool) -> Void, perform: ([NSItemProvider], CGPoint) -> Bool)
     case delegate(any DropDelegate)
 }
 
@@ -206,7 +222,7 @@ final class DropTargetView: NSView {
         switch handler {
         case let .closure(isTargeted, _):
             operation = .copy
-            isTargeted?.wrappedValue = true
+            isTargeted(true)
         case let .delegate(delegate):
             let info = info(for: sender)
             guard delegate.validateDrop(info: info) else {
@@ -236,7 +252,7 @@ final class DropTargetView: NSView {
         isCurrent = false
         switch handler {
         case let .closure(isTargeted, _):
-            isTargeted?.wrappedValue = false
+            isTargeted(false)
         case let .delegate(delegate):
             if let sender, isValidated {
                 delegate.dropExited(info: info(for: sender))
@@ -251,8 +267,9 @@ final class DropTargetView: NSView {
         defer { isCurrent = false }
         switch handler {
         case let .closure(isTargeted, action):
-            isTargeted?.wrappedValue = false
-            return action(dropItemProviders(from: sender.draggingPasteboard()!, for: contentTypes))
+            isTargeted(false)
+            let info = info(for: sender)
+            return action(info.itemProviders(for: contentTypes), info.location)
         case let .delegate(delegate):
             return delegate.performDrop(info: info(for: sender))
         case nil:

@@ -22,7 +22,15 @@ extension View {
     }
 }
 
-@available(OpenSwiftUI_v3_0, *)
+@available(OpenSwiftUI_v1_0, *)
+extension View {
+    /// Makes the view the source of a drag, shown with a picture of the view itself.
+    nonisolated public func onDrag(_ data: @escaping () -> NSItemProvider) -> some View {
+        modifier(DragModifier(data: data, preview: self))
+    }
+}
+
+@available(OpenSwiftUI_v1_0, *)
 nonisolated private struct DragModifier<Preview: View>: ViewModifier {
     var data: () -> NSItemProvider
     var preview: Preview
@@ -66,7 +74,7 @@ nonisolated private struct DragModifier<Preview: View>: ViewModifier {
     }
 }
 
-@available(OpenSwiftUI_v3_0, *)
+@available(OpenSwiftUI_v1_0, *)
 nonisolated private struct DragAnchor: NSViewRepresentable {
     var source: DragSource
 
