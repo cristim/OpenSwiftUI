@@ -160,12 +160,13 @@ extension ListRows: View {
         }
     }
 
+    // The row keeps one structure with or without edges and tint, so a change keeps its state.
     @ViewBuilder
     private func separatedRow<Content: View>(_ row: Row, content: Content) -> some View {
-        let separators = row.content[ListRowSeparatorTraitKey.self]
-        let edges = (separators.top == .visible ? [VerticalEdge.top] : [])
-            + (separators.bottom == .visible ? [.bottom] : [])
-        if #available(OpenSwiftUI_v4_0, *), !edges.isEmpty {
+        if #available(OpenSwiftUI_v4_0, *) {
+            let separators = row.content[ListRowSeparatorTraitKey.self]
+            let edges = (separators.top == .visible ? [VerticalEdge.top] : [])
+                + (separators.bottom == .visible ? [.bottom] : [])
             ListRowSeparatorLayout(edges: edges) {
                 content
                 ForEach(edges, id: \.self) { _ in Color(NSColor.separatorColor) }
@@ -177,12 +178,16 @@ extension ListRows: View {
 
     @ViewBuilder
     private func tintedRowContent(_ row: Row) -> some View {
-        if #available(OpenSwiftUI_v3_0, *), let itemTint = row.content[ListItemTintTraitKey.self] {
-            switch itemTint.effect {
-            case let .fixed(color), let .preferred(color):
-                row.content.tint(color)
-            case .monochrome:
-                row.content.tint(.primary)
+        // Below macOS 12 the tint has no effect.
+        if #available(OpenSwiftUI_v3_0, *) {
+            let itemTint = row.content[ListItemTintTraitKey.self]
+            // GUESS: all row content is tinted; Apple describes only the icons of labels in a sidebar.
+            row.content.transformEnvironment(\.tint) { @Sendable tint in
+                switch itemTint?.effect {
+                case nil: break
+                case let .fixed(color), let .preferred(color): tint = AnyShapeStyle(color)
+                case .monochrome: tint = AnyShapeStyle(Color.primary)
+                }
             }
         } else {
             row.content
