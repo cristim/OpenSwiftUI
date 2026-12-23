@@ -34,6 +34,16 @@ struct HoverRegionModifierTests {
         }
     }
 
+    private struct Removable: View {
+        var isShown: Bool
+
+        var body: some View {
+            if isShown {
+                Color.red.onHover { _ in }
+            }
+        }
+    }
+
     private func trackers(in view: NSView) -> [NSView] {
         let own = view.trackingAreas.contains { ($0.owner as? NSView) === view && $0.options.contains(.inVisibleRect) }
         return (own ? [view] : []) + view.subviews.flatMap { trackers(in: $0) }
@@ -111,6 +121,17 @@ struct HoverRegionModifierTests {
                 return log.values.last == "new true"
             }
             #expect(log.values.last == "new true")
+        }
+    }
+
+    @Test
+    func stopsTrackingWhenRemoved() throws {
+        try withHost(Removable(isShown: true)) { host in
+            settle(host) { trackers(in: host).count == 1 }
+            let view = try #require(trackers(in: host).first)
+            host.rootView = Removable(isShown: false)
+            settle(host) { view.trackingAreas.isEmpty }
+            #expect(view.trackingAreas.isEmpty)
         }
     }
 
