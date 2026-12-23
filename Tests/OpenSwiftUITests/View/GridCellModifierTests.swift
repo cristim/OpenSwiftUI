@@ -42,6 +42,22 @@ struct GridCellModifierTests {
     }
 
     @Test
+    func theColumnIsAligned() {
+        let cell = Probe(view: probe).frame(width: 20, height: 10)
+        let aligned = ModifiedContent(content: cell, modifier: _GridAlignmentModifier(guide: .trailing))
+        #expect(frame(in: grid(aligned)) == CGRect(x: 80, y: 60, width: 20, height: 10))
+        #expect(frame(in: grid(cell.gridColumnAlignment(.leading))) == CGRect(x: 0, y: 60, width: 20, height: 10))
+    }
+
+    @Test
+    func aCellSpansAtLeastOneColumn() {
+        let cell = Probe(view: probe).frame(width: 20, height: 10)
+        for columns in [0, -1] {
+            #expect(frame(in: grid(cell.gridCellColumns(columns))) == CGRect(x: 40, y: 60, width: 20, height: 10))
+        }
+    }
+
+    @Test
     func unsizedAxesDoNotWidenTheColumn() {
         let cell = Probe(view: probe).frame(minWidth: 20, idealWidth: 20, maxWidth: .infinity).frame(height: 10)
         #expect(frame(in: grid(cell)).width == 300)

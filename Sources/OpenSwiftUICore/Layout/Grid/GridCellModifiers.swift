@@ -1,6 +1,7 @@
 // Copyright (C) 2026 Lubos Dolezel
 
-// Apps build these values themselves, so the types are frozen and hold only the argument.
+// Apps build these values themselves, so the types are frozen.
+// GUESS: each holds only its argument.
 
 /// Places the modified view at an anchor inside its grid cell.
 @available(OpenSwiftUI_v4_0, *)
@@ -42,12 +43,35 @@ public struct _GridUnsizedAxesModifier: ViewModifier {
 @available(*, unavailable)
 extension _GridUnsizedAxesModifier: Sendable {}
 
+/// Aligns the column of the modified view horizontally.
+@available(OpenSwiftUI_v4_0, *)
+@frozen
+public struct _GridAlignmentModifier: ViewModifier {
+    @usableFromInline
+    var guide: HorizontalAlignment
+
+    @inlinable
+    nonisolated public init(guide: HorizontalAlignment) {
+        self.guide = guide
+    }
+
+    nonisolated public func body(content: Content) -> some View {
+        content.layoutValue(key: GridColumnAlignment.self, value: guide)
+    }
+}
+
+@available(*, unavailable)
+extension _GridAlignmentModifier: Sendable {}
+
 /// Makes the modified view span several columns of its grid.
 @available(OpenSwiftUI_v4_0, *)
+@frozen
 public struct _GridCellSizeModifier: ViewModifier {
+    @usableFromInline
     var columns: Int
 
-    nonisolated init(columns: Int) {
+    @inlinable
+    nonisolated public init(columns: Int) {
         self.columns = columns
     }
 

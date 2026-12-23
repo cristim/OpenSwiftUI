@@ -127,6 +127,6 @@ extension View {
 
     /// Overrides the horizontal alignment of the cell's column.
     nonisolated public func gridColumnAlignment(_ guide: HorizontalAlignment) -> some View {
-        layoutValue(key: GridColumnAlignment.self, value: guide)
+        modifier(_GridAlignmentModifier(guide: guide))
     }
 }
