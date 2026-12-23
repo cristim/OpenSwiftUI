@@ -314,23 +314,29 @@ extension StackLayout {
         ) {
             let proposal = proposalWhenPlacing(in: ViewSize(bounds.size, proposal: .init(proposedSize)))
             placeChildren(in: proposal)
-            // Positions are measured from the leading edge: `place(in:)` mirrors them
-            // for a right-to-left container.
+            let layoutDirection = proxies.layoutDirection
             if majorAxis == .horizontal {
-                var currentMajorPosition = bounds.minX
+                var currentMajorPosition = layoutDirection == .rightToLeft ? bounds.maxX : bounds.minX
                 let minorBasePosition = bounds.minY
                 for (child, proxy) in zip(childrenPtr, proxies) {
                     let geometry = child.geometry
                     let frame = geometry.frame
-                    let majorOrigin = currentMajorPosition + child.distanceToPrevious
-                    currentMajorPosition = majorOrigin + frame.width
+                    let majorOrigin: CGFloat
+                    if layoutDirection == .rightToLeft {
+                        majorOrigin = currentMajorPosition - child.distanceToPrevious - frame.width
+                        currentMajorPosition = majorOrigin
+                    } else {
+                        majorOrigin = currentMajorPosition + child.distanceToPrevious
+                        currentMajorPosition = majorOrigin + frame.width
+                    }
                     let finalMajorOrigin = majorOrigin.mappingNaN(to: frame.origin.x)
                     let finalMinorOrigin = frame.origin.y + minorBasePosition
                     proxy.place(
                         in: ViewGeometry(
                             origin: CGPoint(x: finalMajorOrigin, y: finalMinorOrigin),
                             dimensions: geometry.dimensions
-                        )
+                        ),
+                        layoutDirection: layoutDirection
                     )
                 }
             } else {
@@ -342,12 +348,16 @@ extension StackLayout {
                     let majorOrigin = currentMajorPosition + child.distanceToPrevious
                     currentMajorPosition = majorOrigin + frame.height
                     let finalMajorOrigin = majorOrigin.mappingNaN(to: frame.origin.y)
-                    let finalMinorOrigin = frame.origin.x + minorBasePosition
+                    let minorOrigin = layoutDirection == .rightToLeft
+                        ? bounds.width - frame.maxX
+                        : frame.origin.x
+                    let finalMinorOrigin = minorOrigin + minorBasePosition
                     proxy.place(
                         in: ViewGeometry(
                             origin: CGPoint(x: finalMinorOrigin, y: finalMajorOrigin),
                             dimensions: geometry.dimensions
-                        )
+                        ),
+                        layoutDirection: layoutDirection
                     )
                 }
             }
