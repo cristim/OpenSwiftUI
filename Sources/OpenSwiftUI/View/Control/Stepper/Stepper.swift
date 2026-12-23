@@ -57,6 +57,30 @@ extension Stepper where Label == Text {
             onEditingChanged: onEditingChanged
         )
     }
+
+    /// Creates a stepper with a localized title that changes a value by `step` and keeps it in `bounds`. At an end of
+    /// the range, the direction that leaves it is disabled.
+    public init<V>(
+        _ titleKey: LocalizedStringKey,
+        value: Binding<V>,
+        in bounds: ClosedRange<V>,
+        step: V.Stride = 1,
+        onEditingChanged: @escaping (Bool) -> Void = { _ in }
+    ) where V: Strideable {
+        // GUESS: a step that would leave the range stops at its end.
+        func change(by step: V.Stride) -> (() -> Void)? {
+            let current = value.wrappedValue
+            let next = min(max(current.advanced(by: step), bounds.lowerBound), bounds.upperBound)
+            guard next != current else { return nil }
+            return { value.wrappedValue = next }
+        }
+        self.init(
+            titleKey,
+            onIncrement: change(by: step),
+            onDecrement: change(by: -step),
+            onEditingChanged: onEditingChanged
+        )
+    }
 }
 
 private struct AppKitStepper: NSViewRepresentable {
