@@ -206,7 +206,7 @@ extension ListRows: View {
     private func selectableRow(_ row: Row, rows: [Row]) -> some View {
         let selected = row.selectionValue.map { selection.contains($0) } ?? false
         let background = rowBackground(selected: selected, index: row.index)
-        let view = row.content
+        let view = tintedRowContent(row)
             .padding(.horizontal, style.insetsRows ? 8 : 0)
             .frame(maxWidth: .infinity, minHeight: max(0, minimumRowHeight), alignment: .leading)
             .background(rowHighlight(background), alignment: .center)
@@ -252,6 +252,20 @@ extension ListRows: View {
     private func rowMarker(_ value: Value?) -> some View {
         if let contextMenu, let value {
             ListRowMarker(value: value, menu: contextMenu)
+        }
+    }
+
+    @ViewBuilder
+    private func tintedRowContent(_ row: Row) -> some View {
+        if #available(OpenSwiftUI_v3_0, *), let itemTint = row.content[ListItemTintTraitKey.self] {
+            switch itemTint.storage {
+            case let .fixed(color), let .preferred(color):
+                row.content.tint(color)
+            case .monochrome:
+                row.content.tint(.primary)
+            }
+        } else {
+            row.content
         }
     }
 

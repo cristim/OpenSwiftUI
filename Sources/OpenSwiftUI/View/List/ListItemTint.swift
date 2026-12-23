@@ -4,16 +4,16 @@ public import OpenSwiftUICore
 
 /// A tint for the content of a list item.
 ///
-/// The value is recorded on the row; `List` does not draw with it yet.
+/// The value is recorded on the row and applied by `List` on macOS.
 @available(OpenSwiftUI_v2_0, *)
 public struct ListItemTint: Sendable {
-    enum Storage: Sendable {
+    package enum Storage: Equatable, Sendable {
         case fixed(Color)
         case preferred(Color)
         case monochrome
     }
 
-    let storage: Storage
+    package let storage: Storage
 
     /// A tint that keeps the given color.
     public static func fixed(_ tint: Color) -> ListItemTint {
