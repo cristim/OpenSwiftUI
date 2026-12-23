@@ -253,12 +253,32 @@ nonisolated private struct SheetHost<Content: View>: NSViewRepresentable {
             let host = controller.host
             let ideal = host.idealSize()
             guard #available(OpenSwiftUI_v6_0, *),
-                  let sizing = host.preferenceValue(PresentationSizingKey.self) else { return ideal }
+                  let sizing = host.preferenceValue(PresentationSizingKey.self) else {
+                limitToContent(true)
+                return ideal
+            }
+            limitToContent(sizing is FittedPresentationSizing)
             let root = PresentationSizingRoot { proposal in
                 host.sizeThatFits(_ProposedSize(width: proposal.width, height: proposal.height))
             }
             // The sizing chooses what the content is offered, and the sheet takes the size of the content.
             return root.sizeThatFits(sizing.proposedSize(for: root, context: PresentationSizingContext()))
+        }
+
+        /// The largest size of a text is one long line, so a sheet with another width must not be cut to it.
+        private func limitToContent(_ limited: Bool) {
+            guard #available(OpenSwiftUI_v4_0, *) else { return }
+            let host = controller.host
+            guard host.sizingOptions.contains(.maxSize) != limited else { return }
+            if limited {
+                host.sizingOptions.insert(.maxSize)
+            } else {
+                host.sizingOptions.remove(.maxSize)
+                sheet.contentMaxSize = NSSize(
+                    width: CGFloat.greatestFiniteMagnitude,
+                    height: CGFloat.greatestFiniteMagnitude
+                )
+            }
         }
 
         private func updateEnvironment(_ environment: EnvironmentValues) {
