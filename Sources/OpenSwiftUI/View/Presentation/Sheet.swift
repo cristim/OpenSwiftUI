@@ -42,6 +42,39 @@ extension EnvironmentValues {
     }
 }
 
+/// Whether a view is presented, and a way to dismiss it.
+@available(OpenSwiftUI_v1_0, *)
+public struct PresentationMode {
+    public internal(set) var isPresented: Bool
+
+    /// Dismisses the view if it is presented.
+    public mutating func dismiss() {
+        isPresented = false
+    }
+}
+
+@available(*, unavailable)
+extension PresentationMode: Sendable {}
+
+@available(OpenSwiftUI_v1_0, *)
+extension EnvironmentValues {
+    /// The presentation of the view that reads it. New code uses `isPresented` and `dismiss`.
+    public var presentationMode: Binding<PresentationMode> {
+        let isPresented = self[IsSheetPresentedKey.self]
+        guard #available(OpenSwiftUI_v3_0, *) else {
+            return .constant(PresentationMode(isPresented: isPresented))
+        }
+        let dismiss = self[SheetDismissKey.self]
+        return Binding(
+            get: { PresentationMode(isPresented: isPresented) },
+            set: { mode in
+                guard isPresented, !mode.isPresented else { return }
+                MainActor.assumeIsolated { dismiss() }
+            }
+        )
+    }
+}
+
 @available(OpenSwiftUI_v3_0, *)
 private struct SheetDismissKey: EnvironmentKey {
     static let defaultValue = DismissAction(action: {})
