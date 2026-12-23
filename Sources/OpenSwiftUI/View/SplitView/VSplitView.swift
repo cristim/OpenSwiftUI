@@ -6,7 +6,7 @@ public import OpenSwiftUICore
 
 /// Arranges its children from top to bottom, with dividers that the user can drag to resize them.
 @available(OpenSwiftUI_v1_0, *)
-public struct VSplitView<Content: View>: View {
+public nonisolated struct VSplitView<Content: View>: View {
     private let content: Content
 
     public init(@ViewBuilder content: () -> Content) {
@@ -59,20 +59,35 @@ private struct SplitPanes: View {
     private func drag(below id: AnyHashable, ids: [AnyHashable]) -> some Gesture {
         DragGesture(minimumDistance: 0, coordinateSpace: .global)
             .onChanged { value in
-                let start = tracker.dragStart ?? tracker.panes
-                tracker.dragStart = start
-                guard let index = ids.firstIndex(of: id), start.count == ids.count else { return }
-                let heights = start.movingDivider(below: index, by: value.translation.height)
+                // A cancelled drag never ends, so another start location means another drag.
+                if tracker.drag?.location != value.startLocation {
+                    tracker.drag = SplitDrag(location: value.startLocation, panes: tracker.panes)
+                }
+                // A click keeps the weights; a drag back to its start must still restore the heights.
+                if value.translation.height != 0 {
+                    tracker.drag?.moved = true
+                }
+                guard let drag = tracker.drag, drag.moved,
+                      let index = ids.firstIndex(of: id), drag.panes.count == ids.count
+                else { return }
+                let heights = drag.panes.movingDivider(below: index, by: value.translation.height)
                 weights = Dictionary(zip(ids, heights), uniquingKeysWith: { first, _ in first })
             }
-            .onEnded { _ in tracker.dragStart = nil }
+            .onEnded { _ in tracker.drag = nil }
     }
 }
 
 /// What the layout tells the drag gesture. Nothing is drawn from it.
 private final class SplitTracker {
     var panes: [SplitPane] = []
-    var dragStart: [SplitPane]?
+    var drag: SplitDrag?
+}
+
+/// The panes as they were when a drag started.
+private struct SplitDrag {
+    let location: CGPoint
+    let panes: [SplitPane]
+    var moved = false
 }
 
 @available(OpenSwiftUI_v1_0, *)
