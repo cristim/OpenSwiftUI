@@ -5,6 +5,7 @@
 #if os(macOS)
 import Foundation
 @testable import OpenSwiftUI
+import OpenSwiftUICore
 import OpenSwiftUITestsSupport
 import Testing
 
