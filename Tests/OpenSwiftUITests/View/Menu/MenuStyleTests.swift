@@ -49,20 +49,23 @@ struct MenuStyleTests {
 
     /// Shows `content` in a window and hands over the view that takes the clicks on the menu.
     private func show(_ content: some View, check: (MenuAnchorView) throws -> Void) throws {
-        _ = NSApplication.shared
-        let frame = CGRect(x: 0, y: 0, width: 300, height: 100)
-        let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
-        window.isReleasedWhenClosed = false
-        let host = NSHostingView(rootView: content)
-        host.sizingOptions = []
-        host.frame = frame
-        window.contentView = host
-        defer { window.close() }
-        for _ in 0 ..< 3 {
-            host.layoutSubtreeIfNeeded()
-            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05))
+        // As in an app built for macOS 15 or later; the test helper would get the oldest behavior.
+        try Semantics.v6.test {
+            _ = NSApplication.shared
+            let frame = CGRect(x: 0, y: 0, width: 300, height: 100)
+            let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            let host = NSHostingView(rootView: content)
+            host.sizingOptions = []
+            host.frame = frame
+            window.contentView = host
+            defer { window.close() }
+            for _ in 0 ..< 3 {
+                host.layoutSubtreeIfNeeded()
+                RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05))
+            }
+            try check(#require(anchor(in: host)))
         }
-        try check(#require(anchor(in: host)))
     }
 
     private func anchor(in view: NSView) -> MenuAnchorView? {
