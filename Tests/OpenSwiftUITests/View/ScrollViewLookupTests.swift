@@ -60,11 +60,11 @@ struct ScrollViewLookupTests {
         }
         try await withViewports(content) { views in
             capture.proxy?.scrollTo("end", anchor: .bottom)
-            try await settle()
+            try await settleScrollViews()
             #expect(views()[0].contentView.bounds.origin.y == 170)
             capture.proxy?.scrollTo(7, anchor: .top)
             capture.proxy?.scrollTo(0, anchor: .top)
-            try await settle()
+            try await settleScrollViews()
             #expect(views()[0].contentView.bounds.origin.y == 170)
         }
     }
@@ -90,7 +90,7 @@ struct ScrollViewLookupTests {
         }
         try await withViewports(content) { views in
             capture.proxy?.scrollTo(7, anchor: .top)
-            try await settle()
+            try await settleScrollViews()
             #expect(views()[0].contentView.bounds.origin.y == 0)
             #expect(views()[1].contentView.bounds.origin.y == 200)
         }
@@ -106,7 +106,7 @@ struct ScrollViewLookupTests {
         }
         try await withViewports(content) { views in
             capture.proxy?.scrollTo(80, anchor: .top)
-            try await settle()
+            try await settleScrollViews()
             #expect(views()[0].contentView.bounds.origin.y == 1600)
         }
     }
@@ -119,9 +119,9 @@ struct ScrollViewLookupTests {
         }
         try await withViewports(content) { views in
             capture.action()
-            try await settle()
+            try await settleScrollViews()
             capture.proxy?.scrollTo(50, anchor: .top)
-            try await settle()
+            try await settleScrollViews()
             #expect(views()[0].contentView.bounds.origin.y == 0)
         }
     }
@@ -132,7 +132,7 @@ struct ScrollViewLookupTests {
         try await withViewports(LateScrollView(capture: capture)) { views in
             #expect(views().isEmpty)
             capture.action()
-            try await settle()
+            try await settleScrollViews()
             #expect(views().first?.contentView.bounds.origin.y == 600)
         }
     }
@@ -156,7 +156,7 @@ struct ScrollViewLookupTests {
         }
         try await withViewports(content) { views in
             capture.proxy?.scrollTo(11, anchor: .top)
-            try await settle()
+            try await settleScrollViews()
             #expect(views().count == 1)
         }
 
@@ -194,7 +194,7 @@ struct ScrollViewLookupTests {
         }
         try await withViewports(content) { views in
             capture.proxy?.scrollTo(5, anchor: .top)
-            try await settle()
+            try await settleScrollViews()
             #expect(views()[0].contentView.bounds.origin.y == 500)
         }
     }

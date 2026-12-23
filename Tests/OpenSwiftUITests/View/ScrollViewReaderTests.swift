@@ -31,7 +31,7 @@ func scrollViews(in view: NSView) -> [NSScrollView] {
 }
 
 @MainActor
-func settle() async throws {
+func settleScrollViews() async throws {
     try await Task.sleep(nanoseconds: 200_000_000)
 }
 
@@ -49,7 +49,7 @@ func withViewports<Content: View>(
     window.contentView = host
     defer { window.close() }
     host.layoutSubtreeIfNeeded()
-    try await settle()
+    try await settleScrollViews()
     try await check { scrollViews(in: host) }
 }
 
@@ -100,11 +100,11 @@ struct ScrollViewReaderTests {
         let content = ScrollViewReader { proxy in capture(proxy, ScrollView(showsIndicators: false) { ScrollTestRows() }) }
         try await withViewports(content) { views in
             capture.proxy?.scrollTo(80, anchor: anchor)
-            try await settle()
+            try await settleScrollViews()
             #expect(views()[0].contentView.bounds.origin.y == y)
             // Now wholly visible, so a nil anchor stays.
             capture.proxy?.scrollTo(80)
-            try await settle()
+            try await settleScrollViews()
             #expect(views()[0].contentView.bounds.origin.y == y)
         }
     }
@@ -125,7 +125,7 @@ struct ScrollViewReaderTests {
         }
         try await withViewports(content) { views in
             capture.proxy?.scrollTo("target", anchor: .top)
-            try await settle()
+            try await settleScrollViews()
             #expect(views()[0].contentView.bounds.origin.y == 235)
         }
     }
@@ -142,7 +142,7 @@ struct ScrollViewReaderTests {
         }
         try await withViewports(content) { views in
             capture.proxy?.scrollTo(10, anchor: .leading)
-            try await settle()
+            try await settleScrollViews()
             #expect(views()[0].contentView.bounds.origin == CGPoint(x: 500, y: 0))
         }
     }
@@ -164,7 +164,7 @@ struct ScrollViewReaderTests {
         let capture = ScrollCapture()
         try await withViewports(AppendingList(capture: capture)) { views in
             capture.action()
-            try await settle()
+            try await settleScrollViews()
             #expect(views()[0].contentView.bounds.origin.y == 320)
         }
     }
@@ -175,16 +175,16 @@ struct ScrollViewReaderTests {
         let content = ScrollViewReader { proxy in capture(proxy, ScrollView(showsIndicators: false) { ScrollTestRows() }) }
         try await withViewports(content) { views in
             capture.proxy?.setContentOffset(CGPoint(x: 40, y: 300))
-            try await settle()
+            try await settleScrollViews()
             #expect(views()[0].contentView.bounds.origin == CGPoint(x: 0, y: 300))
             capture.proxy?.scrollTo(100)
-            try await settle()
+            try await settleScrollViews()
             #expect(views()[0].contentView.bounds.origin.y == 300)
             capture.proxy?.setContentOffset(CGPoint(x: 0, y: 5000))
-            try await settle()
+            try await settleScrollViews()
             #expect(views()[0].contentView.bounds.origin.y == 1900)
             capture.proxy?.scrollTo(rect: CGRect(x: 0, y: 40, width: 100, height: 20), anchor: .top)
-            try await settle()
+            try await settleScrollViews()
             #expect(views()[0].contentView.bounds.origin.y == 40)
         }
     }
@@ -197,7 +197,7 @@ struct ScrollViewReaderTests {
         }
         try await withViewports(content) { views in
             capture.proxy?.scrollTo(30, anchor: .top)
-            try await settle()
+            try await settleScrollViews()
             #expect(views()[0].contentView.bounds.origin.y == 600)
         }
     }
@@ -222,7 +222,7 @@ struct ScrollViewReaderTests {
         }
         try await withViewports(content) { views in
             capture.proxy?.scrollTo("inner 10", anchor: .leading)
-            try await settle()
+            try await settleScrollViews()
             #expect(views()[0].contentView.bounds.origin.y == 0)
             #expect(views()[1].contentView.bounds.origin.x == 500)
         }
