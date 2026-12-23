@@ -300,8 +300,8 @@ private final class ScrollViewport<Content: View>: NSScrollView, ScrollAnchorVie
         )
         let alignment = defaultAnchor ?? .topLeading
         let hostOrigin = CGPoint(
-            x: (alignment.x * (documentSize.width - contentSize.width)).rounded(),
-            y: (alignment.y * (documentSize.height - contentSize.height)).rounded()
+            x: documentMargins.left + (alignment.x * (documentSize.width - contentSize.width)).rounded(),
+            y: documentMargins.top + (alignment.y * (documentSize.height - contentSize.height)).rounded()
         )
         if host.frame.origin != hostOrigin {
             host.setFrameOrigin(hostOrigin)
