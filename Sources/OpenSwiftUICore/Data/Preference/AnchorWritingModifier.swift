@@ -62,13 +62,18 @@ private struct AnchorPreference<AnchorValue, Key>: Rule, AsyncAttribute where Ke
     @Attribute var transform: ViewTransform
 
     var value: Key.Value {
-        modifier.transform(modifier.anchor.prepare(
+        let anchor = modifier.anchor.prepare(
             geometry: AnchorGeometry(
                 position: $position,
                 size: $size,
                 transform: $transform
             )
-        ))
+        )
+        return $modifier.syncMainIfReferences { modifier in
+            withObservation {
+                modifier.transform(anchor)
+            }
+        }
     }
 }
 

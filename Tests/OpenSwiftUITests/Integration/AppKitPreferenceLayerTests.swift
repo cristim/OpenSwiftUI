@@ -2,6 +2,7 @@
 
 #if os(macOS)
 import AppKit
+import Observation
 import OpenSwiftUI
 import Testing
 
@@ -20,6 +21,12 @@ private struct Marker: NSViewRepresentable {
     func updateNSView(_ view: MarkerView, context: Context) {
         view.id = id
     }
+}
+
+@available(macOS 14.0, *)
+@Observable
+private final class Model {
+    var id = 5
 }
 
 private struct SumKey: PreferenceKey {
@@ -152,6 +159,21 @@ struct AppKitPreferenceLayerTests {
         defer { stage.window.close() }
         stage.expect([Placed(1, 60, 30, 80, 40), Placed(5, 95, 45, 10, 10)])
         stage.host.rootView = content(7)
+        stage.expect([Placed(1, 60, 30, 80, 40), Placed(7, 95, 45, 10, 10)])
+    }
+
+    @Test
+    func theLayerFollowsAnObservableModel() {
+        guard #available(macOS 14.0, *) else {
+            return
+        }
+        let model = Model()
+        let stage = Stage(primary(5).overlayPreferenceValue(SumKey.self) { _ in
+            Marker(id: model.id).frame(width: 10, height: 10)
+        })
+        defer { stage.window.close() }
+        stage.expect([Placed(1, 60, 30, 80, 40), Placed(5, 95, 45, 10, 10)])
+        model.id = 7
         stage.expect([Placed(1, 60, 30, 80, 40), Placed(7, 95, 45, 10, 10)])
     }
 

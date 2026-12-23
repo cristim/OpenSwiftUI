@@ -243,6 +243,11 @@ private struct PreferenceLayerContent<Key, Content>: Rule, AsyncAttribute where 
     @OptionalAttribute var preference: Key.Value?
 
     var value: Content {
-        transform(preference ?? Key.defaultValue)
+        let preference = preference ?? Key.defaultValue
+        return $transform.syncMainIfReferences { transform in
+            withObservation {
+                transform(preference)
+            }
+        }
     }
 }
