@@ -146,6 +146,7 @@ struct AppKitPresentationTests {
             sheet.updateConstraintsIfNeeded()
             sheet.contentView?.layoutSubtreeIfNeeded()
             #expect(sheet.contentView?.frame.height == wrapped.height)
+            #expect((sheet.contentView?.frame.width ?? .infinity) <= 200)
         }
     }
 
