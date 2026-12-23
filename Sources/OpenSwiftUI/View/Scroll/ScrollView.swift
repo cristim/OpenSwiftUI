@@ -203,6 +203,7 @@ private final class ScrollViewport<Content: View>: NSScrollView {
     }
 
     private func layoutDocument(in visible: CGSize) -> Bool {
+        host.visibleContainerSize = visible
         let measured = measure(width: visible.width, height: visible.height)
         let contentSize = CGSize(
             width: axes.contains(.horizontal) && measured.width.isFinite ? max(0, measured.width) : visible.width,

@@ -882,6 +882,14 @@ open class NSHostingView<Content>: NSView, XcodeViewDebugDataProvider where Cont
         }
     }
 
+    /// The container of the content, if this view is larger than what is visible of it.
+    var visibleContainerSize: CGSize? {
+        didSet {
+            guard visibleContainerSize != oldValue else { return }
+            invalidateProperties(.containerSize, mayDeferUpdate: false)
+        }
+    }
+
     weak var viewController: NSHostingController<Content>?
 
     var colorScheme: ColorScheme? = nil {
@@ -1317,7 +1325,7 @@ extension NSHostingView: ViewRendererHost {
     }
 
     package func updateContainerSize() {
-        viewGraph.setContainerSize(ViewSize.fixed(bounds.size))
+        viewGraph.setContainerSize(ViewSize.fixed(visibleContainerSize ?? bounds.size))
     }
 
     package func updateRootView() {
