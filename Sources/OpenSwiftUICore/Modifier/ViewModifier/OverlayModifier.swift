@@ -26,10 +26,26 @@ package func makeSecondaryLayerView<SecondaryLayer>(
         primaryOutputs: primaryOutputs,
         inputs: inputs
     )
+    return combineSecondaryLayer(
+        primaryOutputs: primaryOutputs,
+        secondaryOutputs: secondaryOutputs,
+        keys: inputs.preferences.keys,
+        flipOrder: flipOrder
+    )
+}
+
+/// Merges the preferences in `keys` of a primary view and its secondary layer,
+/// and keeps the layout of the primary view.
+package func combineSecondaryLayer(
+    primaryOutputs: _ViewOutputs,
+    secondaryOutputs: _ViewOutputs,
+    keys: PreferenceKeys,
+    flipOrder: Bool
+) -> _ViewOutputs {
     var visitor = PairwisePreferenceCombinerVisitor(
         outputs: flipOrder ? (secondaryOutputs, primaryOutputs) : (primaryOutputs, secondaryOutputs)
     )
-    for key in inputs.preferences.keys {
+    for key in keys {
         key.visitKey(&visitor)
     }
     var result = visitor.result
