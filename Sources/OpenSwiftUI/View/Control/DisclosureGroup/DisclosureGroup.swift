@@ -106,6 +106,7 @@ struct DisclosureGroupControl<Label: View, Content: View>: View {
                     label
                 }
             }
+            .environment(\.buttonStyles, [])
             if isExpanded {
                 content
             }
