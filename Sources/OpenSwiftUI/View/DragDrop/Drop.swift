@@ -130,17 +130,27 @@ private func dropItemProviders(from pasteboard: NSPasteboard, for contentTypes: 
     }
 }
 
+@MainActor
+private var registrationTypesCache: [String: [String]] = [:]
+
 // AppKit matches the registered type names exactly, so common concrete types are registered beside the abstract
 // types a destination asks for.
+@MainActor
 private func registrationTypes(for contentTypes: [UTType]) -> [String] {
     var result: [String] = []
+    let concrete: [UTType] = [.fileURL, .utf8PlainText, .plainText, .png, .jpeg, .tiff, .gif, .pdf, .url, .rtf]
     for type in contentTypes {
-        result.append(type.identifier)
-        let concrete: [UTType] = [.fileURL, .utf8PlainText, .plainText, .png, .jpeg, .tiff, .gif, .pdf, .url, .rtf]
-        result += concrete.filter { $0.conforms(to: type) }.map(\.identifier)
-        if UTType.fileURL.conforms(to: type) {
-            result.append("NSFilenamesPboardType")
+        if let cached = registrationTypesCache[type.identifier] {
+            result.append(contentsOf: cached)
+            continue
         }
+        var expanded = [type.identifier]
+        expanded += concrete.filter { $0.conforms(to: type) }.map(\.identifier)
+        if UTType.fileURL.conforms(to: type) {
+            expanded.append("NSFilenamesPboardType")
+        }
+        registrationTypesCache[type.identifier] = expanded
+        result.append(contentsOf: expanded)
     }
     return result
 }
@@ -161,9 +171,8 @@ private struct DropHost: NSViewRepresentable {
     }
 
     func updateNSView(_ view: DropTargetView, context: Context) {
-        view.contentTypes = contentTypes
         view.handler = handler
-        view.registerWithDestination()
+        view.setContentTypes(contentTypes)
     }
 }
 
@@ -182,6 +191,12 @@ final class DropTargetView: NSView {
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
+        registerWithDestination()
+    }
+
+    func setContentTypes(_ newTypes: [UTType]) {
+        guard contentTypes != newTypes else { return }
+        contentTypes = newTypes
         registerWithDestination()
     }
 
