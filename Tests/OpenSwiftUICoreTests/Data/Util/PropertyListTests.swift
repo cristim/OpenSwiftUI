@@ -232,6 +232,24 @@ struct PropertyListTests {
         #expect(!plist1.mayNotBeEqual(to: plist2, ignoredTypes: ignoredTypes))
         #expect(ignoredTypes == [ObjectIdentifier(IntKey.self)])
     }
+
+    @Test
+    func mayNotBeEqualComparesEveryElementInChain() {
+        var plist1 = PropertyList()
+        plist1[StringKey.self] = "first"
+        plist1[IntKey.self] = 1
+
+        var plist2 = PropertyList()
+        plist2[StringKey.self] = "second"
+        plist2[IntKey.self] = 1
+
+        var plist3 = PropertyList()
+        plist3[StringKey.self] = "first"
+        plist3[IntKey.self] = 1
+
+        #expect(plist1.mayNotBeEqual(to: plist2))
+        #expect(!plist1.mayNotBeEqual(to: plist3))
+    }
 }
 
 struct PropertyListTrackerTests {
