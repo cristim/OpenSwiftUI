@@ -32,6 +32,7 @@ private final class Recorder {
     var name: String?
     var count: Int?
     var setCount: ((Int) -> Void)?
+    var bodies = 0
 }
 
 private struct ReadingCommands: Commands {
@@ -53,6 +54,26 @@ private struct ReadingApp: App {
     var body: some Scene {
         WindowGroup { EmptyView() }
             .commands { ReadingCommands(recorder: recorder) }
+    }
+}
+
+private struct NameOnlyCommands: Commands {
+    @FocusedValue(\.testName) var name
+    let recorder: Recorder
+
+    var body: some Commands {
+        recorder.bodies += 1
+        recorder.name = name
+        return WithCommandFlag(flag: .printing, content: EmptyCommands())
+    }
+}
+
+private struct NameOnlyApp: App {
+    var recorder = Recorder()
+
+    var body: some Scene {
+        WindowGroup { EmptyView() }
+            .commands { NameOnlyCommands(recorder: recorder) }
     }
 }
 
@@ -95,6 +116,57 @@ struct FocusedValueTests {
         #expect(stored == 3)
         recorder.setCount?(4)
         #expect(stored == 4)
+    }
+
+    @Test
+    func unchangedNilFocusedValueDoesNotReevaluateBody() {
+        let recorder = Recorder()
+        let graph = AppGraph(app: NameOnlyApp(recorder: recorder))
+        graph.instantiate()
+
+        #expect(graph.supports(.printing))
+        #expect(recorder.bodies == 1)
+        #expect(recorder.name == nil)
+
+        var stored = 0
+        var unrelated = FocusedValues()
+        unrelated.testCount = Binding(get: { stored }, set: { stored = $0 })
+        unrelated.seed = VersionSeed(value: 1)
+        Update.ensure { graph.focusedValues = unrelated }
+        #expect(graph.supports(.printing))
+        #expect(recorder.bodies == 1)
+        #expect(recorder.name == nil)
+
+        var named = FocusedValues()
+        named.testName = "a"
+        named.seed = VersionSeed(value: 2)
+        Update.ensure { graph.focusedValues = named }
+        #expect(graph.supports(.printing))
+        #expect(recorder.bodies == 2)
+        #expect(recorder.name == "a")
+
+        var sameNamed = FocusedValues()
+        sameNamed.testName = "a"
+        sameNamed.seed = VersionSeed(value: 3)
+        Update.ensure { graph.focusedValues = sameNamed }
+        #expect(graph.supports(.printing))
+        #expect(recorder.bodies == 2)
+        #expect(recorder.name == "a")
+
+        var cleared = FocusedValues()
+        cleared.seed = VersionSeed(value: 4)
+        Update.ensure { graph.focusedValues = cleared }
+        #expect(graph.supports(.printing))
+        #expect(recorder.bodies == 3)
+        #expect(recorder.name == nil)
+
+        var stillNil = FocusedValues()
+        stillNil.testCount = Binding(get: { stored }, set: { stored = $0 })
+        stillNil.seed = VersionSeed(value: 5)
+        Update.ensure { graph.focusedValues = stillNil }
+        #expect(graph.supports(.printing))
+        #expect(recorder.bodies == 3)
+        #expect(recorder.name == nil)
     }
 }
 #endif
