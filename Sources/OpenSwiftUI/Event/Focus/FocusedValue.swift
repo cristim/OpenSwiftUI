@@ -233,9 +233,12 @@ private struct FocusedValueBox<Value>: DynamicPropertyBox {
         var valueChanged = keyPathChanged || focusedValuesChanged
         if valueChanged {
             let newValue = focusedValues[keyPath: propertyKeyPath]
-            if let value, compareValues(value, newValue) {
+            switch (value, newValue) {
+            case (.none, .none):
                 valueChanged = false
-            } else {
+            case let (.some(old), .some(new)) where compareValues(old, new):
+                valueChanged = false
+            default:
                 value = newValue
             }
         }
