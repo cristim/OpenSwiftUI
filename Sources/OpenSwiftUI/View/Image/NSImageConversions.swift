@@ -80,13 +80,25 @@ struct AppKitNamedImageFallbackProvider: NamedImageFallbackProvider {
         switch provider.location {
         case .system, .privateSystem:
             if #available(macOS 11.0, *), !provider.name.isEmpty {
-                let symbol = NSImage(systemSymbolName: provider.name, accessibilityDescription: nil)
+                let symbol: NSImage?
+                if let value = provider.value, #available(macOS 13.0, *) {
+                    symbol = NSImage(
+                        systemSymbolName: provider.name,
+                        variableValue: Double(value),
+                        accessibilityDescription: nil
+                    )
+                } else {
+                    symbol = NSImage(systemSymbolName: provider.name, accessibilityDescription: nil)
+                }
+                guard let symbol else {
+                    return nil
+                }
                 let configuration = NSImage.SymbolConfiguration(
                     pointSize: pointSize,
                     weight: NSFont.Weight(rawValue: weight),
                     scale: context.environment.imageScale.nsSymbolScale
                 )
-                image = symbol?.withSymbolConfiguration(configuration) ?? symbol
+                image = symbol.withSymbolConfiguration(configuration) ?? symbol
             } else {
                 image = nil
             }
@@ -98,7 +110,9 @@ struct AppKitNamedImageFallbackProvider: NamedImageFallbackProvider {
         }
         var resolved = image.resolve(in: context)
         resolved.decorative = provider.decorative
-        resolved.label = provider.label
+        if let label = provider.label {
+            resolved.label = label
+        }
         return resolved
     }
 }

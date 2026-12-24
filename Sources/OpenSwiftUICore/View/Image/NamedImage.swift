@@ -926,10 +926,16 @@ extension Image {
             if let fallback = context.environment.namedImageFallbackProvider {
                 let traits = context.textStyle?.fontTraits(in: context.environment)
                     ?? context.environment.effectiveSymbolFont.resolveTraits(in: context.environment)
+                var weight = traits.weight
+                if context.environment.legibilityWeight == .bold {
+                    #if canImport(CoreText)
+                    weight = CGFloat(CTFontGetAccessibilityBoldWeightOfWeight(weight))
+                    #endif
+                }
                 if let resolved = fallback.resolve(
                     provider: self,
                     pointSize: traits.pointSize,
-                    weight: traits.weight,
+                    weight: weight,
                     in: context
                 ) {
                     return resolved
