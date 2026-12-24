@@ -118,8 +118,9 @@ private struct ActionDispatcherSubscriber<V>: Subscriber, Cancellable  {
         if !isMainThreadOrMainQueue() {
             Log.runtimeIssues("Publishing changes from background threads is not allowed; make sure to publish values from the main thread (via operators like receive(on:)) on model updates.")
         }
+        // A publisher may emit while the graph subscribes to it, when state cannot be set.
         onMainThread {
-            actionBox.value(input)
+            Update.enqueueAction(reason: nil) { actionBox.value(input) }
         }
     }
 
