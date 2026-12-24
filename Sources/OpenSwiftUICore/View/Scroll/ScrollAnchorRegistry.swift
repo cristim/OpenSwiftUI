@@ -67,35 +67,6 @@ package struct ContainingViewGraph: DynamicProperty {
     }
 }
 
-/// Weak references to a dynamic layout container whose children may be scroll targets.
-package struct ScrollAnchorContainer {
-    var info: WeakAttribute<DynamicContainer.Info>
-    var geometries: WeakAttribute<[ViewGeometry]>
-    var transform: WeakAttribute<ViewTransform>
-    var environment: WeakAttribute<EnvironmentValues>
-}
-
-extension ViewGraph {
-    package func registerScrollAnchorContainer(
-        info: Attribute<DynamicContainer.Info>,
-        geometries: Attribute<[ViewGeometry]>,
-        transform: Attribute<ViewTransform>,
-        environment: Attribute<EnvironmentValues>
-    ) {
-        // Pruning only after the list doubles keeps registration linear.
-        if scrollAnchorContainers.count > 2 * liveScrollAnchorContainerCount {
-            scrollAnchorContainers.removeAll { $0.info.attribute == nil }
-            liveScrollAnchorContainerCount = scrollAnchorContainers.count
-        }
-        scrollAnchorContainers.append(ScrollAnchorContainer(
-            info: WeakAttribute(info),
-            geometries: WeakAttribute(geometries),
-            transform: WeakAttribute(transform),
-            environment: WeakAttribute(environment)
-        ))
-    }
-}
-
 /// The scroll views and identified views reachable from one `ScrollViewReader`.
 package final class ScrollAnchorRegistry {
     private struct Viewport {
