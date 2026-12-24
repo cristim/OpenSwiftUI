@@ -163,11 +163,16 @@ extension NSHostingView: ScrollAnchorHost {
 
 @available(OpenSwiftUI_v1_0, *)
 private final class ScrollDocumentHost<Content: View>: NSHostingView<Content> {
-    weak var viewport: NSScrollView?
+    weak var viewport: ScrollViewport<Content>?
 
     override func invalidateIntrinsicContentSize() {
         super.invalidateIntrinsicContentSize()
-        viewport?.needsLayout = true
+        viewport?.contentNeedsLayout()
+    }
+
+    override func layout() {
+        super.layout()
+        viewport?.contentDidLayout()
     }
 }
 
@@ -178,6 +183,7 @@ private final class ScrollViewport<Content: View>: NSScrollView, ScrollAnchorVie
     private let clip = ScrollClipView(frame: .zero)
     private let document = ScrollDocumentView(frame: .zero)
     private var didFlashIndicators = false
+    private var isLayingOutDocument = false
     var menuProvider: (@MainActor (NSEvent, NSView) -> NSMenu?)?
     var flashesIndicatorsOnAppear = false {
         didSet {
@@ -259,12 +265,30 @@ private final class ScrollViewport<Content: View>: NSScrollView, ScrollAnchorVie
         flashScrollers()
     }
 
-    private func layoutDocument(in visible: CGSize) -> Bool {
+    func contentNeedsLayout() {
+        guard !isLayingOutDocument else { return }
+        needsLayout = true
+    }
+
+    func contentDidLayout() {
+        guard !isLayingOutDocument, !clip.bounds.isEmpty else { return }
+        if host.frame.size != contentSize(in: clip.bounds.size) {
+            needsLayout = true
+        }
+    }
+
+    private func contentSize(in visible: CGSize) -> CGSize {
         let measured = measure(width: visible.width, height: visible.height)
-        let contentSize = CGSize(
+        return CGSize(
             width: axes.contains(.horizontal) && measured.width.isFinite ? max(0, measured.width) : visible.width,
             height: axes.contains(.vertical) && measured.height.isFinite ? max(0, measured.height) : visible.height
         )
+    }
+
+    private func layoutDocument(in visible: CGSize) -> Bool {
+        isLayingOutDocument = true
+        defer { isLayingOutDocument = false }
+        let contentSize = contentSize(in: visible)
         if host.frame.size != contentSize {
             host.setFrameSize(contentSize)
         }

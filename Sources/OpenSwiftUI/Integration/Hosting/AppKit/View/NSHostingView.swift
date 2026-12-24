@@ -502,6 +502,8 @@ open class NSHostingView<Content>: NSView, NSUserInterfaceValidations, XcodeView
 
     private var isUpdatingConstraints = false
 
+    private var isSettingFrameSize = false
+
     private var isCreatingEnvironment = false
 
     private static var _presentationTime: Double {
@@ -554,6 +556,8 @@ open class NSHostingView<Content>: NSView, NSUserInterfaceValidations, XcodeView
         let oldSize = frame.size
         super.setFrameSize(newSize)
         if oldSize != newSize {
+            isSettingFrameSize = true
+            defer { isSettingFrameSize = false }
             invalidateProperties([.size, .containerSize], mayDeferUpdate: false)
         }
     }
@@ -832,6 +836,7 @@ open class NSHostingView<Content>: NSView, NSUserInterfaceValidations, XcodeView
             cancelAsyncRendering()
         }
         // TODO
+        var didDeferredUpdate = false
         NSAnimationContext.runAnimationGroup { context in
             context.allowsImplicitAnimation = false
             var iteration = 0
@@ -840,6 +845,9 @@ open class NSHostingView<Content>: NSView, NSUserInterfaceValidations, XcodeView
                 isUpdating = true
                 render(targetTimestamp: nil)
                 isUpdating = false
+                if needsDeferredUpdate {
+                    didDeferredUpdate = true
+                }
                 if needsDeferredUpdate,
                    !viewGraph.updateRequiredMainThread,
                    isLinkedOnOrAfter(.v3),
@@ -850,6 +858,9 @@ open class NSHostingView<Content>: NSView, NSUserInterfaceValidations, XcodeView
                 }
                 iteration += 1
             } while needsDeferredUpdate && iteration < 8
+        }
+        if didDeferredUpdate && !isSettingFrameSize {
+            invalidateIntrinsicContentSize()
         }
     }
 
@@ -1239,6 +1250,9 @@ open class NSHostingView<Content>: NSView, NSUserInterfaceValidations, XcodeView
         } else {
             needsUpdateConstraints = true
             needsLayout = true
+            if !isSettingFrameSize {
+                invalidateIntrinsicContentSize()
+            }
         }
     }
 

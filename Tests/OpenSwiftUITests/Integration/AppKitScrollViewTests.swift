@@ -148,4 +148,59 @@ func scrollViewAsContentViewKeepsTheWindowContentSize() {
     #expect(window.contentMaxSize.width >= size.width)
     #expect(window.contentMaxSize.height >= size.height)
 }
+
+@MainActor
+private final class ExpandTrigger {
+    var fire: (() -> Void)?
+}
+
+private struct ExpandableScrollContent: View {
+    let trigger: ExpandTrigger
+    @State private var expanded = false
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if expanded {
+                Color.red.frame(height: 400)
+            }
+        }
+        .onAppear {
+            trigger.fire = { expanded = true }
+        }
+    }
+}
+
+@Test
+@MainActor
+func scrollViewGrowsWhenInnerStateExpandsFromEmpty() throws {
+    let trigger = ExpandTrigger()
+    let scroll = ScrollView(.vertical, showsIndicators: false) {
+        ExpandableScrollContent(trigger: trigger)
+    }
+    try withViewport(scroll.frame(width: 140, height: 110)) { viewport in
+        let document = try #require(viewport.contentView.subviews.first)
+        let hosted = try #require(document.subviews.first)
+        #expect(document.frame.height == 110)
+        #expect(hosted.frame.height == 0)
+        let fire = try #require(trigger.fire)
+        fire()
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.1))
+        viewport.superview?.layoutSubtreeIfNeeded()
+        viewport.layoutSubtreeIfNeeded()
+        #expect(document.frame.height >= 400)
+        #expect(hosted.frame.height >= 400)
+    }
+}
+
+@Test
+@MainActor
+func scrollViewDoesNotMarkViewportDirtyDuringOwnLayout() throws {
+    let scroll = ScrollView(.vertical, showsIndicators: false) {
+        Color.red.frame(width: 140, height: 400)
+    }
+    try withViewport(scroll.frame(width: 140, height: 110)) { viewport in
+        viewport.layoutSubtreeIfNeeded()
+        #expect(!viewport.needsLayout)
+    }
+}
 #endif
