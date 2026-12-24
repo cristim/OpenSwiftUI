@@ -88,3 +88,21 @@ extension Section where Parent == Text, Content: View, Footer == EmptyView {
         self.init(header: Text(title), content: content(), footer: EmptyView())
     }
 }
+
+@available(OpenSwiftUI_v6_0, *)
+extension Section: PickerContent where Parent: View, Content: PickerContent, Footer: View {
+    public typealias SelectionValue = Content.SelectionValue
+
+    public var _identifiedView: some View {
+        Section<Parent, Content._IdentifiedView, Footer>(
+            header: header, content: content._identifiedView, footer: footer
+        )
+    }
+}
+
+@available(OpenSwiftUI_v6_0, *)
+extension Section where Parent == EmptyView, Content: PickerContent, Footer == EmptyView {
+    nonisolated public init<V>(@PickerBuilder<V> content: () -> Content) where V == Content.SelectionValue {
+        self.init(header: EmptyView(), content: content(), footer: EmptyView())
+    }
+}
