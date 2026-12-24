@@ -177,8 +177,10 @@ private struct DropHost: NSViewRepresentable {
     }
 
     func updateNSView(_ view: DropTargetView, context: Context) {
-        view.contentTypes = contentTypes
         view.handler = handler
+        // Finding the concrete types asks the type database, too slow for every update.
+        guard view.contentTypes != contentTypes else { return }
+        view.contentTypes = contentTypes
         view.registerWithDestination()
     }
 }
