@@ -475,11 +475,9 @@ private class ForEachState<Data, ID, Content> where Data: RandomAccessCollection
             childInputs.implicitID = 0
             childInputs.options.formUnion(.canTransition)
             #if OPENSWIFTUI_DARLING_OBSERVATION
-            let ((content, accessList), standardAccessLists) = _captureStandardObservation {
-                _withObservation {
-                    let forEach = view!
-                    return forEach.content(forEach.data[index])
-                }
+            let (content, accessList, standardAccessList) = _withObservationTracking {
+                let forEach = view!
+                return forEach.content(forEach.data[index])
             }
             #else
             let (content, accessList) = _withObservation {
@@ -503,9 +501,9 @@ private class ForEachState<Data, ID, Content> where Data: RandomAccessCollection
                 )
                 #if OPENSWIFTUI_DARLING_OBSERVATION
                 _installStandardObservation(
-                    accessLists: standardAccessLists,
+                    accessList: standardAccessList,
                     attribute: child,
-                    replacing: true
+                    slot: .all
                 )
                 #endif
                 var outputs = Content.makeDebuggableViewList(

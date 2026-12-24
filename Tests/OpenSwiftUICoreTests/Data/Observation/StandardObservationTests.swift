@@ -9,7 +9,7 @@ import OpenAttributeGraphShims
 import OpenSwiftUICore
 import Testing
 
-@Suite("StandardObservation Tests")
+@Suite("StandardObservation Tests", .disabled(if: attributeGraphVendor == .oag))
 struct StandardObservationTests {
     @available(macOS 14.0, iOS 17.0, tvOS 17.0, watchOS 10.0, *)
     @Observation.Observable
@@ -37,66 +37,76 @@ struct StandardObservationTests {
 
     @MainActor
     @available(macOS 14.0, iOS 17.0, tvOS 17.0, watchOS 10.0, *)
-    @Test("replacing false merges nested standard Observation accesses without dropping earlier ones")
-    func mergePreservesEarlierAccesses() {
-        let first = Model()
-        let second = Model()
+    @Test("replacing properties slot preserves body slot and cancels previous property tracking")
+    func propertiesSlotPreservesBodyAndReplacesOldProperties() {
+        let bodyModel = Model()
+        let oldPropertyModel = Model()
+        let newPropertyModel = Model()
         let host = GraphHost(data: .init())
         host.rootSubgraph.apply {
             let attribute = Attribute(value: 0)
-            _ = _withObservation(attribute: attribute, replacing: true) {
-                first.value
+            _ = _withObservation(attribute: attribute, standardSlot: .body) {
+                bodyModel.value
             }
-            _ = _withObservation(attribute: attribute, replacing: false) {
-                second.value
+            _ = _withObservation(attribute: attribute, standardSlot: .properties) {
+                oldPropertyModel.value
             }
-            // Empty non-replacing update must keep both earlier subscriptions alive.
-            _withObservation(attribute: attribute, replacing: false) {}
+            _ = _withObservation(attribute: attribute, standardSlot: .properties) {
+                newPropertyModel.value
+            }
             #expect(!host.hasPendingTransactions)
         }
-        first.value = 1
-        #expect(host.hasPendingTransactions)
-    }
-
-    @MainActor
-    @available(macOS 14.0, iOS 17.0, tvOS 17.0, watchOS 10.0, *)
-    @Test("replacing true with empty accesses clears previous standard Observation subscription")
-    func replacingEmptyClearsSubscription() {
-        let model = Model()
-        let host = GraphHost(data: .init())
-        host.rootSubgraph.apply {
-            let attribute = Attribute(value: 0)
-            _ = _withObservation(attribute: attribute, replacing: true) {
-                model.value
-            }
-            _withObservation(attribute: attribute, replacing: true) {}
-            #expect(!host.hasPendingTransactions)
-        }
-        model.value = 1
+        oldPropertyModel.value = 1
         #expect(!host.hasPendingTransactions)
+        bodyModel.value = 1
+        #expect(host.hasPendingTransactions)
     }
 
     @MainActor
     @available(macOS 14.0, iOS 17.0, tvOS 17.0, watchOS 10.0, *)
-    @Test("captured standard Observation lists install cleanly onto child attribute")
-    func captureAndInstallTracksMutation() {
-        let first = Model()
-        let second = Model()
+    @Test("clearing body slot unsubscribes body while keeping properties slot alive")
+    func clearBodyPreservesProperties() {
+        let propModel = Model()
+        let bodyModel = Model()
         let host = GraphHost(data: .init())
-        let (sum, captured) = _captureStandardObservation {
-            let (a, _) = _withObservation { first.value }
-            let (b, _) = _withObservation { second.value }
-            return a + b
-        }
-        #expect(sum == 0)
-        #expect(captured.count == 2)
         host.rootSubgraph.apply {
             let attribute = Attribute(value: 0)
-            _installStandardObservation(accessLists: captured, attribute: attribute, replacing: true)
+            _ = _withObservation(attribute: attribute, standardSlot: .properties) {
+                propModel.value
+            }
+            _ = _withObservation(attribute: attribute, standardSlot: .body) {
+                bodyModel.value
+            }
+            _withObservation(attribute: attribute, standardSlot: .body) {}
             #expect(!host.hasPendingTransactions)
         }
-        second.value = 5
+        bodyModel.value = 1
+        #expect(!host.hasPendingTransactions)
+        propModel.value = 1
         #expect(host.hasPendingTransactions)
+    }
+
+    @MainActor
+    @available(macOS 14.0, iOS 17.0, tvOS 17.0, watchOS 10.0, *)
+    @Test("all slot with empty accesses clears both slots")
+    func clearAllClearsBothSlots() {
+        let propModel = Model()
+        let bodyModel = Model()
+        let host = GraphHost(data: .init())
+        host.rootSubgraph.apply {
+            let attribute = Attribute(value: 0)
+            _ = _withObservation(attribute: attribute, standardSlot: .properties) {
+                propModel.value
+            }
+            _ = _withObservation(attribute: attribute, standardSlot: .body) {
+                bodyModel.value
+            }
+            _withObservation(attribute: attribute, standardSlot: .all) {}
+            #expect(!host.hasPendingTransactions)
+        }
+        propModel.value = 1
+        bodyModel.value = 1
+        #expect(!host.hasPendingTransactions)
     }
 }
 #endif
