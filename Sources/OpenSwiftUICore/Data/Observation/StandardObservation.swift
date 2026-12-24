@@ -32,7 +32,7 @@ package func collectStandardObservation<T>(_ body: () -> T) -> (value: T, access
 
 /// Replaces the registration of `attribute` with one for `accesses`.
 @available(OpenSwiftUI_v5_0, *)
-package func installStandardObservation(_ accesses: Any?..., for attribute: AnyAttribute) {
+func installStandardObservation(_ accesses: Any?..., for attribute: AnyAttribute) {
     guard let subgraph = attribute.subgraph2 else {
         return
     }
