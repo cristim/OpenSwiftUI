@@ -49,6 +49,8 @@ private struct OffscreenDisplayListRenderer {
                 context.fillPath(using: style.isEOFilled ? .evenOdd : .winding)
             } else if let gradient = paint.resolvedGradient {
                 GradientPaint(gradient).draw(in: context, path: path.cgPath, bounds: bounds, style: style)
+            } else if let image = paint.as(type: ImageResolvedPaint.self) {
+                image.draw(in: context, path: path.cgPath, bounds: bounds, style: style)
             }
         case let .image(image):
             draw(image, in: bounds)
