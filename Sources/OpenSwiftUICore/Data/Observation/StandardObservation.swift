@@ -5,7 +5,7 @@
 
 #if OPENSWIFTUI_DARLING_OBSERVATION
 import Foundation
-import OpenAttributeGraphShims
+package import OpenAttributeGraphShims
 @_spi(SwiftUI)
 import Observation
 

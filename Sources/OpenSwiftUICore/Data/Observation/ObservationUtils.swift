@@ -121,21 +121,32 @@ package func _withObservationTracking<T, E: Error>(
 ) throws(E) -> (value: T, accessList: ObservationTracking._AccessList?, standardAccessList: StandardObservationAccessList?) {
     var accessList: ObservationTracking._AccessList?
     var standardAccessList: StandardObservationAccessList?
-    let result = try withUnsafeMutablePointer(to: &accessList) { ptr in
+    let result: Result<T, E> = withUnsafeMutablePointer(to: &accessList) { ptr in
         let previous = _ThreadLocal.value
         _ThreadLocal.value = UnsafeMutableRawPointer(ptr)
         defer { _ThreadLocal.value = previous }
-        if #available(OpenSwiftUI_v5_0, *) {
-            let collected = try _collectStandardObservation(work)
-            standardAccessList = collected.accessList
-            return collected.value
+        do {
+            if #available(OpenSwiftUI_v5_0, *) {
+                let collected = try _collectStandardObservation(work)
+                standardAccessList = collected.accessList
+                return .success(collected.value)
+            }
+            return .success(try work())
+        } catch {
+            return .failure(error as! E)
         }
-        return try work()
+    }
+    let value: T
+    switch result {
+    case let .success(v):
+        value = v
+    case let .failure(error):
+        throw error
     }
     if let accessList {
         ObservationRegistrar.latestAccessLists.append(accessList)
     }
-    return (result, accessList, standardAccessList)
+    return (value, accessList, standardAccessList)
 }
 
 @inline(__always)
