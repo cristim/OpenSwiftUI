@@ -642,6 +642,14 @@ open class NSHostingView<Content>: NSView, NSUserInterfaceValidations, XcodeView
         // TODO: initialInheritedEnvironment / inferredGraphTraits
         super.viewDidMoveToWindow()
         Update.end()
+        if window != nil {
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                MainActor.assumeIsolated {
+                    AppWindowsController.shared?.giveFocusedValues(to: self)
+                }
+            }
+        }
         scheduleWindowRefresh()
     }
 
@@ -651,9 +659,6 @@ open class NSHostingView<Content>: NSView, NSUserInterfaceValidations, XcodeView
         DispatchQueue.main.async { [weak self] in
             guard let self else { return }
             self.windowRefreshPending = false
-            MainActor.assumeIsolated {
-                AppWindowsController.shared?.giveFocusedValues(to: self)
-            }
             if #available(OpenSwiftUI_v2_0, *) {
                 self.refreshToolbar()
                 self.refreshTitle()
