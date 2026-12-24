@@ -3,7 +3,10 @@
 //  OpenSwiftUITests
 
 #if os(macOS)
+import AppKit
 @testable import OpenSwiftUI
+@_spi(ForOpenSwiftUIOnly)
+@testable import OpenSwiftUICore
 import OpenSwiftUITestsSupport
 import Testing
 
@@ -67,6 +70,61 @@ struct WindowSceneTests {
         let list = SceneList(items: [settings, item("fonts", window)])
         #expect(list.primaryItem?.id == .string("fonts"))
         #expect(SceneList(items: [settings]).primaryItem?.id == nil)
+    }
+
+    private final class EnvironmentProbe {
+        var scenePhase: ScenePhase?
+        var redactionReasons: RedactionReasons?
+        weak var sceneBridge: SceneBridge?
+        var seenWindows: [NSWindow?] = []
+    }
+
+    private struct EnvironmentReaderView: View {
+        @Environment(\.scenePhase) private var scenePhase
+        @Environment(\.redactionReasons) private var redactionReasons
+        @Environment(SceneBridge.environmentStore) private var sceneBridge
+        let probe: EnvironmentProbe
+
+        var body: some View {
+            probe.scenePhase = scenePhase
+            probe.redactionReasons = redactionReasons
+            probe.sceneBridge = sceneBridge
+            probe.seenWindows.append(sceneBridge?.window)
+            return EmptyView()
+        }
+    }
+
+    private struct ProbedWindowApp: App {
+        let probe: EnvironmentProbe
+
+        var body: some Scene {
+            Window("Fonts", id: "fonts") {
+                EnvironmentReaderView(probe: probe)
+            }
+        }
+    }
+
+    @Test
+    func presentedWindowReceivesActiveScenePhaseAndSceneBridge() throws {
+        _ = NSApplication.shared
+        let probe = EnvironmentProbe()
+        let graph = AppGraph(app: ProbedWindowApp(probe: probe))
+        graph.instantiate()
+        let controller = AppWindowsController(graph: graph)
+        let before = Set(NSApplication.shared.windows.map(ObjectIdentifier.init))
+        let item = try #require(graph.rootSceneList?.primaryItem)
+        Update.ensure { controller.present(item) }
+        let window = try #require(
+            NSApplication.shared.windows.first { !before.contains(ObjectIdentifier($0)) }
+        )
+        defer { window.close() }
+
+        window.contentView?.layoutSubtreeIfNeeded()
+        #expect(probe.scenePhase == .active)
+        #expect(probe.redactionReasons == [])
+        #expect(probe.sceneBridge?.window === window)
+        #expect(!probe.seenWindows.isEmpty)
+        #expect(probe.seenWindows.first.flatMap { $0 } === window)
     }
 }
 #endif
