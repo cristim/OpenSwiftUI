@@ -836,18 +836,18 @@ open class NSHostingView<Content>: NSView, NSUserInterfaceValidations, XcodeView
             cancelAsyncRendering()
         }
         // TODO
-        var didDeferredUpdate = false
+        var didRunDeferredRender = false
         NSAnimationContext.runAnimationGroup { context in
             context.allowsImplicitAnimation = false
             var iteration = 0
             repeat {
+                if iteration > 0 {
+                    didRunDeferredRender = true
+                }
                 needsDeferredUpdate = false
                 isUpdating = true
                 render(targetTimestamp: nil)
                 isUpdating = false
-                if needsDeferredUpdate {
-                    didDeferredUpdate = true
-                }
                 if needsDeferredUpdate,
                    !viewGraph.updateRequiredMainThread,
                    isLinkedOnOrAfter(.v3),
@@ -859,7 +859,7 @@ open class NSHostingView<Content>: NSView, NSUserInterfaceValidations, XcodeView
                 iteration += 1
             } while needsDeferredUpdate && iteration < 8
         }
-        if didDeferredUpdate && !isSettingFrameSize {
+        if didRunDeferredRender && !isSettingFrameSize && sizingOptions.contains(.intrinsicContentSize) {
             invalidateIntrinsicContentSize()
         }
     }
@@ -1250,7 +1250,7 @@ open class NSHostingView<Content>: NSView, NSUserInterfaceValidations, XcodeView
         } else {
             needsUpdateConstraints = true
             needsLayout = true
-            if !isSettingFrameSize {
+            if !isSettingFrameSize && sizingOptions.contains(.intrinsicContentSize) {
                 invalidateIntrinsicContentSize()
             }
         }

@@ -169,11 +169,6 @@ private final class ScrollDocumentHost<Content: View>: NSHostingView<Content> {
         super.invalidateIntrinsicContentSize()
         viewport?.contentNeedsLayout()
     }
-
-    override func layout() {
-        super.layout()
-        viewport?.contentDidLayout()
-    }
 }
 
 @available(OpenSwiftUI_v1_0, *)
@@ -268,13 +263,6 @@ private final class ScrollViewport<Content: View>: NSScrollView, ScrollAnchorVie
     func contentNeedsLayout() {
         guard !isLayingOutDocument else { return }
         needsLayout = true
-    }
-
-    func contentDidLayout() {
-        guard !isLayingOutDocument, !clip.bounds.isEmpty else { return }
-        if host.frame.size != contentSize(in: clip.bounds.size) {
-            needsLayout = true
-        }
     }
 
     private func contentSize(in visible: CGSize) -> CGSize {

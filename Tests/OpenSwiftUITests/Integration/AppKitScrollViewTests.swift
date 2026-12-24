@@ -170,11 +170,11 @@ private struct ExpandableScrollContent: View {
     }
 }
 
-@Test
+@Test(arguments: [false, true])
 @MainActor
-func scrollViewGrowsWhenInnerStateExpandsFromEmpty() throws {
+func scrollViewGrowsWhenInnerStateExpandsFromEmpty(showsIndicators: Bool) throws {
     let trigger = ExpandTrigger()
-    let scroll = ScrollView(.vertical, showsIndicators: false) {
+    let scroll = ScrollView(.vertical, showsIndicators: showsIndicators) {
         ExpandableScrollContent(trigger: trigger)
     }
     try withViewport(scroll.frame(width: 140, height: 110)) { viewport in
