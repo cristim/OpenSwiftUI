@@ -23,9 +23,20 @@ private struct Marker: NSViewRepresentable {
     }
 }
 
-@Observable
-private final class Model {
-    var id = 5
+/// Written out because AppKit brings in the macro of the same name of the system's Observation.
+private final class Model: OpenObservation.Observable {
+    private let registrar = OpenObservation.ObservationRegistrar()
+    private var storage = 5
+
+    var id: Int {
+        get {
+            registrar.access(self, keyPath: \.id)
+            return storage
+        }
+        set {
+            registrar.withMutation(of: self, keyPath: \.id) { storage = newValue }
+        }
+    }
 }
 
 /// Moves its content inside a width that stays the same.
