@@ -300,6 +300,12 @@ extension ViewGraph {
         guard let attribute = self[FocusedValuesFeature.self]?.pointee.$focusedValues else {
             return
         }
+        let isUnchanged = Graph.withoutUpdate {
+            attribute.hasValue && attribute.value.seed.matches(values.seed)
+        }
+        guard !isUnchanged else {
+            return
+        }
         if attribute.setValue(values) {
             delegate?.graphDidChange()
         }

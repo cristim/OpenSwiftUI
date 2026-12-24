@@ -3,7 +3,9 @@
 //  OpenSwiftUITests
 
 #if os(macOS)
+import AppKit
 @testable import OpenSwiftUI
+@_spi(ForOpenSwiftUIOnly)
 @testable import OpenSwiftUICore
 import OpenSwiftUITestsSupport
 import Testing
@@ -74,6 +76,17 @@ private struct NameOnlyApp: App {
     var body: some Scene {
         WindowGroup { EmptyView() }
             .commands { NameOnlyCommands(recorder: recorder) }
+    }
+}
+
+private struct HostedNameReader: View {
+    @FocusedValue(\.testName) var name
+    let recorder: Recorder
+
+    var body: some View {
+        recorder.bodies += 1
+        recorder.name = name
+        return EmptyView()
     }
 }
 
@@ -167,6 +180,28 @@ struct FocusedValueTests {
         #expect(graph.supports(.printing))
         #expect(recorder.bodies == 3)
         #expect(recorder.name == nil)
+    }
+
+    @Test
+    func settingEqualFocusedValuesDoesNotReevaluateBody() {
+        let recorder = Recorder()
+        let host = NSHostingView(rootView: HostedNameReader(recorder: recorder))
+        host.render(targetTimestamp: nil)
+        #expect(recorder.bodies == 1)
+        #expect(recorder.name == nil)
+
+        var values = FocusedValues()
+        values.testName = "a"
+        values.seed = VersionSeed(value: 1)
+        Update.ensure { host.viewGraph.setFocusedValues(values) }
+        host.render(targetTimestamp: nil)
+        #expect(recorder.bodies == 2)
+        #expect(recorder.name == "a")
+
+        Update.ensure { host.viewGraph.setFocusedValues(values) }
+        host.render(targetTimestamp: nil)
+        #expect(recorder.bodies == 2)
+        #expect(recorder.name == "a")
     }
 }
 #endif
