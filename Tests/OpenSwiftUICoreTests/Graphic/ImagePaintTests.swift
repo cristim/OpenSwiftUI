@@ -2,7 +2,7 @@
 
 #if canImport(CoreGraphics)
 import CoreGraphics
-import OpenSwiftUICore
+@testable import OpenSwiftUICore
 import Testing
 
 struct ImagePaintTests {
