@@ -889,8 +889,20 @@ open class NSHostingView<Content>: NSView, NSUserInterfaceValidations, XcodeView
 
     var initialInheritedEnvironment: EnvironmentValues? = nil
 
+    private static func environmentsIdentical(_ lhs: EnvironmentValues?, _ rhs: EnvironmentValues?) -> Bool {
+        switch (lhs, rhs) {
+        case (.none, .none):
+            true
+        case let (.some(lhs), .some(rhs)):
+            lhs.plist.isIdentical(to: rhs.plist)
+        default:
+            false
+        }
+    }
+
     var inheritedEnvironment: EnvironmentValues? = nil {
         didSet {
+            guard !Self.environmentsIdentical(oldValue, inheritedEnvironment) else { return }
             invalidateProperties(.environment)
         }
     }
@@ -899,6 +911,7 @@ open class NSHostingView<Content>: NSView, NSUserInterfaceValidations, XcodeView
         didSet {
             // The hosted graph takes the property list, so whoever passed it must follow every key.
             environmentOverride?.dependOnAllValues()
+            guard !Self.environmentsIdentical(oldValue, environmentOverride) else { return }
             invalidateProperties(.environment)
         }
     }

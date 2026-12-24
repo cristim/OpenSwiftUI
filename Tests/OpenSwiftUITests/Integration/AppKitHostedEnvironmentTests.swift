@@ -2,7 +2,9 @@
 
 #if os(macOS)
 import AppKit
-import OpenSwiftUI
+@testable import OpenSwiftUI
+@_spi(ForOpenSwiftUIOnly)
+@testable import OpenSwiftUICore
 import Testing
 
 private struct HostedLabelKey: EnvironmentKey {
@@ -162,5 +164,62 @@ func environmentPropertyHandedToANestedHostFollowsAnyKey() {
 @MainActor
 func contextEnvironmentHandedToANestedHostFollowsAnyKey() {
     checkForwardedChange(usesContext: true)
+}
+
+@Test
+@MainActor
+func reassigningIdenticalHostedEnvironmentDoesNotInvalidate() {
+    let host = NSHostingView(rootView: Color.clear)
+    host.render(targetTimestamp: nil)
+    #expect(!host.propertiesNeedingUpdate.contains(.environment))
+
+    host.inheritedEnvironment = nil
+    host.environmentOverride = nil
+    #expect(!host.propertiesNeedingUpdate.contains(.environment))
+
+    host.environmentOverride = EnvironmentValues()
+    #expect(host.propertiesNeedingUpdate.contains(.environment))
+    host.render(targetTimestamp: nil)
+    #expect(!host.propertiesNeedingUpdate.contains(.environment))
+
+    host.environmentOverride = EnvironmentValues()
+    #expect(!host.propertiesNeedingUpdate.contains(.environment))
+
+    host.environmentOverride = nil
+    #expect(host.propertiesNeedingUpdate.contains(.environment))
+    host.render(targetTimestamp: nil)
+    #expect(!host.propertiesNeedingUpdate.contains(.environment))
+
+    var env = EnvironmentValues()
+    env.hostedLabel = "a"
+
+    host.inheritedEnvironment = env
+    host.environmentOverride = env
+    host.render(targetTimestamp: nil)
+    #expect(!host.propertiesNeedingUpdate.contains(.environment))
+
+    host.inheritedEnvironment = env
+    #expect(!host.propertiesNeedingUpdate.contains(.environment))
+
+    host.environmentOverride = env
+    #expect(!host.propertiesNeedingUpdate.contains(.environment))
+
+    var changed = env
+    changed.hostedLabel = "b"
+    host.environmentOverride = changed
+    #expect(host.propertiesNeedingUpdate.contains(.environment))
+
+    host.render(targetTimestamp: nil)
+    #expect(!host.propertiesNeedingUpdate.contains(.environment))
+
+    let tracker = PropertyList.Tracker()
+    let tracked = EnvironmentValues(changed.plist, tracker: tracker)
+    #expect(!tracker.hasDifferentUsedValues(changed.plist))
+    host.environmentOverride = tracked
+    #expect(!host.propertiesNeedingUpdate.contains(.environment))
+    #expect(tracker.hasDifferentUsedValues(changed.plist))
+
+    host.inheritedEnvironment = changed
+    #expect(host.propertiesNeedingUpdate.contains(.environment))
 }
 #endif
