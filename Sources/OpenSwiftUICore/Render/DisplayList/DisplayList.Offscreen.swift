@@ -120,8 +120,8 @@ private struct OffscreenDisplayListRenderer {
     private func draw(_ image: GraphicsImage, in bounds: CGRect) {
         switch image.contents {
         case let .cgImage(bitmap):
-            let dimensions = bounds.size.apply(image.orientation)
-            context.concatenate(CGAffineTransform(orientation: image.orientation, in: dimensions))
+            let (transform, dimensions) = image.orientation.drawing(in: bounds.size)
+            context.concatenate(transform)
             context.translateBy(x: 0, y: dimensions.height)
             context.scaleBy(x: 1, y: -1)
             let frame = CGRect(origin: .zero, size: dimensions)
