@@ -69,6 +69,16 @@ extension NSImage: ImageProvider {
 }
 
 #if !OPENSWIFTUI_LINK_COREUI
+#if OPENSWIFTUI_DARLING
+private typealias PlatformSymbolConfiguration = NSImageSymbolConfiguration
+private typealias PlatformSymbolScale = NSImageSymbolScale
+#else
+@available(macOS 11.0, *)
+private typealias PlatformSymbolConfiguration = NSImage.SymbolConfiguration
+@available(macOS 11.0, *)
+private typealias PlatformSymbolScale = NSImage.SymbolScale
+#endif
+
 struct AppKitNamedImageFallbackProvider: NamedImageFallbackProvider {
     func resolve(
         provider: Image.NamedImageProvider,
@@ -93,7 +103,7 @@ struct AppKitNamedImageFallbackProvider: NamedImageFallbackProvider {
                 guard let symbol else {
                     return nil
                 }
-                let configuration = NSImage.SymbolConfiguration(
+                let configuration = PlatformSymbolConfiguration(
                     pointSize: pointSize,
                     weight: NSFont.Weight(rawValue: weight),
                     scale: context.environment.imageScale.nsSymbolScale
@@ -119,7 +129,7 @@ struct AppKitNamedImageFallbackProvider: NamedImageFallbackProvider {
 
 @available(macOS 11.0, *)
 extension Image.Scale {
-    fileprivate var nsSymbolScale: NSImage.SymbolScale {
+    fileprivate var nsSymbolScale: PlatformSymbolScale {
         switch self {
         case .small:
             return .small
