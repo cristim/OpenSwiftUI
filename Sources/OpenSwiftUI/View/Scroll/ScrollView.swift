@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Lubos Dolezel
 
 #if os(macOS)
-public import OpenSwiftUICore
+@_spi(ForOpenSwiftUIOnly) public import OpenSwiftUICore
 import AppKit
 
 private struct ScrollIndicatorsFlashOnAppearKey: EnvironmentKey {
@@ -139,7 +139,8 @@ private final class ScrollDocumentHost<Content: View>: NSHostingView<Content> {
 
     override func layout() {
         super.layout()
-        didLayout?()
+        // `layout()` is not isolated in the Darling SDK.
+        MainActor.assumeIsolated { didLayout?() }
     }
 
     override func invalidateIntrinsicContentSize() {
@@ -401,12 +402,7 @@ private final class ScrollClipView: NSClipView {
 
     // Not every user scroll goes through `scroll(to:)`, but all of them move the bounds.
     func observeScrolling() {
-        #if OPENSWIFTUI_DARLING
-        // Cocotron's getter and setter import as separate methods.
-        setPostsBoundsChangedNotifications(true)
-        #else
         postsBoundsChangedNotifications = true
-        #endif
         // By name, as the Darling SDK may not import the constant.
         NotificationCenter.default.addObserver(
             self, selector: #selector(boundsDidMove(_:)),
