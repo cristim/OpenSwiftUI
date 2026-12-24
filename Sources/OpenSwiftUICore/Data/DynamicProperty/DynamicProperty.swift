@@ -418,9 +418,15 @@ extension StaticBody: StatefulRule {
     typealias Value = Accessor.Body
 
     func updateValue() {
+        #if OPENSWIFTUI_DARLING_OBSERVATION
+        withObservation(standardSlot: nil) {
+            accessor.updateBody(of: container, changed: true)
+        }
+        #else
         withObservation {
             accessor.updateBody(of: container, changed: true)
         }
+        #endif
     }
     
     static var flags: Flags { ThreadFlags.value }
@@ -488,10 +494,10 @@ extension DynamicBody: StatefulRule {
         var (container, changed) = $container.changedValue()
         #if OPENSWIFTUI_DARLING_OBSERVATION
         withObservation(standardSlot: nil) {
-            withUnsafeMutablePointer(to: &container) {
+            withUnsafeMutablePointer(to: &container) { pointer in
                 if #available(OpenSwiftUI_v5_0, *) {
                     let (linksChanged, propertyAccesses) = _collectStandardObservation {
-                        links.update(container: $0, phase: phase)
+                        links.update(container: pointer, phase: phase)
                     }
                     _installStandardObservation(
                         accessList: propertyAccesses,
@@ -501,7 +507,7 @@ extension DynamicBody: StatefulRule {
                     if linksChanged {
                         changed = true
                     }
-                } else if links.update(container: $0, phase: phase) {
+                } else if links.update(container: pointer, phase: phase) {
                     changed = true
                 }
             }
