@@ -51,6 +51,9 @@ extension EnvironmentValues {
         #if os(macOS)
         fallbackFontProvider = OpenSwiftUIFallbackFontProvider()
         systemAccentValueProvider = MacSystemAccentValueProvider.self
+        #if !OPENSWIFTUI_LINK_COREUI
+        namedImageFallbackProvider = AppKitNamedImageFallbackProvider()
+        #endif
         #endif
         resolvedTextProvider = OpenSwiftUIResolvedTextProvider.self
         hasSystemOpenURLAction = true

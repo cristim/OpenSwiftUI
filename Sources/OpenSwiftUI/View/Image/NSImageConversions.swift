@@ -67,4 +67,56 @@ extension NSImage: ImageProvider {
         nil
     }
 }
+
+#if !OPENSWIFTUI_LINK_COREUI
+struct AppKitNamedImageFallbackProvider: NamedImageFallbackProvider {
+    func resolve(
+        provider: Image.NamedImageProvider,
+        pointSize: CGFloat,
+        weight: CGFloat,
+        in context: ImageResolutionContext
+    ) -> Image.Resolved? {
+        let image: NSImage?
+        switch provider.location {
+        case .system, .privateSystem:
+            if #available(macOS 11.0, *), !provider.name.isEmpty {
+                let symbol = NSImage(systemSymbolName: provider.name, accessibilityDescription: nil)
+                let configuration = NSImage.SymbolConfiguration(
+                    pointSize: pointSize,
+                    weight: NSFont.Weight(rawValue: weight),
+                    scale: context.environment.imageScale.nsSymbolScale
+                )
+                image = symbol?.withSymbolConfiguration(configuration) ?? symbol
+            } else {
+                image = nil
+            }
+        case let .bundle(bundle):
+            image = bundle.image(forResource: provider.name)
+        }
+        guard let image else {
+            return nil
+        }
+        var resolved = image.resolve(in: context)
+        resolved.decorative = provider.decorative
+        resolved.label = provider.label
+        return resolved
+    }
+}
+
+@available(macOS 11.0, *)
+extension Image.Scale {
+    fileprivate var nsSymbolScale: NSImage.SymbolScale {
+        switch self {
+        case .small:
+            return .small
+        case .medium:
+            return .medium
+        case .large:
+            return .large
+        default:
+            return .medium
+        }
+    }
+}
+#endif
 #endif
