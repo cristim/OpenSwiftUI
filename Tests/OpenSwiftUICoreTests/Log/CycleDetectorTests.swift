@@ -15,9 +15,12 @@ struct CycleDetectorTests {
         let host = GraphHost(data: .init())
         host.rootSubgraph.apply {
             var detector = UpdateCycleDetector()
-            #expect(detector.dispatch(label: "test"))
-            #expect(detector.dispatch(label: "test"))
-            #expect(!detector.dispatch(label: "test"))
+            // #expect cannot call a mutating function.
+            var dispatched: [Bool] = []
+            dispatched.append(detector.dispatch(label: "test"))
+            dispatched.append(detector.dispatch(label: "test"))
+            dispatched.append(detector.dispatch(label: "test"))
+            #expect(dispatched == [true, true, false])
         }
     }
 
@@ -26,8 +29,10 @@ struct CycleDetectorTests {
         let host = GraphHost(data: .init())
         host.rootSubgraph.apply {
             var detector = ValueCycleDetector<Int>()
-            #expect(detector.dispatch(value: 1, label: "test"))
-            #expect(!detector.dispatch(value: 1, label: "test"))
+            var dispatched: [Bool] = []
+            dispatched.append(detector.dispatch(value: 1, label: "test"))
+            dispatched.append(detector.dispatch(value: 1, label: "test"))
+            #expect(dispatched == [true, false])
         }
     }
 }
