@@ -168,6 +168,13 @@ extension CGRect {
     }
 }
 
+extension Image.Orientation {
+    /// How to show a bitmap in a view of `size`: draw it `bitmapSize` large under `transform`.
+    package func drawing(in size: CGSize) -> (transform: CGAffineTransform, bitmapSize: CGSize) {
+        (CGAffineTransform(orientation: self, in: size), size.unapply(self))
+    }
+}
+
 extension CGAffineTransform {
     package init(orientation: Image.Orientation, in size: CGSize) {
         switch orientation {

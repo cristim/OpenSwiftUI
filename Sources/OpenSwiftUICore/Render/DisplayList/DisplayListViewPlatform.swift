@@ -1380,14 +1380,7 @@ extension DisplayList.ViewUpdater.Platform {
                 helper.layer = viewInfo.layer
                 paint.visit(&helper)
             }
-            let shapePath: Path
-            if bounds.origin.y == 0 {
-                shapePath = path
-            } else {
-                let offset = -bounds.origin.y
-                shapePath = path.applying(CGAffineTransform(translationX: offset, y: offset))
-            }
-            definition.setPath(shapePath, shapeView: viewInfo.view)
+            definition.setPath(ShapeLayerHelper.layerPath(path, in: bounds), shapeView: viewInfo.view)
             viewInfo.state.isContentGeometryEnabled = true
         }
         state.transform = state.transform.translatedBy(x: bounds.origin.x, y: bounds.origin.y)

@@ -133,6 +133,14 @@ struct ShapeLayerHelper: ResolvedPaintVisitor {
         #endif
     }
 
+    /// `path` in the coordinates of a layer that occupies `layerBounds`.
+    static func layerPath(_ path: Path, in layerBounds: CGRect) -> Path {
+        guard layerBounds.origin != .zero else {
+            return path
+        }
+        return path.applying(CGAffineTransform(translationX: -layerBounds.origin.x, y: -layerBounds.origin.y))
+    }
+
     static func makeLayerBounds(
         size: CGSize,
         path: Path,
