@@ -3,9 +3,14 @@
 //  OpenSwiftUITests
 
 #if os(macOS)
+import AppKit
 import CoreGraphics
 import Foundation
+import OpenAttributeGraphShims
+@_spi(ForOpenSwiftUIOnly)
 @testable import OpenSwiftUI
+@_spi(ForOpenSwiftUIOnly)
+import OpenSwiftUICore
 import OpenSwiftUITestsSupport
 import Testing
 
@@ -56,6 +61,84 @@ struct TableTests {
     }
 
     @Test
+    func builderKeepsRowsFromTableRowAndForEachInSourceOrder() {
+        let rows = [Row(id: 1, score: 0), Row(id: 2, score: 0), Row(id: 3, score: 0), Row(id: 4, score: 0)]
+        @TableRowBuilder<Row> func content() -> some TableRowContent<Row> {
+            TableRow(rows[3])
+            ForEach(rows[1 ... 2]) { TableRow($0) }
+            TableRow(rows[0])
+        }
+
+        #expect(content()._tableRows().map(\.value.id) == [4, 2, 3, 1])
+    }
+
+    @Test
+    func forEachWithAnIdentifierBuildsARowForEachElement() {
+        let rows = [Row(id: 1, score: 5), Row(id: 2, score: 6)]
+        let content = ForEach(["b", "a"], id: \.self) { name in
+            TableRow(rows[name == "a" ? 0 : 1])
+        }
+
+        #expect(content._tableRows().map(\.value.id) == [2, 1])
+    }
+
+    @Test
+    func sortableRowsTableReportsItsSortThroughTheBinding() throws {
+        var order = [KeyPathComparator(\Row.id)]
+        let rows = [Row(id: 1, score: 3), Row(id: 2, score: 2)]
+        let table = Table(
+            selection: .constant([]),
+            sortOrder: Binding(get: { order }, set: { order = $0 })
+        ) {
+            TableColumn("Score", value: \Row.score) { Text(verbatim: String($0.score)) }
+        } rows: {
+            ForEach(rows.sorted(using: order)) { TableRow($0) }
+        }
+        let sorting = try #require(table.sorting)
+
+        #expect(table.rows._tableRows().map(\.value.id) == [1, 2])
+        sorting.activate(table.columns._tableColumns()[0].comparator)
+        #expect(order.first == KeyPathComparator(\Row.score))
+        #expect(rows.sorted(using: order).map(\.id) == [2, 1])
+    }
+
+    @Test(.disabled(if: attributeGraphVendor == .oag))
+    func clickingARowOfARowsTableSelectsIt() throws {
+        try Semantics.v6.test {
+            let rows = [Row(id: 1, score: 0), Row(id: 2, score: 0), Row(id: 3, score: 0)]
+            var selected: Set<Int> = []
+            var order = [KeyPathComparator(\Row.id)]
+            let table = Table(
+                selection: Binding(get: { selected }, set: { selected = $0 }),
+                sortOrder: Binding(get: { order }, set: { order = $0 })
+            ) {
+                TableColumn("Score", value: \Row.score) { _ in Color.clear.frame(height: 30) }
+            } rows: {
+                ForEach(rows) { TableRow($0) }
+            }
+            try withHostedView(table) { window, host in
+                let list = try #require(descendants(of: host).last { $0 is NSScrollView } as? NSScrollView)
+                let document = try #require(list.contentView.subviews.first)
+                let hosted = try #require(document.subviews.first)
+                let recognizer = try #require(hosted.gestureRecognizers.first as? AppKitGestureRecognizer)
+                let location = document.convert(CGPoint(x: 20, y: 45), to: nil)
+                let events = try [NSEvent.EventType.leftMouseDown, .leftMouseUp].enumerated().map { index, type in
+                    try #require(NSEvent.mouseEvent(
+                        with: type, location: location, modifierFlags: [], timestamp: 2 + Double(index) / 10,
+                        windowNumber: window.windowNumber, context: nil, eventNumber: index + 1, clickCount: 1,
+                        pressure: index == 0 ? 1 : 0
+                    ))
+                }
+                Update.perform {
+                    recognizer.mouseDown(with: events[0])
+                    recognizer.mouseUp(with: events[1])
+                }
+                #expect(selected == [2])
+            }
+        }
+    }
+
+    @Test
     func columnWidthsFillSpaceToMaximumAndPreserveHorizontalOverflow() {
         var bounded = TableColumnWidth()
         bounded.update(minimum: 30, ideal: 60, maximum: 100)
@@ -65,6 +148,29 @@ struct TableTests {
         #expect(TableColumnWidth.widths(columns, resized: [:], available: 100) == [60, 120])
         #expect(TableColumnWidth.widths(columns, resized: [0: 160], available: 100) == [100, 120])
         #expect(TableColumnWidth.widths(columns, resized: [0: 1], available: 180) == [30, 150])
+    }
+
+    private func descendants(of view: NSView) -> [NSView] {
+        view.subviews.flatMap { [$0] + descendants(of: $0) }
+    }
+
+    private func withHostedView<Content: View>(
+        _ content: Content,
+        check: (NSWindow, NSView) throws -> Void
+    ) throws {
+        _ = NSApplication.shared
+        let frame = CGRect(x: 0, y: 0, width: 240, height: 200)
+        let window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let host = NSHostingView(rootView: content.frame(width: frame.width, height: frame.height))
+        host.sizingOptions = []
+        host.frame = frame
+        window.contentView = host
+        defer { window.close() }
+        host.layoutSubtreeIfNeeded()
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.1))
+        host.layoutSubtreeIfNeeded()
+        try check(window, host)
     }
 }
 #endif
