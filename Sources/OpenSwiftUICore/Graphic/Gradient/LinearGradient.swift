@@ -1,5 +1,6 @@
-public import CoreGraphics
+public import OpenCoreGraphicsShims
 
+@frozen
 public struct LinearGradient: PrimitiveShapeStyle, View {
     public var gradient: Gradient
     public var startPoint: UnitPoint
@@ -18,6 +19,7 @@ public struct LinearGradient: PrimitiveShapeStyle, View {
     }
 }
 
+@frozen
 public struct RadialGradient: PrimitiveShapeStyle, View {
     public var gradient: Gradient
     public var center: UnitPoint

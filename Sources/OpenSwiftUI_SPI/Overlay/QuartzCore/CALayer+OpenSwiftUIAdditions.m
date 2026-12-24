@@ -7,9 +7,10 @@
 
 #import "CALayer+OpenSwiftUIAdditions.h"
 #import "CANullAction.h"
-#import <objc/runtime.h>
 
 #if __has_include(<QuartzCore/QuartzCore.h>)
+
+#import <objc/runtime.h>
 
 // MARK: - _OpenSwiftUI_NoAnimationDelegate
 

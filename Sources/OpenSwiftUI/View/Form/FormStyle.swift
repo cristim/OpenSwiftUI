@@ -1,6 +1,6 @@
 // Copyright (C) 2026 Lubos Dolezel
 
-public import CoreGraphics
+public import OpenCoreGraphicsShims
 public import OpenSwiftUICore
 
 /// Defines the appearance and behavior of a form.

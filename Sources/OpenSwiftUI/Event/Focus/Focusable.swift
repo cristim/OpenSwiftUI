@@ -24,10 +24,37 @@ private struct FocusRequestKey: EnvironmentKey {
     static var defaultValue: FocusRequest? { nil }
 }
 
+private struct FocusObserversKey: EnvironmentKey {
+    static var defaultValue: [FocusRequest] { [] }
+}
+
 extension EnvironmentValues {
     var focusRequest: FocusRequest? {
         get { self[FocusRequestKey.self] }
         set { self[FocusRequestKey.self] = newValue }
+    }
+
+    /// Focus bindings of containing views. `focused` on a view inside does not replace them.
+    var focusObservers: [FocusRequest] {
+        get { self[FocusObserversKey.self] }
+        set { self[FocusObserversKey.self] = newValue }
+    }
+
+    /// The request a focus target serves: its own, which also reports to the observers.
+    var observedFocusRequest: FocusRequest? {
+        let request = focusRequest
+        let observers = focusObservers
+        guard let first = observers.first else { return request }
+        return FocusRequest(
+            location: request?.location ?? first.location,
+            value: request?.value ?? first.value,
+            requested: request?.requested ?? false,
+            matches: { request?.matches() ?? false },
+            update: { focused in
+                request?.update(focused)
+                observers.forEach { $0.update(focused) }
+            }
+        )
     }
 }
 
@@ -80,7 +107,7 @@ final class AppKitFocusBinding {
         self.request = request
         if hasFocus, targetChanged {
             DispatchQueue.main.async { previous?.update(false) }
-            if request?.requested == false {
+            if request != nil {
                 reportFocus(true)
             }
         }
@@ -139,9 +166,10 @@ final class AppKitFocusBinding {
 
 @available(OpenSwiftUI_v1_0, *)
 private struct FocusableModifier: ViewModifier {
-    @Environment(\.focusRequest) private var request
+    @Environment(\.observedFocusRequest) private var request
     @Environment(\.appKitDeleteAction) private var deleteAction
     @Environment(\.appKitExitAction) private var exitAction
+    @Environment(\.focusEffectDisabled) private var focusEffectDisabled
     var isFocusable: Bool
 
     func body(content: Content) -> some View {
@@ -150,7 +178,8 @@ private struct FocusableModifier: ViewModifier {
                 isFocusable: isFocusable,
                 request: request,
                 deleteAction: deleteAction,
-                exitAction: exitAction
+                exitAction: exitAction,
+                focusEffectDisabled: focusEffectDisabled
             )
         }
     }
@@ -162,6 +191,7 @@ private struct FocusResponder: NSViewRepresentable {
     var request: FocusRequest?
     var deleteAction: (() -> Void)?
     var exitAction: (() -> Void)?
+    var focusEffectDisabled: Bool
 
     func makeNSView(context: Context) -> ResponderView {
         ResponderView()
@@ -175,17 +205,25 @@ private struct FocusResponder: NSViewRepresentable {
             isFocusable: isFocusable && enabled,
             request: request,
             deleteAction: enabled ? deleteAction : nil,
-            exitAction: enabled ? exitAction : nil
+            exitAction: enabled ? exitAction : nil,
+            focusEffectDisabled: focusEffectDisabled
         )
     }
 
     static func dismantleNSView(_ view: ResponderView, coordinator: ()) {
-        view.configure(isFocusable: false, request: nil, deleteAction: nil, exitAction: nil)
+        view.configure(
+            isFocusable: false,
+            request: nil,
+            deleteAction: nil,
+            exitAction: nil,
+            focusEffectDisabled: false
+        )
     }
 
     final class ResponderView: NSView {
         private var isFocusable = false
         private var deleteAction: (() -> Void)?
+        private var disablesFocusEffect = false
         private lazy var focus = AppKitFocusBinding(view: self)
 
         // The Darling SDK imports this Objective-C selector as a method.
@@ -197,10 +235,12 @@ private struct FocusResponder: NSViewRepresentable {
 
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
-        override var focusRingMaskBounds: NSRect { bounds }
+        override var focusRingMaskBounds: NSRect { disablesFocusEffect ? .zero : bounds }
 
         override func drawFocusRingMask() {
-            NSBezierPath(rect: bounds).fill()
+            if !disablesFocusEffect {
+                NSBezierPath(rect: bounds).fill()
+            }
         }
 
         override func viewDidMoveToWindow() {
@@ -212,14 +252,14 @@ private struct FocusResponder: NSViewRepresentable {
         override func becomeFirstResponder() -> Bool {
             guard isFocusable, super.becomeFirstResponder() else { return false }
             focus.reportFocus(true)
-            setKeyboardFocusRingNeedsDisplay(bounds)
+            if !disablesFocusEffect { setKeyboardFocusRingNeedsDisplay(bounds) }
             return true
         }
 
         override func resignFirstResponder() -> Bool {
             guard super.resignFirstResponder() else { return false }
             focus.reportFocus(false)
-            setKeyboardFocusRingNeedsDisplay(bounds)
+            if !disablesFocusEffect { setKeyboardFocusRingNeedsDisplay(bounds) }
             return true
         }
 
@@ -263,9 +303,14 @@ private struct FocusResponder: NSViewRepresentable {
             isFocusable: Bool,
             request: FocusRequest?,
             deleteAction: (() -> Void)?,
-            exitAction: (() -> Void)?
+            exitAction: (() -> Void)?,
+            focusEffectDisabled: Bool
         ) {
             self.deleteAction = deleteAction
+            if self.disablesFocusEffect != focusEffectDisabled {
+                self.disablesFocusEffect = focusEffectDisabled
+                setKeyboardFocusRingNeedsDisplay(bounds)
+            }
             if self.isFocusable != isFocusable {
                 self.isFocusable = isFocusable
                 window?.recalculateKeyViewLoop()

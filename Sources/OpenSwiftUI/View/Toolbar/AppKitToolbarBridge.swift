@@ -88,11 +88,7 @@ final class AppKitToolbarBridge: AppKitToolbarDelegateBase, @preconcurrency NSTo
         nativeItems.removeAll()
         preferredItemSizes.removeAll()
         identifiers = newIdentifiers
-        #if OPENSWIFTUI_DARLING
         let toolbar = NSToolbar(identifier: UUID().uuidString)
-        #else
-        let toolbar = NSToolbar(identifier: .init(rawValue: UUID().uuidString))
-        #endif
         toolbar.autosavesConfiguration = appKitFalse()
         toolbar.allowsUserCustomization = appKitFalse()
         toolbar.delegate = self
