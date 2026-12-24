@@ -281,7 +281,7 @@ struct ScrollPositionTests {
             }
         }
         try await withViewports(Positioned(model: model) { content }) { views in
-            let x = { views()[0].contentView.bounds.origin.x }
+            @MainActor func x() -> CGFloat { views()[0].contentView.bounds.origin.x }
             try await waitForScrollPosition { x() == 1900 }
             move(model) { $0.scrollTo(edge: .leading) }
             try await waitForScrollPosition { x() == 0 }
