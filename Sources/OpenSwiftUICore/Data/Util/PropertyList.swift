@@ -495,9 +495,6 @@ private func compareLists(
     guard lhsElement !== rhsElement else {
         return true
     }
-    guard lhsElement.matches(rhsElement, ignoredTypes: &ignoredTypes) else {
-        return false
-    }
     var currentLhsElement = lhsElement
     var currentRhsElement = rhsElement
     repeat {
@@ -508,6 +505,9 @@ private func compareLists(
                 return false
             }
         } else if lhsBefore != nil || rhsBefore != nil {
+            return false
+        }
+        guard currentLhsElement.matches(currentRhsElement, ignoredTypes: &ignoredTypes) else {
             return false
         }
         let lhsAfter = currentLhsElement.after
