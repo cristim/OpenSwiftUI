@@ -147,7 +147,7 @@ struct TableTests {
             let table = Table(selection: .constant([]), sortOrder: .constant([KeyPathComparator(\Row.id)])) {
                 TableColumn("Score", value: \Row.score) { _ in Color.clear.frame(height: 30) }
             } rows: {
-                TableRow(rows[0]).onHover { calls.append("1 \($0)") }
+                TableRow(rows[0]).onHover { calls.append("1 \($0)") }.onHover { calls.append("outer 1 \($0)") }
                 TableRow(rows[1]).onHover { calls.append("2 \($0)") }
             }
             try withHostedView(table) { window, host in
@@ -169,7 +169,60 @@ struct TableTests {
                 #expect(calls == ["2 true"])
                 trackers[1].mouseExited(with: try event(.mouseExited))
                 #expect(calls == ["2 true", "2 false"])
+
+                calls = []
+                trackers[0].mouseEntered(with: try event(.mouseEntered))
+                #expect(calls == ["1 true", "outer 1 true"])
             }
+        }
+    }
+
+    @available(macOS 14.0, *)
+    private struct HoverTable: View {
+        let rows: [Row]
+        let action: (Bool) -> Void
+
+        var body: some View {
+            Table(selection: .constant([]), sortOrder: .constant([KeyPathComparator(\Row.id)])) {
+                TableColumn("Score", value: \Row.score) { _ in Color.clear.frame(height: 30) }
+            } rows: {
+                ForEach(rows) { TableRow($0).onHover(perform: action) }
+            }
+            .frame(width: 240, height: 200)
+        }
+    }
+
+    @Test(.disabled(if: attributeGraphVendor == .oag))
+    @available(macOS 14.0, *)
+    func aHoveredRowThatIsRemovedReportsThatThePointerLeft() throws {
+        try Semantics.v6.test {
+            var calls: [Bool] = []
+            let row = Row(id: 1, score: 0)
+            _ = NSApplication.shared
+            let host = NSHostingView(rootView: HoverTable(rows: [row]) { calls.append($0) })
+            host.sizingOptions = []
+            host.frame = CGRect(x: 0, y: 0, width: 240, height: 200)
+            let window = NSWindow(contentRect: host.frame, styleMask: [.borderless], backing: .buffered, defer: false)
+            window.isReleasedWhenClosed = false
+            window.contentView = host
+            defer { window.close() }
+            func settle() {
+                host.layoutSubtreeIfNeeded()
+                RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.1))
+                host.layoutSubtreeIfNeeded()
+            }
+            settle()
+            let tracker = try #require(descendants(of: host).first { String(describing: type(of: $0)) == "HoverView" })
+            tracker.mouseEntered(with: try #require(NSEvent.enterExitEvent(
+                with: .mouseEntered, location: tracker.convert(CGPoint(x: 5, y: 5), to: nil), modifierFlags: [],
+                timestamp: 1, windowNumber: window.windowNumber, context: nil, eventNumber: 1,
+                trackingNumber: 0, userData: nil
+            )))
+            #expect(calls == [true])
+
+            host.rootView = HoverTable(rows: []) { calls.append($0) }
+            settle()
+            #expect(calls == [true, false])
         }
     }
 

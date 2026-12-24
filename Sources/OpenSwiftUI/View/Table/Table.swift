@@ -242,6 +242,7 @@ private struct TableContent<Value: Identifiable>: View {
         layoutDirection == .rightToLeft ? -delta : delta
     }
 }
+
 @available(OpenSwiftUI_v3_0, *)
 private struct TableRowHover: ViewModifier {
     // A reference, so that noting the pointer does not invalidate the row.
@@ -260,6 +261,12 @@ private struct TableRowHover: ViewModifier {
                 guard isInside != pointer.isInside else { return }
                 pointer.isInside = isInside
                 action(isInside)
+            }
+            // AppKit does not report an exit for a view that is taken away.
+            .onDisappear {
+                guard pointer.isInside else { return }
+                pointer.isInside = false
+                action(false)
             }
         } else {
             content
