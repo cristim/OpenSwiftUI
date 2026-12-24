@@ -62,22 +62,6 @@ package struct GradientPaint: ResolvedPaint {
     }
 
     #if canImport(Darwin)
-    /// The gradient clipped to `path`, as a bitmap of `size` points at `scale`. `path` and `bounds` (the rect of the shape,
-    /// which the unit points refer to) are in the coordinates of the layer: origin at its top left, y down.
-    package func makeImage(path: CGPath, bounds: CGRect, size: CGSize, scale: CGFloat) -> CGImage? {
-        let width = Int((size.width * scale).rounded(.up))
-        let height = Int((size.height * scale).rounded(.up))
-        guard width > 0, height > 0, !gradient.stops.isEmpty,
-              let space = CGColorSpace(name: CGColorSpace.sRGB),
-              let context = _CGBitmapContextCreate(width, height, space, CGImageAlphaInfo.premultipliedLast.rawValue)
-        else { return nil }
-        // y down, in points, as the shape's own coordinates are.
-        context.translateBy(x: 0, y: CGFloat(height))
-        context.scaleBy(x: scale, y: -scale)
-        guard draw(in: context, path: path, bounds: bounds, style: FillStyle()) else { return nil }
-        return context.makeImage()
-    }
-
     /// Draws the gradient using the supplied path and the shape's local bounds.
     @discardableResult
     package func draw(in context: CGContext, path: CGPath, bounds: CGRect, style: FillStyle) -> Bool {
@@ -176,3 +160,7 @@ package struct GradientPaint: ResolvedPaint {
     }
     #endif
 }
+
+#if canImport(Darwin)
+extension GradientPaint: BitmapDrawablePaint {}
+#endif
