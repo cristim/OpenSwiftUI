@@ -157,20 +157,42 @@ public struct _TableColumnDescription<Row> {
 }
 
 /// An ordered tuple of columns produced by TableColumnBuilder.
+///
+/// Apps built for macOS create this value themselves from TableColumnBuilder's inlined `buildBlock`
+/// functions, so it holds only the tuple of columns, as SwiftUI's public module interface declares.
 @available(OpenSwiftUI_v3_0, *)
-public nonisolated struct TupleTableColumnContent<RowValue: Identifiable, Sort: SortComparator, Content> {
-    let content: Content
-    let makeColumns: @MainActor (Content) -> [_TableColumnDescription<RowValue>]
+@frozen
+public nonisolated struct TupleTableColumnContent<RowValue: Identifiable, Sort: SortComparator, T> {
+    public typealias TableRowValue = RowValue
+    public typealias TableColumnSortComparator = Sort
+
+    public var value: T
+
+    @inlinable
+    internal init(_ value: T, valueType: RowValue.Type, sortType: Sort.Type) {
+        self.value = value
+    }
 }
+
+@available(*, unavailable)
+extension TupleTableColumnContent: Sendable {}
 
 @available(OpenSwiftUI_v3_0, *)
 extension TupleTableColumnContent: TableColumnContent {
     public typealias TableColumnBody = Never
-    public typealias TableRowValue = RowValue
-    public typealias TableColumnSortComparator = Sort
 
+    /// The columns of each element of the tuple, in order.
     @MainActor public func _tableColumns() -> [_TableColumnDescription<RowValue>] {
-        makeColumns(content)
+        var columns: [_TableColumnDescription<RowValue>] = []
+        for child in Mirror(reflecting: value).children {
+            guard let element = child.value as? any TableColumnContent else { continue }
+            columns += Self.columns(of: element)
+        }
+        return columns
+    }
+
+    @MainActor private static func columns<C: TableColumnContent>(of element: C) -> [_TableColumnDescription<RowValue>] {
+        element._tableColumns() as? [_TableColumnDescription<RowValue>] ?? []
     }
 }
 
@@ -186,18 +208,14 @@ public struct TableColumnBuilder<RowValue: Identifiable, Sort: SortComparator> {
         _ c0: C0, _ c1: C1
     ) -> TupleTableColumnContent<RowValue, Sort, (C0, C1)>
     where C0.TableRowValue == RowValue, C1.TableRowValue == RowValue {
-        TupleTableColumnContent(content: (c0, c1)) { content in
-            content.0._tableColumns() + content.1._tableColumns()
-        }
+        TupleTableColumnContent((c0, c1), valueType: RowValue.self, sortType: Sort.self)
     }
 
     public static func buildBlock<C0: TableColumnContent, C1: TableColumnContent, C2: TableColumnContent>(
         _ c0: C0, _ c1: C1, _ c2: C2
     ) -> TupleTableColumnContent<RowValue, Sort, (C0, C1, C2)>
     where C0.TableRowValue == RowValue, C1.TableRowValue == RowValue, C2.TableRowValue == RowValue {
-        TupleTableColumnContent(content: (c0, c1, c2)) { content in
-            content.0._tableColumns() + content.1._tableColumns() + content.2._tableColumns()
-        }
+        TupleTableColumnContent((c0, c1, c2), valueType: RowValue.self, sortType: Sort.self)
     }
 }
 #endif

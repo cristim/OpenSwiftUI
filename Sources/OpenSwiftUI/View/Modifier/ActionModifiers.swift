@@ -1,5 +1,6 @@
 // Copyright (C) 2026 Lubos Dolezel
 
+@_spi(Private)
 public import OpenSwiftUICore
 
 // These modifiers take views that describe actions (menu items, a selection action, an accessibility

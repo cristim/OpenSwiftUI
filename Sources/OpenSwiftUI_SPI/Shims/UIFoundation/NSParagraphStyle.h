@@ -26,10 +26,9 @@
 // with public ivars this header cannot match, so redeclaring them is an ODR clash rather than a
 // duplicate definition. Where those headers exist, take their classes instead. The imports sit
 // outside NS_HEADER_AUDIT_BEGIN because clang rejects an include inside one.
+// Only Darling has NSTextTab.h. On macOS, AppKit would also bring in Apple's SwiftUICore.
 #if __has_include(<AppKit/NSTextTab.h>)
 #import <AppKit/NSTextTab.h>
-#endif
-#if __has_include(<AppKit/NSParagraphStyle.h>)
 #import <AppKit/NSParagraphStyle.h>
 #endif
 
@@ -42,7 +41,7 @@ NS_HEADER_AUDIT_BEGIN(nullability, sendability)
 #define __NSPARAGRAPH_STYLE_SHARED_SECTION__ 1
 
 // AppKit declares NSLineBreakMode too; two visible declarations are ambiguous, not a clash.
-#if !__has_include(<AppKit/NSParagraphStyle.h>)
+#if !__has_include(<AppKit/NSTextTab.h>)
 #if OPENSWIFTUI_TARGET_OS_OSX
 typedef NS_ENUM(NSUInteger, NSLineBreakMode) {
     NSLineBreakByWordWrapping = 0,         // Wrap at word boundaries, default
@@ -95,6 +94,7 @@ typedef NS_ENUM(NSInteger, NSTextHorizontalAlignment) {
 
 // NSTextTab
 typedef NSString * NSTextTabOptionKey NS_TYPED_ENUM API_AVAILABLE(macos(10.0), ios(7.0), tvos(9.0), watchos(2.0), visionos(1.0));
+// The macOS SDK declares it in NSParagraphStyle.h, Darling in a header of its own.
 #if !__has_include(<AppKit/NSTextTab.h>)
 OPENSWIFTUI_EXPORT NSTextTabOptionKey NSTabColumnTerminatorsAttributeName API_AVAILABLE(macos(10.0), ios(7.0), tvos(9.0), watchos(2.0), visionos(1.0)); // An attribute for NSTextTab options.  The value is NSCharacterSet.  The character set is used to determine the tab column terminating character.  The tab and newline characters are implied even if not included in the character set.
 
@@ -115,7 +115,7 @@ OPENSWIFTUI_EXPORT API_AVAILABLE(macos(10.0), ios(7.0), tvos(9.0), watchos(2.0),
 
 
 // NSParagraphStyle
-#if !__has_include(<AppKit/NSParagraphStyle.h>)
+#if !__has_include(<AppKit/NSTextTab.h>)
 OPENSWIFTUI_EXPORT API_AVAILABLE(macos(10.0), ios(6.0), tvos(9.0), watchos(2.0), visionos(1.0))
 @interface NSParagraphStyle : NSObject <NSCopying, NSMutableCopying, NSSecureCoding>
 

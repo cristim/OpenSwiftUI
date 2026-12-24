@@ -105,7 +105,6 @@ struct LinearAppKitProgressView: View {
         }
     }
 }
-#endif
 
 // CTFont and NSFont are not toll-free bridged in Darling's AppKit, so make the NSFont from the CTFont's name and size.
 extension CTFont {
@@ -113,3 +112,4 @@ extension CTFont {
         NSFont(name: CTFontCopyPostScriptName(self) as String, size: CTFontGetSize(self))
     }
 }
+#endif

@@ -60,7 +60,12 @@ extension _BenchmarkHost {
         #if os(iOS) || os(visionOS)
         UIApplication.shared.failedTest(test.name, withFailure: nil)
         #elseif os(macOS)
+        #if OPENSWIFTUI_DARLING
+        // Darling's AppKit declares this too, with a string, so a bare nil is ambiguous there.
         NSApplication.shared.failedTest(test.name, withFailure: Optional<String>.none)
+        #else
+        NSApplication.shared.failedTest(test.name, withFailure: nil)
+        #endif
         #else
         #endif
     }

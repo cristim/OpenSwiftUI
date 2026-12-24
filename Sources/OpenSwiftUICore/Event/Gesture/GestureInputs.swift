@@ -72,7 +72,11 @@ public struct _GestureInputs {
         _ other: _ViewInputs,
         viewSubgraph: Subgraph
     ) {
+        // A gesture's clock is the time its host sends events with, not the
+        // view graph time that `other` carries.
+        let time = viewInputs.time
         self.viewInputs = other
+        self.viewInputs.time = time
         self.viewInputs.copyCaches()
         self.viewSubgraph = viewSubgraph
     }

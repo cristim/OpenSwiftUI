@@ -70,6 +70,7 @@ public import class Foundation.UserDefaults
 /// see <doc:Migrating-from-the-observable-object-protocol-to-the-observable-macro>.
 ///
 @available(OpenSwiftUI_v1_0, *)
+@frozen
 @propertyWrapper
 @dynamicMemberLookup
 public struct Binding<Value> {

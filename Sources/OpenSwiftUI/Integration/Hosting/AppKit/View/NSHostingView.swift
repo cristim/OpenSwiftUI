@@ -308,6 +308,8 @@ open class NSHostingView<Content>: NSView, XcodeViewDebugDataProvider where Cont
 
     package var nextTimerTime: Time?
 
+    private var isFrameUpdatePending = false
+
     private var isPerformingLayout: Bool {
         if renderingPhase == .rendering {
             return true
@@ -316,6 +318,22 @@ open class NSHostingView<Content>: NSView, XcodeViewDebugDataProvider where Cont
     }
 
     final override public var isFlipped: Bool { true }
+
+    open override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        MainActor.assumeIsolated { DropRouter.update(in: self, sender) }
+    }
+
+    open override func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        MainActor.assumeIsolated { DropRouter.update(in: self, sender) }
+    }
+
+    open override func draggingExited(_ sender: (any NSDraggingInfo)?) {
+        MainActor.assumeIsolated { DropRouter.exit(in: self, sender) }
+    }
+
+    open override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        MainActor.assumeIsolated { DropRouter.perform(in: self, sender) }
+    }
 
     open override class var requiresConstraintBasedLayout: Bool { true }
 
@@ -388,6 +406,30 @@ open class NSHostingView<Content>: NSView, XcodeViewDebugDataProvider where Cont
         )
         // TODO
         super.init(frame: .zero)
+        finishInitialization()
+    }
+
+    /// Creates a hosting view object from an archive, showing the specified OpenSwiftUI view.
+    ///
+    /// The archive supplies the state of the view itself; the view hierarchy is never archived.
+    ///
+    /// - Parameters:
+    ///   - aDecoder: The decoder that holds the archived view.
+    ///   - rootView: The root view of the OpenSwiftUI view hierarchy that
+    ///     you want to manage using this hosting view.
+    public init?(coder aDecoder: NSCoder, rootView: Content) {
+        self._rootView = rootView
+        self.viewGraph = Update.locked {
+            ViewGraph(rootViewType: ModifiedContent<Content, HitTestBindingModifier>.self)
+        }
+        super.init(coder: aDecoder)
+        // Begins only now: a decoding failure above must not leave an update open.
+        Update.begin()
+        finishInitialization()
+    }
+
+    // The part of initialization that follows the superclass's; the caller has begun an update, which ends here.
+    private func finishInitialization() {
         initializeViewGraph()
         // TODO
         clipsToBounds = false
@@ -674,6 +716,9 @@ open class NSHostingView<Content>: NSView, XcodeViewDebugDataProvider where Cont
         // TODO
         Update.locked {
             cancelAsyncRendering()
+            // render(targetTimestamp:) does not move the clock itself, and
+            // animations only progress as it does.
+            advanceTime(with: Time(seconds: CACurrentMediaTime()))
         }
         // TODO
         NSAnimationContext.runAnimationGroup { context in
@@ -1204,6 +1249,8 @@ extension NSHostingView {
 
 // MARK: - NSHostingView + HitTestingLeafPlatformView [6.5.4]
 
+extension NSHostingView: DropDestinationContainer {}
+
 extension NSHostingView: HitTestingLeafPlatformView {
     var usesResponderForHitTesting: Bool {
         ResponderBasedHitTesting.isEnabled || !UnifiedHitTestingFeature.isEnabled
@@ -1314,9 +1361,14 @@ extension NSHostingView: ViewRendererHost {
                 setUpdateTimer(delay: adjustedDelay)
             } else if adjustedDelay == 0 || !isUpdating {
                 setNeedsUpdate()
-            } else {
-                onNextMainRunLoop { [weak self] in
+            } else if !isFrameUpdatePending {
+                // Asked for while rendering, as an animation does for its next
+                // frame: wait for that frame instead of rendering again on the
+                // very next turn of the run loop.
+                isFrameUpdatePending = true
+                _ = withDelay(max(adjustedDelay, 1.0 / 60.0)) { [weak self] in
                     guard let self else { return }
+                    isFrameUpdatePending = false
                     setNeedsUpdate()
                 }
             }

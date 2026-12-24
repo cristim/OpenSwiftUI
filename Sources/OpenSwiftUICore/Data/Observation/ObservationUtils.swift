@@ -143,7 +143,7 @@ private func installObservationSlow<T>(
     guard let subgraph = attribute.identifier.subgraph2 else {
         return
     }
-    let weakViewGraph = WeakUncheckedSendable(ViewGraph.current)
+    let weakGraphHost = WeakUncheckedSendable(GraphHost.currentHost)
     let weakAttribute = AnyWeakAttribute(attribute.identifier)
 
     var newAccessList = accessList
@@ -172,12 +172,12 @@ private func installObservationSlow<T>(
             guard subgraph.isValid else { return }
             Update.ensure {
                 guard let attribute = weakAttribute.attribute,
-                      let viewGraph = weakViewGraph.value else {
+                      let graphHost = weakGraphHost.value else {
                     mutation.cancel()
                     return
                 }
                 // TODO: transaction result
-                let _ = viewGraph.asyncTransaction(
+                let _ = graphHost.asyncTransaction(
                     Transaction.current,
                     mutation: mutation,
                     style: isMainThreadOrMainQueue() ? .immediate : .deferred,

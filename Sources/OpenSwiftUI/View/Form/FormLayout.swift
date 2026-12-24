@@ -1,6 +1,6 @@
 // Copyright (C) 2026 Lubos Dolezel
 
-import CoreGraphics
+import OpenCoreGraphicsShims
 import OpenSwiftUICore
 
 @available(OpenSwiftUI_v4_0, *)

@@ -76,8 +76,12 @@ private struct AppKitScrollView<Content: View>: NSViewRepresentable {
         var contentEnvironment = environment
         // GUESS: scroll views inside this one do not add the same margins again.
         contentEnvironment.contentMargins = ContentMargins()
+        // Scroll views inside this one inherit the behavior only for the axes this one does not scroll.
+        if axes.contains(.horizontal) { contentEnvironment.scrollBounceBehavior.horizontal = .init() }
+        if axes.contains(.vertical) { contentEnvironment.scrollBounceBehavior.vertical = .init() }
         viewport.host.environmentOverride = contentEnvironment
         viewport.flashesIndicatorsOnAppear = environment.flashScrollIndicatorsOnAppear
+        viewport.bounceBehavior = environment.scrollBounceBehavior
         viewport.axes = axes
         viewport.hasHorizontalScroller = showsIndicators && axes.contains(.horizontal)
         viewport.hasVerticalScroller = showsIndicators && axes.contains(.vertical)
@@ -126,6 +130,7 @@ private final class ScrollViewport<Content: View>: NSScrollView {
     var axes: Axis.Set = .vertical
     /// The space between the edges of the document and the content.
     var documentMargins = NSEdgeInsets()
+    var bounceBehavior = ScrollBounceBehaviors()
     private let clip = ScrollClipView(frame: .zero)
     private let document = ScrollDocumentView(frame: .zero)
     private var didFlashIndicators = false
@@ -229,6 +234,10 @@ private final class ScrollViewport<Content: View>: NSScrollView {
         if host.frame != hostFrame {
             host.frame = hostFrame
         }
+        horizontalScrollElasticity = !axes.contains(.horizontal) ? .automatic : bounceBehavior.horizontal
+            .elasticity(contentLength: contentSize.width, visibleLength: visible.width)
+        verticalScrollElasticity = !axes.contains(.vertical) ? .automatic : bounceBehavior.vertical
+            .elasticity(contentLength: contentSize.height, visibleLength: visible.height)
         let documentSize = CGSize(
             width: max(visible.width, contentSize.width),
             height: max(visible.height, contentSize.height)

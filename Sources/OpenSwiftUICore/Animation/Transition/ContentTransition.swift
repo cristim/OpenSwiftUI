@@ -6,7 +6,9 @@
 //  Status: WIP
 
 public import OpenCoreGraphicsShims
+#if canImport(Symbols)
 public import Symbols
+#endif
 package import OpenRenderBoxShims
 
 // MARK: - ContentTransition [WIP]
@@ -351,6 +353,7 @@ public struct ContentTransition: Equatable, Sendable {
     /// system uses an opacity transition instead.
     public static let interpolate: ContentTransition = .init(storage: .named(.init())) // FIXME
 
+    #if canImport(Symbols)
     /// Creates a content transition for changes to symbol images.
     @available(OpenSwiftUI_v5_0, *)
     public static func symbolEffect<T: SymbolEffect & ContentTransitionSymbolEffect>(
@@ -359,6 +362,7 @@ public struct ContentTransition: Equatable, Sendable {
     ) -> ContentTransition {
         .init(storage: .symbolReplace(.init()))
     }
+    #endif
 
     /// Creates a content transition intended to be used with `Text`
     /// views displaying numeric text. In certain environments changes

@@ -137,6 +137,31 @@ extension PickerStyle where Self == RadioGroupPickerStyle {
     public static var radioGroup: RadioGroupPickerStyle { .init() }
 }
 
+/// Shows every option in place, next to the other views of the container.
+///
+/// On macOS that is a group of radio buttons. Apple shows checked items inside a menu, which does not exist here yet.
+@available(OpenSwiftUI_v2_0, *)
+public struct InlinePickerStyle: PickerStyle {
+    public init() {}
+
+    public static func _makeView<SelectionValue: Hashable>(
+        value: _GraphValue<_PickerValue<Self, SelectionValue>>, inputs: _ViewInputs
+    ) -> _ViewOutputs {
+        ChoicePicker<SelectionValue>._makeView(view: value[\.radioGroup], inputs: inputs)
+    }
+
+    public static func _makeViewList<SelectionValue: Hashable>(
+        value: _GraphValue<_PickerValue<Self, SelectionValue>>, inputs: _ViewListInputs
+    ) -> _ViewListOutputs {
+        ChoicePicker<SelectionValue>._makeViewList(view: value[\.radioGroup], inputs: inputs)
+    }
+}
+
+@available(OpenSwiftUI_v2_0, *)
+extension PickerStyle where Self == InlinePickerStyle {
+    public static var inline: InlinePickerStyle { .init() }
+}
+
 @available(OpenSwiftUI_v1_0, *)
 private struct PickerOption<Selection: Hashable>: Identifiable {
     var id: AnyHashable { view.id }

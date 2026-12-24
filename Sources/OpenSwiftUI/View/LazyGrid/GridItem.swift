@@ -1,6 +1,6 @@
 // Copyright (C) 2026 Lubos Dolezel
 
-public import CoreGraphics
+public import OpenCoreGraphicsShims
 public import OpenSwiftUICore
 
 /// A description of a row or a column in a lazy grid.
