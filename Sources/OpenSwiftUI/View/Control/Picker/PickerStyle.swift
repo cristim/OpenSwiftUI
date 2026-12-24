@@ -137,8 +137,33 @@ extension PickerStyle where Self == RadioGroupPickerStyle {
     public static var radioGroup: RadioGroupPickerStyle { .init() }
 }
 
+/// Shows every option in place, next to the other views of the container.
+///
+/// On macOS that is a group of radio buttons. Apple shows checked items inside a menu, which does not exist here yet.
+@available(OpenSwiftUI_v2_0, *)
+public struct InlinePickerStyle: PickerStyle {
+    public init() {}
+
+    public static func _makeView<SelectionValue: Hashable>(
+        value: _GraphValue<_PickerValue<Self, SelectionValue>>, inputs: _ViewInputs
+    ) -> _ViewOutputs {
+        ChoicePicker<SelectionValue>._makeView(view: value[\.radioGroup], inputs: inputs)
+    }
+
+    public static func _makeViewList<SelectionValue: Hashable>(
+        value: _GraphValue<_PickerValue<Self, SelectionValue>>, inputs: _ViewListInputs
+    ) -> _ViewListOutputs {
+        ChoicePicker<SelectionValue>._makeViewList(view: value[\.radioGroup], inputs: inputs)
+    }
+}
+
+@available(OpenSwiftUI_v2_0, *)
+extension PickerStyle where Self == InlinePickerStyle {
+    public static var inline: InlinePickerStyle { .init() }
+}
+
 @available(OpenSwiftUI_v1_0, *)
-private struct PickerOption<Selection: Hashable>: Identifiable {
+private struct ResolvedPickerOption<Selection: Hashable>: Identifiable {
     var id: AnyHashable { view.id }
     var view: _VariadicView.Children.Element
     var value: Selection
@@ -146,15 +171,26 @@ private struct PickerOption<Selection: Hashable>: Identifiable {
 
 @available(OpenSwiftUI_v1_0, *)
 extension _VariadicView.Children {
-    fileprivate func pickerOptions<Selection: Hashable>(of _: Selection.Type) -> [PickerOption<Selection>] {
+    fileprivate func pickerOptions<Selection: Hashable>(of _: Selection.Type) -> [ResolvedPickerOption<Selection>] {
         compactMap { child in
+            guard !child[PickerFooterTraitKey.self] else { return nil }
             switch child[TagValueTraitKey<Selection>.self] {
             case let .tagged(value):
-                PickerOption(view: child, value: value)
+                return ResolvedPickerOption(view: child, value: value)
             case .untagged:
-                child.id(as: Selection.self).map { PickerOption(view: child, value: $0) }
+                return child.id(as: Selection.self).map { ResolvedPickerOption(view: child, value: $0) }
             }
         }
+    }
+}
+
+// GUESS: Apple's footer placement is not documented; it follows the options here.
+@available(OpenSwiftUI_v1_0, *)
+private struct PickerFooter: View {
+    var children: _VariadicView.Children
+
+    var body: some View {
+        ForEach(children.filter { $0[PickerFooterTraitKey.self] }) { $0 }
     }
 }
 
@@ -243,11 +279,12 @@ private struct ChoicePicker<Selection: Hashable>: View {
             }
             content()
                 .opacity(isEnabled ? 1 : 0.5)
+            PickerFooter(children: children)
         }
     }
 
     private func optionButton<Content: View>(
-        _ option: PickerOption<Selection>, selected: Bool, @ViewBuilder label: () -> Content
+        _ option: ResolvedPickerOption<Selection>, selected: Bool, @ViewBuilder label: () -> Content
     ) -> some View {
         Button {
             if isEnabled {
@@ -317,6 +354,7 @@ extension MenuPicker: View {
                             }
                             .environment(\.buttonStyles, [])
                         }
+                        PickerFooter(children: children)
                     }
                     .padding(4)
                     .fixedSize()
