@@ -16,11 +16,13 @@ private extension CGContext {
     func setFillColor(_ color: CGColor) { CGContextSetFillColorWithColor(self, color) }
     func setQuality(_ quality: CGInterpolationQuality) { CGContextSetInterpolationQuality(self, quality) }
     var userToDevice: CGAffineTransform { CGContextGetCTM(self) }
+    var clipBounds: CGRect { CGContextGetClipBoundingBox(self) }
 }
 #else
 private extension CGContext {
     func setQuality(_ quality: CGInterpolationQuality) { interpolationQuality = quality }
     var userToDevice: CGAffineTransform { ctm }
+    var clipBounds: CGRect { boundingBoxOfClipPath }
 }
 #endif
 
@@ -58,7 +60,7 @@ extension ImageResolvedPaint: BitmapDrawablePaint {
         guard let image, pixelScale.width > 0, pixelScale.height > 0,
               let tiling = ImagePaintTiling(
                 imageSize: size, sourceRect: sourceRect, scale: scale,
-                origin: bounds.origin, covering: path.boundingBoxOfPath,
+                origin: bounds.origin, covering: path.boundingBoxOfPath.intersection(context.clipBounds),
                 minimumTile: CGSize(width: 1 / pixelScale.width, height: 1 / pixelScale.height)
               )
         else { return false }
@@ -68,10 +70,17 @@ extension ImageResolvedPaint: BitmapDrawablePaint {
             context.setQuality(quality)
         }
 
+        // Tile edges go on whole pixels unless the transform turns them off the pixel grid.
+        typealias Axis = ImagePaintTiling.DeviceAxis
+        let x = transform.b == 0 ? Axis(scale: transform.a, offset: transform.tx)
+            : transform.a == 0 ? Axis(scale: transform.b, offset: transform.ty) : nil
+        let y = transform.c == 0 ? Axis(scale: transform.d, offset: transform.ty)
+            : transform.d == 0 ? Axis(scale: transform.c, offset: transform.tx) : nil
+
         guard let block = tiling.block(pixelScale: pixelScale) else {
             for row in tiling.rows {
                 for column in tiling.columns {
-                    drawTile(image, of: tiling, at: tiling.tileRect(column: column, row: row), in: context)
+                    drawTile(image, of: tiling, at: tiling.tileRect(column: column, row: row, x: x, y: y), in: context)
                 }
             }
             return true
@@ -79,7 +88,7 @@ extension ImageResolvedPaint: BitmapDrawablePaint {
         guard let bitmap = makeBitmap(of: block, image: image, tiling: tiling) else { return false }
         for row in block.grid.rows {
             for column in block.grid.columns {
-                let rect = block.grid.tileRect(column: column, row: row)
+                let rect = block.grid.tileRect(column: column, row: row, x: x, y: y)
                 context.saveGState()
                 context.translateBy(x: rect.minX, y: rect.maxY)
                 context.scaleBy(x: 1, y: -1)
@@ -95,7 +104,12 @@ extension ImageResolvedPaint: BitmapDrawablePaint {
         context.saveGState()
         defer { context.restoreGState() }
         context.clip(to: rect)
-        let frame = tiling.image.offsetBy(dx: rect.minX, dy: rect.minY)
+        // The tile's content follows its rect, which may have moved by part of a pixel.
+        let stretch = CGSize(width: rect.width / tiling.tile.width, height: rect.height / tiling.tile.height)
+        let frame = CGRect(
+            x: rect.minX + tiling.image.minX * stretch.width, y: rect.minY + tiling.image.minY * stretch.height,
+            width: tiling.image.width * stretch.width, height: tiling.image.height * stretch.height
+        )
         context.translateBy(x: frame.minX, y: frame.minY)
         context.concatenate(CGAffineTransform(orientation: orientation, in: frame.size))
         // CGContext draws images with y up.

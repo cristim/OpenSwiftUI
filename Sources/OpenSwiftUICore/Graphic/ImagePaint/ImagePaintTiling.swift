@@ -50,10 +50,35 @@ package struct ImagePaintTiling: Equatable {
         self.rows = Int(first.y) ..< Int(end.y)
     }
 
-    package func tileRect(column: Int, row: Int) -> CGRect {
-        CGRect(
-            x: origin.x + CGFloat(column) * tile.width, y: origin.y + CGFloat(row) * tile.height,
-            width: tile.width, height: tile.height
+    /// How one axis of the shape maps to device pixels: `scale * value + offset`.
+    package struct DeviceAxis: Equatable {
+        package var scale: CGFloat
+        package var offset: CGFloat
+
+        package init(scale: CGFloat, offset: CGFloat) {
+            self.scale = scale
+            self.offset = offset
+        }
+
+        /// `value` moved to the nearest edge between two pixels.
+        func snap(_ value: CGFloat) -> CGFloat {
+            ((scale * value + offset).rounded() - offset) / scale
+        }
+    }
+
+    /// The rect of a tile. With the device axes its edges are on whole pixels, the same for both tiles that share one, so
+    /// that no pixel is painted twice or missed.
+    package func tileRect(column: Int, row: Int, x: DeviceAxis? = nil, y: DeviceAxis? = nil) -> CGRect {
+        // From the index, not the neighbour's edge plus a size, which could round differently.
+        func edge(_ index: Int, _ origin: CGFloat, _ length: CGFloat, _ axis: DeviceAxis?) -> CGFloat {
+            let value = origin + CGFloat(index) * length
+            return axis?.snap(value) ?? value
+        }
+        let left = edge(column, origin.x, tile.width, x)
+        let top = edge(row, origin.y, tile.height, y)
+        return CGRect(
+            x: left, y: top,
+            width: edge(column + 1, origin.x, tile.width, x) - left, height: edge(row + 1, origin.y, tile.height, y) - top
         )
     }
 
@@ -69,13 +94,17 @@ package struct ImagePaintTiling: Equatable {
         package var grid: ImagePaintTiling
     }
 
-    /// Returns nil when the tiles are few enough to draw one by one. Otherwise the bitmap has at most 1024 pixels a side
-    /// and, unless it holds every tile of an axis, covers at least 256 device pixels of it.
+    /// Returns nil when the tiles are to be drawn one by one: they are few, or a side of one is over 1024 device pixels,
+    /// which the bitmap could only hold blurred (and then there are fewer tiles than a thousandth of the pixels). The
+    /// bitmap has at most 1024 pixels a side and, unless it holds every tile of an axis, covers at least 256 of them.
     package func block(pixelScale: CGSize) -> Block? {
         guard Double(columns.count) * Double(rows.count) > 4096 else { return nil }
         let side = 1024
+        guard tile.width * pixelScale.width <= CGFloat(side), tile.height * pixelScale.height <= CGFloat(side) else {
+            return nil
+        }
         func pixels(_ length: CGFloat) -> Int {
-            Int(min(CGFloat(side), max(1, length.rounded())))
+            Int(max(1, length.rounded()))
         }
         let tileWidth = pixels(tile.width * pixelScale.width)
         let tileHeight = pixels(tile.height * pixelScale.height)

@@ -8,6 +8,8 @@ import Testing
 struct ImagePaintTests {
     private static let colors: [Character: [UInt8]] = [
         "R": [255, 0, 0, 255], "G": [0, 255, 0, 255], "B": [0, 0, 255, 255], "W": [255, 255, 255, 255], ".": [0, 0, 0, 0],
+        // Half transparent red.
+        "h": [128, 0, 0, 128],
     ]
 
     private func bitmap(width: Int, height: Int) throws -> CGContext {
@@ -114,6 +116,25 @@ struct ImagePaintTests {
         let pixels = try render(paint(["RG", "BW"]), width: 300, height: 100, origin: CGPoint(x: 1, y: 1))
         let expected = (0 ..< 100).map { y in String(repeating: y.isMultiple(of: 2) ? "WB" : "GR", count: 150) }
         #expect(pixels == expected)
+    }
+
+    /// A translucent tile composited twice along a seam, or not at all, would show another pixel.
+    @Test(arguments: [(CGFloat(1.3), 200), (1.3, 50), (2.7, 200), (10.5, 200)])
+    func translucentTilesLeaveNoSeams(scale: CGFloat, side: Int) throws {
+        let pixels = try render(paint(["h"], scale: scale), width: side, height: side)
+        #expect(pixels == Array(repeating: String(repeating: "h", count: side), count: side))
+    }
+
+    @Test
+    func coversOnlyWhatTheContextCanShow() throws {
+        // Without the clip this would be millions of draws.
+        let context = try bitmap(width: 8, height: 8)
+        let resolved = try paint(["R"], scale: 4).resolvedPaint(in: EnvironmentValues())
+        let huge = CGRect(x: 0, y: 0, width: 2_000_000, height: 2_000_000)
+        let drew = resolved.draw(in: context, path: CGPath(rect: huge, transform: nil), bounds: huge, style: FillStyle())
+        #expect(drew)
+        let data = try #require(context.data).assumingMemoryBound(to: UInt8.self)
+        #expect(Array(UnsafeBufferPointer(start: data, count: 4)) == Self.colors["R"])
     }
 
     @Test

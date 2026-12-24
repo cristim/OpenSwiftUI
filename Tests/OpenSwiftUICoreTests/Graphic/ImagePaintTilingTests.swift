@@ -82,4 +82,28 @@ struct ImagePaintTilingTests {
         #expect(block.grid.columns == -1 ..< 3)
         #expect(block.grid.rows == 0 ..< 2)
     }
+
+    @Test
+    func aTileOverTheBitmapSizeIsDrawnDirectly() throws {
+        let tiling = try #require(ImagePaintTiling(
+            imageSize: CGSize(width: 1, height: 800), sourceRect: unit, scale: 1,
+            origin: .zero, covering: CGRect(x: 0, y: 0, width: 5000, height: 800)
+        ))
+        #expect(tiling.block(pixelScale: CGSize(width: 2, height: 2)) == nil)
+    }
+
+    @Test(arguments: [CGFloat(1.3), 2.7, 10.5])
+    func neighbouringTilesMeetOnWholePixels(length: CGFloat) throws {
+        let tiling = try #require(ImagePaintTiling(
+            imageSize: CGSize(width: length, height: length), sourceRect: unit, scale: 1,
+            origin: CGPoint(x: 0.4, y: 0.4), covering: CGRect(x: 0, y: 0, width: 100, height: 100)
+        ))
+        let axis = ImagePaintTiling.DeviceAxis(scale: 1, offset: 0)
+        for column in tiling.columns.dropLast() {
+            let left = tiling.tileRect(column: column, row: 0, x: axis, y: axis)
+            let right = tiling.tileRect(column: column + 1, row: 0, x: axis, y: axis)
+            #expect(left.maxX == right.minX)
+            #expect(left.minX == left.minX.rounded())
+        }
+    }
 }
