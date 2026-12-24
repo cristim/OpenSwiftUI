@@ -148,6 +148,20 @@ extension TableColumn where Sort == KeyPathComparator<RowValue>, Label == Text {
 }
 
 @available(OpenSwiftUI_v3_0, *)
+extension TableColumn where Sort == KeyPathComparator<RowValue>, Label == Text {
+    /// Creates a sortable column that displays a string property as text.
+    public init(
+        _ titleKey: LocalizedStringKey,
+        value: KeyPath<RowValue, String>,
+        comparator: String.StandardComparator = .localizedStandard
+    ) where Content == Text {
+        self.init(label: Text(titleKey), comparator: KeyPathComparator(value, comparator: comparator)) {
+            Text(verbatim: $0[keyPath: value])
+        }
+    }
+}
+
+@available(OpenSwiftUI_v3_0, *)
 public struct _TableColumnDescription<Row> {
     let label: AnyView
     let makeCell: @MainActor (Row) -> AnyView
