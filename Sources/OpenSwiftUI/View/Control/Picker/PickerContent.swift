@@ -31,6 +31,7 @@ public struct PickerOption<Value: Hashable, Content: View>: PickerContent {
         self.init(value: value) { Text(titleKey) }
     }
 
+    // GUESS: content made of several views becomes several options with the same value.
     public var _identifiedView: some View {
         content.tag(value)
     }

@@ -127,7 +127,8 @@ struct AppKitPickerContentTests {
         } label: {
             EmptyView()
         } footer: {
-            option(9)
+            // An identifier alone would make this an option.
+            ForEach([9], id: \.self) { option($0) }
         }
     }
 
@@ -145,6 +146,31 @@ struct AppKitPickerContentTests {
         let fixture = Fixture(picker(.constant(selection)).pickerStyle(.menu))
         defer { fixture.window.close() }
         #expect(Array(fixture.frames.keys) == [selection])
+    }
+
+    @Test
+    func theFooterCannotBeChosen() throws {
+        try Semantics.v6.test {
+            let selection = Selection()
+            let fixture = Fixture(picker(selection.binding).pickerStyle(.radioGroup))
+            defer { fixture.window.close() }
+            let footer = try #require(fixture.frames[9])
+            // Where the radio button of an option would be.
+            try fixture.click(CGPoint(x: footer.minX - 13, y: footer.midY))
+            #expect(selection.value == 1)
+        }
+    }
+
+    @Test
+    func theOpenMenuShowsTheOptionsAndTheFooter() throws {
+        try Semantics.v6.test {
+            let fixture = Fixture(picker(.constant(1)).pickerStyle(.menu))
+            defer { fixture.window.close() }
+            let shown = try #require(fixture.frames[1])
+            // The arrow right of the selected option, clear of the probe's own view.
+            try fixture.click(CGPoint(x: shown.maxX + 14, y: shown.midY))
+            #expect(fixture.frames.keys.sorted() == [1, 2, 3, 4, 5, 9])
+        }
     }
 
     @Test(arguments: [2, 3, 5])
