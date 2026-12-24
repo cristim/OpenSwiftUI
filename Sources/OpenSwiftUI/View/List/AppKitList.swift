@@ -2,6 +2,7 @@
 
 #if os(macOS)
 import AppKit
+@_spi(ForOpenSwiftUIOnly)
 public import OpenSwiftUICore
 
 /// A scrolling column of rows with optional single or multiple selection.
@@ -209,15 +210,15 @@ extension ListRows: View {
 
     @ViewBuilder
     private func tintedRowContent(_ row: Row) -> some View {
-        // Below macOS 12 the tint has no effect.
         if #available(OpenSwiftUI_v3_0, *) {
-            let itemTint = row.content[ListItemTintTraitKey.self]
-            // GUESS: all row content is tinted; Apple describes only the icons of labels in a sidebar.
-            row.content.transformEnvironment(\.tint) { @Sendable tint in
-                switch itemTint?.storage {
-                case nil: break
-                case let .fixed(color), let .preferred(color): tint = AnyShapeStyle(color)
-                case .monochrome: tint = AnyShapeStyle(Color.primary)
+            let tintColor: Color? = switch row.content[ListItemTintTraitKey.self]?.storage {
+            case let .fixed(color), let .preferred(color): color
+            case .monochrome: .primary
+            case nil: nil
+            }
+            row.content.transformEnvironment(\.tint) { value in
+                if let tintColor {
+                    value = AnyShapeStyle(tintColor)
                 }
             }
         } else {

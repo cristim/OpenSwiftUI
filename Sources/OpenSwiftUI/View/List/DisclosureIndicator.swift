@@ -1,5 +1,6 @@
 // Copyright (C) 2026 Lubos Dolezel
 
+import OpenCoreGraphicsShims
 public import OpenSwiftUICore
 
 /// The chevron a list row shows when it leads to more content.

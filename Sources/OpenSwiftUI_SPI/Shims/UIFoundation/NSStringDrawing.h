@@ -26,7 +26,7 @@
 // options this header cannot match), so redeclaring them is an ODR clash. Where AppKit has the
 // header, take its definitions. The import sits outside NS_HEADER_AUDIT_BEGIN because clang
 // rejects an include inside one.
-#if __has_include(<AppKit/NSStringDrawing.h>)
+#if __has_include(<AppKit/NSTextTab.h>)
 #import <AppKit/NSStringDrawing.h>
 #define OPENSWIFTUI_APPKIT_STRING_DRAWING 1
 #endif
