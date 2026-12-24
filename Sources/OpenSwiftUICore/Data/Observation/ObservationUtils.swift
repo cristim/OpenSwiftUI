@@ -101,16 +101,27 @@ package func _withObservation<T, E: Error>(
     return (value, accessList)
     #else
     var accessList: ObservationTracking._AccessList?
-    let result = try withUnsafeMutablePointer(to: &accessList) { ptr in
+    let result: Result<T, E> = withUnsafeMutablePointer(to: &accessList) { ptr in
         let previous = _ThreadLocal.value
         _ThreadLocal.value = UnsafeMutableRawPointer(ptr)
         defer { _ThreadLocal.value = previous }
-        return try work()
+        do {
+            return .success(try work())
+        } catch {
+            return .failure(error as! E)
+        }
+    }
+    let value: T
+    switch result {
+    case let .success(v):
+        value = v
+    case let .failure(error):
+        throw error
     }
     if let accessList {
         ObservationRegistrar.latestAccessLists.append(accessList)
     }
-    return (result, accessList)
+    return (value, accessList)
     #endif
 }
 
