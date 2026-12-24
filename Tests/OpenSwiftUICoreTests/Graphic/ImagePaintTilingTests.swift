@@ -36,7 +36,7 @@ struct ImagePaintTilingTests {
         (CGSize(width: 2, height: 2), CGRect(x: 0, y: 0, width: 0, height: 1), CGFloat(1)),
         (CGSize(width: 2, height: 2), CGRect(x: 0, y: 0, width: 1, height: 1), CGFloat(0)),
         (CGSize(width: 2, height: 2), CGRect(x: 0, y: 0, width: 1, height: 1), CGFloat(-1)),
-        (CGSize(width: 2, height: 2), CGRect(x: 0, y: 0, width: 1, height: 1), CGFloat(1e-12)),
+        (CGSize(width: 2, height: 2), CGRect(x: 0, y: 0, width: 1, height: 1), CGFloat.infinity),
     ])
     func nothingToDraw(imageSize: CGSize, sourceRect: CGRect, scale: CGFloat) {
         let tiling = ImagePaintTiling(
@@ -44,5 +44,42 @@ struct ImagePaintTilingTests {
             origin: .zero, covering: CGRect(x: 0, y: 0, width: 10, height: 10)
         )
         #expect(tiling == nil)
+    }
+
+    @Test
+    func aTileIsAtLeastADevicePixel() throws {
+        let tiling = try #require(ImagePaintTiling(
+            imageSize: CGSize(width: 2, height: 4), sourceRect: unit, scale: 1e-6,
+            origin: .zero, covering: CGRect(x: 0, y: 0, width: 10, height: 10),
+            minimumTile: CGSize(width: 0.5, height: 0.5)
+        ))
+        #expect(tiling.tile == CGSize(width: 0.5, height: 0.5))
+        #expect(abs(tiling.image.width - 0.5) < 1e-9)
+        #expect(abs(tiling.image.height - 0.5) < 1e-9)
+        #expect(tiling.columns == 0 ..< 20)
+    }
+
+    @Test
+    func fewTilesAreDrawnOneByOne() throws {
+        let tiling = try #require(ImagePaintTiling(
+            imageSize: CGSize(width: 10, height: 10), sourceRect: unit, scale: 1,
+            origin: .zero, covering: CGRect(x: 0, y: 0, width: 640, height: 640)
+        ))
+        #expect(tiling.block(pixelScale: CGSize(width: 1, height: 1)) == nil)
+    }
+
+    @Test
+    func manySmallTilesAreDrawnAsBlocksOfWholeTiles() throws {
+        let tiling = try #require(ImagePaintTiling(
+            imageSize: CGSize(width: 1, height: 1), sourceRect: unit, scale: 1,
+            origin: .zero, covering: CGRect(x: -3, y: 0, width: 1443, height: 900)
+        ))
+        let block = try #require(tiling.block(pixelScale: CGSize(width: 2, height: 2)))
+        #expect(block.tileWidth == 2)
+        #expect(block.across == 512)
+        #expect(block.down == 512)
+        #expect(block.grid.tile == CGSize(width: 512, height: 512))
+        #expect(block.grid.columns == -1 ..< 3)
+        #expect(block.grid.rows == 0 ..< 2)
     }
 }

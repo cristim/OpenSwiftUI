@@ -104,6 +104,44 @@ struct ImagePaintTests {
     }
 
     @Test
+    func tilesOfOnePointFillALargeShape() throws {
+        let pixels = try render(paint(["R"]), width: 300, height: 200)
+        #expect(pixels == Array(repeating: String(repeating: "R", count: 300), count: 200))
+    }
+
+    @Test
+    func blocksOfTilesStayInStepWithTheOrigin() throws {
+        let pixels = try render(paint(["RG", "BW"]), width: 300, height: 100, origin: CGPoint(x: 1, y: 1))
+        let expected = (0 ..< 100).map { y in String(repeating: y.isMultiple(of: 2) ? "WB" : "GR", count: 150) }
+        #expect(pixels == expected)
+    }
+
+    @Test
+    func aColorFillsThePath() throws {
+        let blue = Color.Resolved(red: 0, green: 0, blue: 1, opacity: 1)
+        let resolved = ImageResolvedPaint(
+            image: nil, color: blue, size: CGSize(width: 1, height: 1), orientation: .up,
+            sourceRect: CGRect(x: 0, y: 0, width: 1, height: 1), scale: 1
+        )
+        #expect(!resolved.isClear)
+        let canvas = CGRect(x: 0, y: 0, width: 2, height: 2)
+        let result = try #require(resolved.makeImage(
+            path: CGPath(rect: canvas, transform: nil), bounds: canvas, size: canvas.size, scale: 1
+        ))
+        let context = try bitmap(width: 2, height: 2)
+        context.draw(result, in: canvas)
+        let data = try #require(context.data).assumingMemoryBound(to: UInt8.self)
+        #expect(Array(UnsafeBufferPointer(start: data, count: 4)) == Self.colors["B"])
+    }
+
+    @Test
+    func keepsTheInterpolationOfTheImage() throws {
+        let cgImage = try image(["RG"])
+        let paint = ImagePaint(image: Image(decorative: cgImage, scale: 1).interpolation(.none))
+        #expect(paint.resolvedPaint(in: EnvironmentValues()).interpolation == Image.Interpolation.none)
+    }
+
+    @Test
     func emptySourceRectDrawsNothing() throws {
         let empty = try paint(["RG"], sourceRect: CGRect(x: 0, y: 0, width: 0, height: 1))
         let resolved = empty.resolvedPaint(in: EnvironmentValues())

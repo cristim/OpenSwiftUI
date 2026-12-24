@@ -51,12 +51,19 @@ public struct ImagePaint: PrimitiveShapeStyle {
 
     package func resolvedPaint(in environment: EnvironmentValues) -> ImageResolvedPaint {
         let resolved = image.resolve(in: ImageResolutionContext(environment: environment)).image
+        // A redacted image, for one, is a plain color.
+        var color: Color.Resolved?
+        if case let .color(contents) = resolved.contents {
+            color = contents
+        }
         return ImageResolvedPaint(
             image: resolved.render(at: resolved.size),
+            color: color,
             size: resolved.size,
-            orientation: resolved.orientation,
+            orientation: resolved.bitmapOrientation,
             sourceRect: sourceRect,
-            scale: scale
+            scale: scale,
+            interpolation: resolved.interpolation
         )
     }
 }
@@ -85,19 +92,25 @@ extension ShapeStyle where Self == ImagePaint {
 /// An ImagePaint with its image resolved to a bitmap.
 package struct ImageResolvedPaint: ResolvedPaint {
     package var image: CGImage?
+    /// Fills the shape instead, when the contents of the image are a color.
+    package var color: Color.Resolved? = nil
     /// The size of the whole image in points, after its orientation is applied.
     package var size: CGSize
     package var orientation: Image.Orientation
     package var sourceRect: CGRect
     package var scale: CGFloat
+    package var interpolation: Image.Interpolation = .low
     package var opacity: Float = 1
 
-    package var isClear: Bool { image == nil || opacity == 0 || sourceRect.isEmpty }
+    package var isClear: Bool {
+        (image == nil && color?.isClear != false) || opacity == 0 || sourceRect.isEmpty
+    }
     package static var leafProtobufTag: CodableResolvedPaint.Tag? { nil }
     package func encode(to encoder: inout ProtobufEncoder) throws {}
 
     package static func == (lhs: ImageResolvedPaint, rhs: ImageResolvedPaint) -> Bool {
-        lhs.image === rhs.image && lhs.size == rhs.size && lhs.orientation == rhs.orientation
+        lhs.image === rhs.image && lhs.color == rhs.color && lhs.interpolation == rhs.interpolation
+            && lhs.size == rhs.size && lhs.orientation == rhs.orientation
             && lhs.sourceRect == rhs.sourceRect && lhs.scale == rhs.scale && lhs.opacity == rhs.opacity
     }
 
