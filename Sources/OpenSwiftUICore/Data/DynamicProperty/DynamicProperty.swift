@@ -366,6 +366,12 @@ extension BodyAccessor {
         let value = traceRuleBody(Container.self) {
             #if OPENSWIFTUI_DARLING_OBSERVATION
             if #available(OpenSwiftUI_v5_0, *) {
+                if _hasActiveStandardObservationScope() {
+                    _markStandardObservationReplacing()
+                    return _collectStandardObservation {
+                        Graph.withoutUpdate(body)
+                    }.value
+                }
                 return withStandardObservation {
                     Graph.withoutUpdate(body)
                 }
@@ -486,7 +492,7 @@ extension DynamicBody: StatefulRule {
             resetSeed = phase.resetSeed
         }
         var (container, changed) = $container.changedValue()
-        withObservation {
+        withObservation(replacing: false) {
             withUnsafeMutablePointer(to: &container) {
                 if links.update(container: $0, phase: phase) {
                     changed = true

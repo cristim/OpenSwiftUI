@@ -101,6 +101,11 @@ package func _withObservation<T>(
         let previous = _ThreadLocal.value
         _ThreadLocal.value = UnsafeMutableRawPointer(ptr)
         defer { _ThreadLocal.value = previous }
+        #if OPENSWIFTUI_DARLING_OBSERVATION
+        if #available(OpenSwiftUI_v5_0, *) {
+            return try _collectStandardObservation(work).value
+        }
+        #endif
         return try work()
     }
     if let accessList {
@@ -112,16 +117,36 @@ package func _withObservation<T>(
 @inline(__always)
 package func _withObservation<V, T>(
     attribute: Attribute<V>,
+    replacing: Bool = true,
     do work: () throws -> T
 ) rethrows -> T {
     let previousAccessLists = ObservationRegistrar.latestAccessLists
     ObservationRegistrar.latestAccessLists = []
     defer { ObservationRegistrar.latestAccessLists = previousAccessLists }
 
+    #if OPENSWIFTUI_DARLING_OBSERVATION
+    let previousStandardScope = _pushStandardObservationScope(replacing: replacing)
+    var finishedStandardScope = false
+    defer {
+        if !finishedStandardScope {
+            _ = _popStandardObservationScope(previousStandardScope)
+        }
+    }
+    #endif
+
     let (result, _) = try _withObservation(do: work)
     for accessList in ObservationRegistrar.latestAccessLists {
         installObservationSlow(accessList: accessList, attribute: attribute)
     }
+    #if OPENSWIFTUI_DARLING_OBSERVATION
+    let standardScope = _popStandardObservationScope(previousStandardScope)
+    finishedStandardScope = true
+    _installStandardObservation(
+        accessLists: standardScope.accessLists,
+        attribute: attribute,
+        replacing: standardScope.shouldReplace
+    )
+    #endif
     return result
 }
 
@@ -192,8 +217,8 @@ private func installObservationSlow<T>(
 
 extension Rule {
     @inline(__always)
-    package func withObservation<T>(do work: () throws -> T) rethrows -> T {
-        try _withObservation(attribute: attribute, do: work)
+    package func withObservation<T>(replacing: Bool = true, do work: () throws -> T) rethrows -> T {
+        try _withObservation(attribute: attribute, replacing: replacing, do: work)
     }
 
     package var observationInstaller: (ObservationTracking._AccessList) -> Void {
@@ -212,8 +237,8 @@ extension Rule {
 
 extension StatefulRule {
     @inline(__always)
-    package func withObservation<T>(do work: () throws -> T) rethrows -> T {
-        try _withObservation(attribute: attribute, do: work)
+    package func withObservation<T>(replacing: Bool = true, do work: () throws -> T) rethrows -> T {
+        try _withObservation(attribute: attribute, replacing: replacing, do: work)
     }
 
     package var observationInstaller: (ObservationTracking._AccessList) -> Void {

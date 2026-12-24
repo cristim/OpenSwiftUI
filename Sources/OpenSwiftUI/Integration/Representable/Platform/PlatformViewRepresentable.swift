@@ -285,6 +285,7 @@ struct PlatformViewChild<Content: PlatformViewRepresentable>: StatefulRule {
             }
             environment.preferenceBridge = bridge
             let context: PlatformViewRepresentableContext<Content>
+            var didMakePlatformView = false
             if let platformView {
                 if environmentChanged, tracker.hasDifferentUsedValues(environment.plist) {
                     tracker.reset()
@@ -322,6 +323,7 @@ struct PlatformViewChild<Content: PlatformViewRepresentable>: StatefulRule {
                     environmentStorage: .eager(env)
                 )
                 let host = ViewGraph.viewRendererHost
+                didMakePlatformView = true
                 platformView = withObservation {
                     Graph.withoutUpdate {
                         context.values.asCurrent {
@@ -340,7 +342,7 @@ struct PlatformViewChild<Content: PlatformViewRepresentable>: StatefulRule {
                 return
             }
             let host = ViewGraph.viewRendererHost
-            withObservation {
+            withObservation(replacing: !didMakePlatformView) {
                 Graph.withoutUpdate {
                     guard let provider = representedViewProvider else {
                         return

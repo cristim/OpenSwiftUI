@@ -327,10 +327,17 @@ private struct EnvironmentBox<Value>: DynamicPropertyBox {
             valueChanged = true
         }
         if keyPathChanged || environmentChanged || hadObservation {
+            #if OPENSWIFTUI_DARLING_OBSERVATION
+            let previousStandardAccessCount = _standardObservationAccessCount()
+            #endif
             let (newValue, accessList) = _withObservation {
                 environment[keyPath: propertyKeyPath]
             }
+            #if OPENSWIFTUI_DARLING_OBSERVATION
+            hadObservation = accessList != nil || _standardObservationAccessCount() > previousStandardAccessCount
+            #else
             hadObservation = accessList != nil
+            #endif
             if let value, compareValues(value, newValue) {
                 valueChanged = false
             } else {

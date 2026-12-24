@@ -474,10 +474,19 @@ private class ForEachState<Data, ID, Content> where Data: RandomAccessCollection
             childInputs.base.copyCaches()
             childInputs.implicitID = 0
             childInputs.options.formUnion(.canTransition)
+            #if OPENSWIFTUI_DARLING_OBSERVATION
+            let ((content, accessList), standardAccessLists) = _captureStandardObservation {
+                _withObservation {
+                    let forEach = view!
+                    return forEach.content(forEach.data[index])
+                }
+            }
+            #else
             let (content, accessList) = _withObservation {
                 let forEach = view!
                 return forEach.content(forEach.data[index])
             }
+            #endif
             var childList: Attribute<any ViewList>?
             let childOutputs = subgraph.apply {
                 childInputs.base.pushStableID(id)
@@ -492,6 +501,13 @@ private class ForEachState<Data, ID, Content> where Data: RandomAccessCollection
                     accessLists: accessList.map { [$0] } ?? [],
                     attribute: child
                 )
+                #if OPENSWIFTUI_DARLING_OBSERVATION
+                _installStandardObservation(
+                    accessLists: standardAccessLists,
+                    attribute: child,
+                    replacing: true
+                )
+                #endif
                 var outputs = Content.makeDebuggableViewList(
                     view: .init(child),
                     inputs: childInputs
