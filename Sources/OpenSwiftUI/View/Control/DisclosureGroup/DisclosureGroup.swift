@@ -65,6 +65,7 @@ extension DisclosureGroup where Label == Text {
         self.init(isExpanded: isExpanded, content: content) { Text(title) }
     }
 
+    #if canImport(Darwin)
     @available(OpenSwiftUI_v4_0, *)
     @_disfavoredOverload
     nonisolated public init(_ title: LocalizedStringResource, @ViewBuilder content: @escaping () -> Content) {
@@ -77,6 +78,7 @@ extension DisclosureGroup where Label == Text {
                             @ViewBuilder content: @escaping () -> Content) {
         self.init(isExpanded: isExpanded, content: content) { Text(title) }
     }
+    #endif
 }
 
 @available(*, unavailable)

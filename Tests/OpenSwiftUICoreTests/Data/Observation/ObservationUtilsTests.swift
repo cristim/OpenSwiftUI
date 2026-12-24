@@ -85,6 +85,28 @@ struct ObservationUtilTests {
     }
     #endif
 
+    @MainActor
+    @Test(
+        "_withObservation with attribute installation on non-ViewGraph GraphHost",
+        .disabled(if: attributeGraphVendor == .oag)
+    )
+    func withObservationAttributeOnGraphHost() {
+        let model = TestModel()
+        let host = GraphHost(data: .init())
+        host.rootSubgraph.apply {
+            let attribute = Attribute(value: 0)
+
+            let result = _withObservation(attribute: attribute) {
+                model.value + 7
+            }
+
+            #expect(result == 7)
+            #expect(!host.hasPendingTransactions)
+        }
+        model.value = 1
+        #expect(host.hasPendingTransactions)
+    }
+
     @Test("ObservationRegistrar latestAccessLists tracking")
     func latestAccessListsTracking() {
         let model = TestModel()

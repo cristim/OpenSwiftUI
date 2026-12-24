@@ -133,7 +133,7 @@ struct PropertyListTests {
                 plist[filler] = index
             }
             #expect(plist.valueWithSecondaryLookup(StringFromIntLookup.self) == "42")
-            // An override of two elements stays a list of its own inside the other one.
+            // An override stays a list of its own inside the other one.
             var inner = PropertyList()
             inner[StringFromIntLookup.Primary.self] = "BB"
             inner[filler] = 0

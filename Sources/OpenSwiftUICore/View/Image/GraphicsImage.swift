@@ -24,7 +24,12 @@ package import CoreUI
 package struct GraphicsImage: Equatable, Sendable {
     package enum Contents: Equatable, @unchecked Sendable {
         case cgImage(CGImage)
+        // Darling has the type without an IOSurface module.
+        #if canImport(Darwin)
         case ioSurface(IOSurface)
+        #else
+        case ioSurface(IOSurfaceRef)
+        #endif
         indirect case vectorGlyph(ResolvedVectorGlyph)
         indirect case vectorLayer(VectorImageLayer)
         indirect case color(Color.Resolved)

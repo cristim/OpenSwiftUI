@@ -4,6 +4,7 @@
 //
 //  Darling: a gradient as a paint, drawn into an image through Core Graphics (the pinned OpenSwiftUI draws no gradient).
 
+package import OpenCoreGraphicsShims
 #if canImport(Darwin)
 public import CoreGraphics
 import OpenSwiftUI_SPI

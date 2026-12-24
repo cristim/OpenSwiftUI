@@ -1304,6 +1304,7 @@ extension NSObject: @retroactive CVarArg {
 #endif
 
 // Darling's Foundation overlay has no morphology attribute (OPENSWIFTUI_NO_MORPHOLOGY).
+#if canImport(Darwin)
 extension AttributedString {
     fileprivate var openSwiftUIHasMorphology: Bool {
         #if OPENSWIFTUI_NO_MORPHOLOGY
@@ -1313,3 +1314,4 @@ extension AttributedString {
         #endif
     }
 }
+#endif

@@ -1,6 +1,6 @@
 // Copyright (C) 2026 Lubos Dolezel
 
-public import CoreGraphics
+public import OpenCoreGraphicsShims
 public import OpenSwiftUICore
 
 /// A container view that arranges its child views in a grid that grows vertically, creating items only as needed.

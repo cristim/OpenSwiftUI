@@ -1,5 +1,6 @@
 // Copyright (C) 2026 Lubos Dolezel
 
+import Foundation
 import OpenSwiftUI
 import Testing
 

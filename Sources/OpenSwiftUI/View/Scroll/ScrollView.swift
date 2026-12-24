@@ -83,11 +83,15 @@ private struct AppKitScrollView<Content: View>: NSViewRepresentable {
         hosted.defaultScrollAnchor = nil
         // GUESS: scroll views inside this one do not add the same margins again.
         hosted.contentMargins = ContentMargins()
+        // Scroll views inside this one inherit the behavior only for the axes this one does not scroll.
+        if axes.contains(.horizontal) { hosted.scrollBounceBehavior.horizontal = .init() }
+        if axes.contains(.vertical) { hosted.scrollBounceBehavior.vertical = .init() }
         environment.scrollAnchorRegistry?.add(viewport)
         viewport.registry = environment.scrollAnchorRegistry
         viewport.defaultAnchor = environment.defaultScrollAnchor
         viewport.host.environmentOverride = hosted
         viewport.flashesIndicatorsOnAppear = environment.flashScrollIndicatorsOnAppear
+        viewport.bounceBehavior = environment.scrollBounceBehavior
         viewport.axes = axes
         viewport.hasHorizontalScroller = showsIndicators && axes.contains(.horizontal)
         viewport.hasVerticalScroller = showsIndicators && axes.contains(.vertical)
@@ -155,6 +159,7 @@ private final class ScrollViewport<Content: View>: NSScrollView, ScrollAnchorVie
     var axes: Axis.Set = .vertical
     /// The space between the edges of the document and the content.
     var documentMargins = NSEdgeInsets()
+    var bounceBehavior = ScrollBounceBehaviors()
     private let clip = ScrollClipView(frame: .zero)
     private let document = ScrollDocumentView(frame: .zero)
     private var didFlashIndicators = false
@@ -319,6 +324,10 @@ private final class ScrollViewport<Content: View>: NSScrollView, ScrollAnchorVie
         if host.frame != hostFrame {
             host.frame = hostFrame
         }
+        horizontalScrollElasticity = !axes.contains(.horizontal) ? .automatic : bounceBehavior.horizontal
+            .elasticity(contentLength: contentSize.width, visibleLength: visible.width)
+        verticalScrollElasticity = !axes.contains(.vertical) ? .automatic : bounceBehavior.vertical
+            .elasticity(contentLength: contentSize.height, visibleLength: visible.height)
         let documentSize = CGSize(
             width: max(visible.width, contentSize.width),
             height: max(visible.height, contentSize.height)
