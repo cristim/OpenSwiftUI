@@ -56,10 +56,40 @@ extension ForEach where ID == Data.Element.ID, Content: TableRowContent, Data.El
     }
 }
 
+@available(OpenSwiftUI_v5_0, *)
+extension TableRowContent {
+    /// Calls `action` with true when the pointer enters one of these rows and with false when it leaves.
+    public func onHover(perform action: @escaping (Bool) -> Void) -> some TableRowContent<TableRowValue> {
+        HoverTableRows(content: self, action: action)
+    }
+}
+
+@available(OpenSwiftUI_v5_0, *)
+private struct HoverTableRows<Content: TableRowContent>: TableRowContent {
+    typealias TableRowBody = Never
+    typealias TableRowValue = Content.TableRowValue
+
+    let content: Content
+    let action: (Bool) -> Void
+
+    func _tableRows() -> [_TableRowDescription<TableRowValue>] {
+        content._tableRows().map { row in
+            var row = row
+            let inner = row.onHover
+            row.onHover = { isInside in
+                inner?(isInside)
+                action(isInside)
+            }
+            return row
+        }
+    }
+}
+
 /// One row of a table, with what its modifiers added to it.
 @available(OpenSwiftUI_v3_0, *)
 public nonisolated struct _TableRowDescription<Value: Identifiable>: Identifiable {
     let value: Value
+    var onHover: ((Bool) -> Void)? = nil
     public var id: Value.ID { value.id }
 }
 

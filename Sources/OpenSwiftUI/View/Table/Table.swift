@@ -179,6 +179,8 @@ private struct TableContent<Value: Identifiable>: View {
                                         .clipped()
                                 }
                             }
+                            // GUESS: the hovered area is the row's cells, not any inset the list adds around them.
+                            .modifier(TableRowHover(action: row.onHover))
                             .tag(row.value.id)
                         }
                     }
@@ -238,6 +240,30 @@ private struct TableContent<Value: Identifiable>: View {
 
     private func logicalDelta(_ delta: CGFloat) -> CGFloat {
         layoutDirection == .rightToLeft ? -delta : delta
+    }
+}
+@available(OpenSwiftUI_v3_0, *)
+private struct TableRowHover: ViewModifier {
+    // A reference, so that noting the pointer does not invalidate the row.
+    private final class Pointer {
+        var isInside = false
+    }
+
+    let action: ((Bool) -> Void)?
+    @State private var pointer = Pointer()
+
+    func body(content: Content) -> some View {
+        // Only `onHover`, which has the same availability, can set an action.
+        if #available(OpenSwiftUI_v5_0, *), let action {
+            content.onContinuousHover { phase in
+                let isInside = phase != .ended
+                guard isInside != pointer.isInside else { return }
+                pointer.isInside = isInside
+                action(isInside)
+            }
+        } else {
+            content
+        }
     }
 }
 #endif

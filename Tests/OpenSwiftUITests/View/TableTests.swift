@@ -138,6 +138,41 @@ struct TableTests {
         }
     }
 
+    @Test(.disabled(if: attributeGraphVendor == .oag))
+    @available(macOS 14.0, *)
+    func hoveringARowCallsOnlyItsClosureOnEnterAndExit() throws {
+        try Semantics.v6.test {
+            let rows = [Row(id: 1, score: 0), Row(id: 2, score: 0)]
+            var calls: [String] = []
+            let table = Table(selection: .constant([]), sortOrder: .constant([KeyPathComparator(\Row.id)])) {
+                TableColumn("Score", value: \Row.score) { _ in Color.clear.frame(height: 30) }
+            } rows: {
+                TableRow(rows[0]).onHover { calls.append("1 \($0)") }
+                TableRow(rows[1]).onHover { calls.append("2 \($0)") }
+            }
+            try withHostedView(table) { window, host in
+                // The views that track the pointer, from the top row down.
+                let trackers = descendants(of: host)
+                    .filter { String(describing: type(of: $0)) == "HoverView" }
+                    .sorted { $0.convert($0.bounds, to: nil).midY > $1.convert($1.bounds, to: nil).midY }
+                try #require(trackers.count == 2)
+                func event(_ type: NSEvent.EventType) throws -> NSEvent {
+                    try #require(NSEvent.enterExitEvent(
+                        with: type, location: trackers[1].convert(CGPoint(x: 5, y: 5), to: nil), modifierFlags: [],
+                        timestamp: 1, windowNumber: window.windowNumber, context: nil, eventNumber: 1,
+                        trackingNumber: 0, userData: nil
+                    ))
+                }
+
+                trackers[1].mouseEntered(with: try event(.mouseEntered))
+                trackers[1].mouseEntered(with: try event(.mouseEntered))
+                #expect(calls == ["2 true"])
+                trackers[1].mouseExited(with: try event(.mouseExited))
+                #expect(calls == ["2 true", "2 false"])
+            }
+        }
+    }
+
     @Test
     func columnWidthsFillSpaceToMaximumAndPreserveHorizontalOverflow() {
         var bounded = TableColumnWidth()
