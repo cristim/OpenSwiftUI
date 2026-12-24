@@ -56,6 +56,21 @@ struct AppKitAccessibilityModifierTests {
     }
 
     @Test
+    func theOlderFormsReachOneElement() throws {
+        let element = try onlyElement(
+            box.accessibility(label: Text(verbatim: "Volume"))
+                .accessibility(value: Text(verbatim: "Half"))
+                .accessibility(hint: Text(verbatim: "Adjusts loudness"))
+                .accessibility(identifier: "volume")
+        )
+        #expect(element.accessibilityLabel() == "Volume")
+        #expect(element.accessibilityValue() as? String == "Half")
+        #expect(element.accessibilityHelp() == "Adjusts loudness")
+        #expect(element.accessibilityIdentifier() == "volume")
+        #expect(children(of: element).isEmpty)
+    }
+
+    @Test
     func aSecondAttachmentOfTheSameViewDescribesTheSameElement() throws {
         let element = try onlyElement(
             box.accessibilityLabel("Play").accessibilityValue(Text(verbatim: "On"))
