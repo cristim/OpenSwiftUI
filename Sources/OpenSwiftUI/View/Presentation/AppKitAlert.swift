@@ -46,6 +46,33 @@ extension View {
         }
     }
 
+    private func alertHost<A: View, M: View>(
+        title: Text,
+        isPresented: Binding<Bool>,
+        actions: () -> A,
+        message: () -> M
+    ) -> some View {
+        let shown = isPresented.wrappedValue
+        return background {
+            AlertHost(
+                isPresented: isPresented,
+                title: shown ? title : nil,
+                message: shown ? message() as? Text : nil,
+                buttons: [],
+                actions: shown ? actions() : nil
+            )
+        }
+    }
+
+    public nonisolated func alert<A: View, M: View>(
+        _ titleKey: LocalizedStringKey,
+        isPresented: Binding<Bool>,
+        @ViewBuilder actions: () -> A,
+        @ViewBuilder message: () -> M
+    ) -> some View {
+        alertHost(title: Text(titleKey), isPresented: isPresented, actions: actions, message: message)
+    }
+
     @_disfavoredOverload
     public nonisolated func alert<S: StringProtocol, A: View, M: View>(
         _ title: S,
@@ -53,15 +80,16 @@ extension View {
         @ViewBuilder actions: () -> A,
         @ViewBuilder message: () -> M
     ) -> some View {
-        background {
-            AlertHost(
-                isPresented: isPresented,
-                title: Text(title),
-                message: message() as? Text,
-                buttons: [],
-                actions: actions()
-            )
-        }
+        alertHost(title: Text(title), isPresented: isPresented, actions: actions, message: message)
+    }
+
+    public nonisolated func alert<A: View, M: View>(
+        _ title: Text,
+        isPresented: Binding<Bool>,
+        @ViewBuilder actions: () -> A,
+        @ViewBuilder message: () -> M
+    ) -> some View {
+        alertHost(title: title, isPresented: isPresented, actions: actions, message: message)
     }
 
     public nonisolated func alert<S: StringProtocol, A: View, M: View, T>(

@@ -20,17 +20,6 @@ extension PrimitiveButtonStyle where Self == BorderedButtonStyle {
     public static var bordered: Self { .init() }
 }
 
-private struct BorderedButtonProminenceKey: EnvironmentKey {
-    static var defaultValue: Bool? { nil }
-}
-
-extension EnvironmentValues {
-    var borderedButtonProminence: Bool? {
-        get { self[BorderedButtonProminenceKey.self] }
-        set { self[BorderedButtonProminenceKey.self] = newValue }
-    }
-}
-
 @available(OpenSwiftUI_v3_0, *)
 struct BorderedButtonSurface<Label: View>: View {
     let label: Label
@@ -41,6 +30,7 @@ struct BorderedButtonSurface<Label: View>: View {
     @Environment(\._buttonBorderShape) private var borderShape
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.groupedButtonMetrics) private var groupMetrics
+    @Environment(\.tintColor) private var tint
 
     var body: some View {
         #if os(macOS)
@@ -62,7 +52,8 @@ struct BorderedButtonSurface<Label: View>: View {
 
     private var surface: some View {
         let platter = Platter(borderShape: borderShape)
-        let accent = role == .destructive ? Color.red : Color.accentColor
+        // GUESS: a destructive button stays red whatever the tint is.
+        let accent = role == .destructive ? Color.red : tint ?? Color.accentColor
         return styledLabel
             .padding(.horizontal, groupMetrics?.horizontalInset ?? 8)
             .padding(.vertical, groupMetrics == nil ? 4 : 0)
@@ -71,18 +62,27 @@ struct BorderedButtonSurface<Label: View>: View {
             .opacity(isEnabled ? 1 : 0.5)
     }
 
+    // One chain with conditional values: a toggle changes `prominent`, and the label must keep its state.
     @ViewBuilder
     private var styledLabel: some View {
-        if prominent {
-            if #available(OpenSwiftUI_v5_0, *) {
-                label.environment(\.backgroundProminence, .increased)
-            } else {
-                label.foregroundColor(.white)
-            }
-        } else if role == .destructive {
-            label.foregroundColor(.red)
-        } else {
+        let isProminent = prominent
+        let isDestructive = role == .destructive
+        if #available(OpenSwiftUI_v5_0, *) {
             label
+                .transformEnvironment(\.backgroundProminence) { @Sendable prominence in
+                    if isProminent { prominence = .increased }
+                }
+                .transformEnvironment(\.foregroundStyle) { @Sendable style in
+                    if !isProminent && isDestructive { style = AnyShapeStyle(Color.red) }
+                }
+        } else {
+            label.transformEnvironment(\.foregroundStyle) { @Sendable style in
+                if isProminent {
+                    style = AnyShapeStyle(Color.white)
+                } else if isDestructive {
+                    style = AnyShapeStyle(Color.red)
+                }
+            }
         }
     }
 

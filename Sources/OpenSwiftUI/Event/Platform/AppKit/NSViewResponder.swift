@@ -7,6 +7,7 @@
 
 #if os(macOS)
 import AppKit
+import ObjectiveC
 @_spi(ForOpenSwiftUIOnly)
 import OpenSwiftUICore
 
@@ -52,6 +53,38 @@ class NSViewResponder: PlatformViewResponderBase {
         } else {
             return hostView.hitTest(point)
         }
+    }
+
+    /// Whether the view under the point handles the mouse itself, so that a
+    /// gesture around it must leave the click alone.
+    func keepsMouseEvents(globalPoint: CGPoint) -> Bool {
+        var view = platformViewHitTest(globalPoint: globalPoint, cacheKey: nil)
+        while let current = view, current !== hostView {
+            // A nested hosting view has its own gestures.
+            if current is HostingViewProtocol || current is NSText {
+                return true
+            }
+            // Plain images and labels are controls that do nothing with a click.
+            if let field = current as? NSTextField {
+                if field.isEditable || field.isSelectable || overridesMouseDown(field, NSTextField.self) {
+                    return true
+                }
+            } else if let image = current as? NSImageView {
+                if image.isEditable || image.action != nil || overridesMouseDown(image, NSImageView.self) {
+                    return true
+                }
+            } else if current is NSControl || overridesMouseDown(current, NSView.self) {
+                return true
+            }
+            view = current.superview
+        }
+        return false
+    }
+
+    private func overridesMouseDown(_ view: NSView, _ base: NSView.Type) -> Bool {
+        let selector = #selector(NSResponder.mouseDown(with:))
+        return class_getMethodImplementation(type(of: view), selector)
+            != class_getMethodImplementation(base, selector)
     }
 
     override func containsGlobalPoints(

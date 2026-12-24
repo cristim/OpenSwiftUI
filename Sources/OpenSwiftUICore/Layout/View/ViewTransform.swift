@@ -243,34 +243,31 @@ public struct ViewTransform: Equatable, CustomStringConvertible {
     }
 
     package func forEach(inverted: Bool, _ body: (Item, inout Bool) -> Void) {
-        guard let head else { return }
         var stop = false
         if inverted {
             if pendingTranslation != .zero {
                 body(.translation(-pendingTranslation), &stop)
                 if stop { return }
             }
-            var current: AnyElement = head
-            repeat {
-                let next = current.next
-                current.forEach(inverted: true, stop: &stop, body)
+            var current = head
+            while let element = current {
+                element.forEach(inverted: true, stop: &stop, body)
                 if stop { return }
-                guard let next else { break }
-                current = next
-            } while true
+                current = element.next
+            }
         } else {
             withUnsafeTemporaryAllocation(
                 of: AnyElement.self,
-                capacity: head.depth
+                capacity: head?.depth ?? 0
             ) { bufferPointer in
-                var current: AnyElement = head
+                var current = head
                 var index = 0
-                repeat {
-                    bufferPointer.initializeElement(at: index, to: current)
+                defer { bufferPointer.prefix(index).deinitialize() }
+                while let element = current {
+                    bufferPointer.initializeElement(at: index, to: element)
                     index &+= 1
-                    guard let next = current.next else { break }
-                    current = next
-                } while true
+                    current = element.next
+                }
                 for element in bufferPointer.reversed() {
                     element.forEach(inverted: false, stop: &stop, body)
                     if stop { return }

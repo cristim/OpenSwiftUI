@@ -1310,7 +1310,7 @@ extension AttributedString {
         #if OPENSWIFTUI_NO_MORPHOLOGY
         false
         #else
-        foundation.morphology != nil
+        self.foundation.morphology != nil
         #endif
     }
 }

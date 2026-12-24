@@ -9,6 +9,9 @@ public import Foundation
 public nonisolated struct TextField<Label: View>: View {
     @Binding private var text: String
     @Environment(\.submitAction) private var submitAction
+    @Environment(\.textFieldStyle) private var style
+    /// Set on the field handed to a style, which must not be styled again.
+    private var isStyleConfiguration = false
     private let label: Label
     private let prompt: Text?
     private let axis: Axis
@@ -70,6 +73,31 @@ public nonisolated struct TextField<Label: View>: View {
 
     @MainActor
     public var body: some View {
+        if let style, !isStyleConfiguration {
+            style.erasedBody(configuration: styleConfiguration())
+        } else {
+            field
+        }
+    }
+
+    @MainActor
+    private func styleConfiguration() -> TextField<_TextFieldStyleLabel> {
+        var configuration = TextField<_TextFieldStyleLabel>(
+            text: $text,
+            label: _TextFieldStyleLabel(AnyView(label)),
+            prompt: prompt,
+            axis: axis,
+            onEditingChanged: onEditingChanged,
+            onCommit: onCommit,
+            parses: parses
+        )
+        configuration.isStyleConfiguration = true
+        return configuration
+    }
+
+    @MainActor
+    @ViewBuilder
+    private var field: some View {
         #if os(macOS)
         HStack {
             if #available(OpenSwiftUI_v6_0, *) {
@@ -237,7 +265,7 @@ private struct FormatterText<V>: Projection {
 
 #if os(macOS)
 @available(OpenSwiftUI_v6_0, *)
-private nonisolated struct TextFieldLabel<Label: View>: View {
+nonisolated struct TextFieldLabel<Label: View>: View {
     let label: Label
     @Environment(\.labelsVisibility) private var visibility
 

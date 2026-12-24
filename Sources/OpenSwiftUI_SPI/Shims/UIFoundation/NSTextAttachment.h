@@ -19,7 +19,7 @@
 // the public ivars and the property-versus-getter differences make redeclaring it an ODR clash
 // rather than a duplicate definition. Where the header exists, take its class instead.
 // The import has to sit outside NS_HEADER_AUDIT_BEGIN: clang rejects an include inside one.
-#if __has_include(<AppKit/NSTextAttachment.h>)
+#if __has_include(<AppKit/NSTextTab.h>)
 #import <AppKit/NSTextAttachment.h>
 #endif
 
@@ -42,7 +42,7 @@ NS_HEADER_AUDIT_BEGIN(nullability, sendability)
 @class UIView;
 #endif
 
-#if !__has_include(<AppKit/NSTextAttachment.h>)
+#if !__has_include(<AppKit/NSTextTab.h>)
 API_AVAILABLE(macos(12.0), ios(15.0), tvos(15.0), watchos(8.0), visionos(1.0))
 @protocol NSTextAttachmentLayout <NSObject>
 

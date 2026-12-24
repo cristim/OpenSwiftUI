@@ -15,23 +15,6 @@ public import AppKit
 import OpenSwiftUI_SPI
 import COpenSwiftUI
 
-private final class AccessibilityPressElement: NSAccessibilityElement {
-    var press: (() -> Void)?
-
-    // Darling's NSAccessibilityElement does not declare the method.
-    #if OPENSWIFTUI_DARLING
-    @objc func accessibilityPerformPress() -> Bool {
-        press?()
-        return press != nil
-    }
-    #else
-    override func accessibilityPerformPress() -> Bool {
-        press?()
-        return press != nil
-    }
-    #endif
-}
-
 /// An AppKit view that hosts a OpenSwiftUI view hierarchy.
 ///
 /// You use `NSHostingView` objects to integrate OpenSwiftUI views into your
@@ -51,7 +34,11 @@ private final class AccessibilityPressElement: NSAccessibilityElement {
 @available(tvOS, unavailable)
 @available(watchOS, unavailable)
 @available(visionOS, unavailable)
-open class NSHostingView<Content>: NSView, NSUserInterfaceValidations, XcodeViewDebugDataProvider where Content: View {
+open class NSHostingView<Content>: NSView, NSUserInterfaceValidations, XcodeViewDebugDataProvider, AccessibilityFocusHost where Content: View {
+    @MainActor var accessibilityTree: AccessibilityAttachment.Tree {
+        preferenceValue(AccessibilityAttachment.Key.self)
+    }
+
     open override func accessibilityChildren() -> [Any]? {
         let platformChildren = super.accessibilityChildren()
         guard let window else { return platformChildren }
@@ -82,14 +69,7 @@ open class NSHostingView<Content>: NSView, NSUserInterfaceValidations, XcodeView
                 // Children that say nothing must not leave an empty group behind.
                 guard attachment.hasContent else { return [] }
             }
-            let element: NSAccessibilityElement
-            if let action = attachment.actions.first(where: { $0.name == nil }) {
-                let pressable = AccessibilityPressElement()
-                pressable.press = action.handler
-                element = pressable
-            } else {
-                element = NSAccessibilityElement()
-            }
+            let element = AccessibilityViewElement(attachment)
             let customActions = attachment.actions.compactMap { action -> NSAccessibilityCustomAction? in
                 guard case let .verbatim(name) = action.name else { return nil }
                 #if OPENSWIFTUI_DARLING
@@ -323,6 +303,8 @@ open class NSHostingView<Content>: NSView, NSUserInterfaceValidations, XcodeView
 
     package var nextTimerTime: Time?
 
+    private var isFrameUpdatePending = false
+
     private var isPerformingLayout: Bool {
         if renderingPhase == .rendering {
             return true
@@ -419,6 +401,30 @@ open class NSHostingView<Content>: NSView, NSUserInterfaceValidations, XcodeView
         )
         // TODO
         super.init(frame: .zero)
+        finishInitialization()
+    }
+
+    /// Creates a hosting view object from an archive, showing the specified OpenSwiftUI view.
+    ///
+    /// The archive supplies the state of the view itself; the view hierarchy is never archived.
+    ///
+    /// - Parameters:
+    ///   - aDecoder: The decoder that holds the archived view.
+    ///   - rootView: The root view of the OpenSwiftUI view hierarchy that
+    ///     you want to manage using this hosting view.
+    public init?(coder aDecoder: NSCoder, rootView: Content) {
+        self._rootView = rootView
+        self.viewGraph = Update.locked {
+            ViewGraph(rootViewType: ModifiedContent<Content, HitTestBindingModifier>.self)
+        }
+        super.init(coder: aDecoder)
+        // Begins only now: a decoding failure above must not leave an update open.
+        Update.begin()
+        finishInitialization()
+    }
+
+    // The part of initialization that follows the superclass's; the caller has begun an update, which ends here.
+    private func finishInitialization() {
         initializeViewGraph()
         viewGraph.append(feature: FocusedValuesFeature(graph: viewGraph))
         // Connect before the first render: a later change rebuilds the graph.
@@ -834,6 +840,9 @@ open class NSHostingView<Content>: NSView, NSUserInterfaceValidations, XcodeView
         // TODO
         Update.locked {
             cancelAsyncRendering()
+            // render(targetTimestamp:) does not move the clock itself, and
+            // animations only progress as it does.
+            advanceTime(with: Time(seconds: CACurrentMediaTime()))
         }
         // TODO
         var didRunDeferredRender = false
@@ -1023,6 +1032,14 @@ open class NSHostingView<Content>: NSView, NSUserInterfaceValidations, XcodeView
                 maxSizeConstraints = nil
             }
             // TODO
+        }
+    }
+
+    /// The container of the content, if this view is larger than what is visible of it.
+    var visibleContainerSize: CGSize? {
+        didSet {
+            guard visibleContainerSize != oldValue else { return }
+            invalidateProperties(.containerSize, mayDeferUpdate: false)
         }
     }
 
@@ -1472,7 +1489,7 @@ extension NSHostingView: ViewRendererHost {
     }
 
     package func updateContainerSize() {
-        viewGraph.setContainerSize(ViewSize.fixed(bounds.size))
+        viewGraph.setContainerSize(ViewSize.fixed(visibleContainerSize ?? bounds.size))
     }
 
     package func updateRootView() {
@@ -1511,9 +1528,14 @@ extension NSHostingView: ViewRendererHost {
                 setUpdateTimer(delay: adjustedDelay)
             } else if adjustedDelay == 0 || !isUpdating {
                 setNeedsUpdate()
-            } else {
-                onNextMainRunLoop { [weak self] in
+            } else if !isFrameUpdatePending {
+                // Asked for while rendering, as an animation does for its next
+                // frame: wait for that frame instead of rendering again on the
+                // very next turn of the run loop.
+                isFrameUpdatePending = true
+                _ = withDelay(max(adjustedDelay, 1.0 / 60.0)) { [weak self] in
                     guard let self else { return }
+                    isFrameUpdatePending = false
                     setNeedsUpdate()
                 }
             }

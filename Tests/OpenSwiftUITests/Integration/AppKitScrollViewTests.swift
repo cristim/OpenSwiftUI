@@ -203,4 +203,123 @@ func scrollViewDoesNotMarkViewportDirtyDuringOwnLayout() throws {
         #expect(!viewport.needsLayout)
     }
 }
+
+@MainActor
+struct AppKitContentMarginsTests {
+    private var scroll: some View {
+        ScrollView(.vertical, showsIndicators: true) {
+            Color.red.frame(maxWidth: .infinity).frame(height: 300)
+        }
+    }
+
+    private func frames<Content: View>(
+        _ content: Content
+    ) throws -> (hosted: CGRect, document: CGSize, scrollers: NSEdgeInsets) {
+        var result: (CGRect, CGSize, NSEdgeInsets)?
+        try withViewport(content.frame(width: 140, height: 110)) { viewport in
+            let document = try #require(viewport.contentView.subviews.first)
+            let hosted = try #require(document.subviews.first)
+            result = (hosted.frame, document.frame.size, viewport.scrollerInsets)
+        }
+        return try #require(result)
+    }
+
+    private let insets = EdgeInsets(top: 1, leading: 2, bottom: 3, trailing: 4)
+
+    @Test
+    @available(macOS 14.0, *)
+    func automaticMarginsInsetTheContentAndTheIndicators() throws {
+        let (hosted, document, scrollers) = try frames(scroll.contentMargins(.all, insets))
+        #expect(hosted.origin == CGPoint(x: 2, y: 1))
+        #expect(hosted.width == document.width - 6)
+        #expect(hosted.height == 300)
+        #expect(document.height == 304)
+        #expect(scrollers.top == 1 && scrollers.left == 2 && scrollers.bottom == 3 && scrollers.right == 4)
+    }
+
+    @Test
+    @available(macOS 14.0, *)
+    func aPlacementLeavesTheOtherPartAlone() throws {
+        let content = try frames(scroll.contentMargins(.all, insets, for: .scrollContent))
+        #expect(content.hosted.origin == CGPoint(x: 2, y: 1))
+        #expect(content.scrollers.top == 0 && content.scrollers.right == 0)
+        let indicators = try frames(scroll.contentMargins(.all, insets, for: .scrollIndicators))
+        #expect(indicators.hosted.origin == .zero)
+        #expect(indicators.document.height == 300)
+        #expect(indicators.scrollers.top == 1 && indicators.scrollers.right == 4)
+    }
+
+    @Test
+    @available(macOS 14.0, *)
+    func aSpecificPlacementWinsOverAnAutomaticOne() throws {
+        let both = scroll.contentMargins(7, for: .scrollContent).contentMargins(20)
+        let (hosted, _, scrollers) = try frames(both)
+        #expect(hosted.origin == CGPoint(x: 7, y: 7))
+        #expect(scrollers.top == 20 && scrollers.left == 20)
+    }
+
+    @Test
+    @available(macOS 14.0, *)
+    func horizontalContentHasMarginsOnBothEnds() throws {
+        let row = ScrollView(.horizontal) { Color.red.frame(width: 300, height: 20) }
+        let (hosted, document, _) = try frames(row.contentMargins(.horizontal, 15))
+        #expect(hosted.minX == 15 && hosted.width == 300)
+        #expect(document.width == 330)
+    }
+
+    @Test
+    @available(macOS 14.0, *)
+    func aNestedScrollViewDoesNotRepeatTheMargins() throws {
+        let nested = ScrollView {
+            ScrollView(.horizontal) { Color.red.frame(width: 300, height: 20) }.frame(height: 30)
+        }
+        try withViewport(nested.contentMargins(20).frame(width: 140, height: 110)) { outer in
+            func inner(_ view: NSView) -> NSScrollView? {
+                view.subviews.lazy.compactMap { $0 as? NSScrollView ?? inner($0) }.first
+            }
+            let scroll = try #require(inner(outer.contentView))
+            scroll.layoutSubtreeIfNeeded()
+            let document = try #require(scroll.contentView.subviews.first)
+            #expect(document.subviews.first?.frame.origin == .zero)
+            #expect(document.frame.width == 300)
+        }
+    }
+
+    @Test
+    @available(macOS 14.0, *)
+    func theInnerModifierWinsAndOtherEdgesAreKept() throws {
+        let nested = scroll.contentMargins(.top, 10).contentMargins(.vertical, 20)
+        let (hosted, document, _) = try frames(nested)
+        #expect(hosted.minY == 10)
+        #expect(document.height == 330)
+    }
+
+    @Test
+    @available(macOS 14.0, *)
+    func aNilLengthRestoresTheDefault() throws {
+        let nested = scroll.contentMargins(.top, nil).contentMargins(.vertical, 20)
+        #expect(try frames(nested).hosted.minY == 0)
+    }
+
+    @Test
+    @available(macOS 14.0, *)
+    func leadingIsOnTheRightInARightToLeftLayout() throws {
+        let content = scroll.contentMargins(.leading, 30).environment(\.layoutDirection, .rightToLeft)
+        let (hosted, document, scrollers) = try frames(content)
+        #expect(hosted.minX == 0)
+        #expect(hosted.maxX == document.width - 30)
+        #expect(scrollers.right == 30 && scrollers.left == 0)
+    }
+
+    @Test
+    @available(macOS 14.0, *)
+    func marginsAreAddedToTheIdealSize() throws {
+        let fixed = ScrollView { Color.red.frame(width: 50, height: 24) }
+            .contentMargins(.all, 5)
+            .fixedSize()
+        try withViewport(fixed) { viewport in
+            #expect(viewport.frame.size == CGSize(width: 60, height: 34))
+        }
+    }
+}
 #endif

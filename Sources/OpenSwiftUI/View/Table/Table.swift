@@ -13,12 +13,12 @@ public protocol TableRowContent<TableRowValue> {
     associatedtype TableRowBody: TableRowContent
 
     var tableRowBody: TableRowBody { get }
-    func _tableRows() -> [TableRowValue]
+    func _tableRows() -> [_TableRowDescription<TableRowValue>]
 }
 
 @available(OpenSwiftUI_v3_0, *)
 extension TableRowContent {
-    public func _tableRows() -> [TableRowValue] {
+    public func _tableRows() -> [_TableRowDescription<TableRowValue>] {
         guard let rows = tableRowBody as? any TableRowContent<TableRowValue> else { return [] }
         return rows._tableRows()
     }
@@ -45,17 +45,19 @@ extension TableForEachContent: TableRowContent {
     public typealias TableRowBody = Never
     public typealias TableRowValue = Data.Element
 
-    public func _tableRows() -> [Data.Element] { Array(data) }
+    public func _tableRows() -> [_TableRowDescription<Data.Element>] {
+        data.map { _TableRowDescription(value: $0) }
+    }
 }
 
 /// A table with aligned headers and cells, and optional selection or sorting controls.
 @available(OpenSwiftUI_v3_0, *)
 public nonisolated struct Table<Value, Rows: TableRowContent, Columns: TableColumnContent>: View
 where Value == Rows.TableRowValue, Value == Columns.TableRowValue {
-    private let rows: Rows
-    private let columns: Columns
-    private let selection: ListSelection<Value.ID>
-    private let sorting: TableSorting?
+    let rows: Rows
+    let columns: Columns
+    let selection: ListSelection<Value.ID>
+    let sorting: TableSorting?
 
     public init<Data: RandomAccessCollection>(
         _ data: Data,
@@ -112,9 +114,22 @@ where Value == Rows.TableRowValue, Value == Columns.TableRowValue {
         self.sorting = TableSorting(sortOrder)
     }
 
+    /// Creates a sortable, selectable table whose rows are built by `rows`.
+    public init<Sort: SortComparator>(
+        selection: Binding<Set<Value.ID>>,
+        sortOrder: Binding<[Sort]>,
+        @TableColumnBuilder<Value, Sort> columns: () -> Columns,
+        @TableRowBuilder<Value> rows: () -> Rows
+    ) where Columns.TableRowValue == Sort.Compared {
+        self.rows = rows()
+        self.columns = columns()
+        self.selection = .set(selection)
+        self.sorting = TableSorting(sortOrder)
+    }
+
     @MainActor
     public var body: some View {
-        TableContent(values: rows._tableRows(), columns: columns._tableColumns(),
+        TableContent(rows: rows._tableRows(), columns: columns._tableColumns(),
                      selection: selection, sorting: sorting)
     }
 }
@@ -157,7 +172,7 @@ private struct TableContent<Value: Identifiable>: View {
         let delta: CGFloat
     }
 
-    let values: [Value]
+    let rows: [_TableRowDescription<Value>]
     let columns: [_TableColumnDescription<Value>]
     let selection: ListSelection<Value.ID>
     let sorting: TableSorting?
@@ -168,8 +183,8 @@ private struct TableContent<Value: Identifiable>: View {
     @State private var resizedWidths: [Int: CGFloat] = [:]
     @GestureState private var drag: ColumnDrag? = nil
 
-    init(values: [Value], columns: [_TableColumnDescription<Value>], selection: ListSelection<Value.ID>, sorting: TableSorting?) {
-        self.values = values
+    init(rows: [_TableRowDescription<Value>], columns: [_TableColumnDescription<Value>], selection: ListSelection<Value.ID>, sorting: TableSorting?) {
+        self.rows = rows
         self.columns = columns
         self.selection = selection
         self.sorting = sorting
@@ -190,16 +205,18 @@ private struct TableContent<Value: Identifiable>: View {
                     }
                     .padding(.horizontal, appearance.horizontalInset)
                     Divider()
-                    List(selection: selection, content: ForEach(values) { row in
+                    List(selection: selection, content: ForEach(rows) { row in
                         HStack(spacing: 0) {
                             ForEach(columns.indices, id: \.self) { index in
                                 let column = columns[index]
-                                column.makeCell(row)
+                                column.makeCell(row.value)
                                     .frame(width: widths[index], alignment: column.alignment)
                                     .clipped()
                             }
                         }
-                        .tag(row.id)
+                        // GUESS: the hovered area is the row's cells, not any inset the list adds around them.
+                        .modifier(TableRowHover(action: row.onHover))
+                        .tag(row.value.id)
                     })
                     .environment(\.appKitListStyle, style == nil ? .automatic : AppKitListStyle(InsetListStyle()))
                     .environment(\.listAlternatesRows, appearance.alternatesRows)
@@ -259,6 +276,37 @@ private struct TableContent<Value: Identifiable>: View {
 
     private func logicalDelta(_ delta: CGFloat) -> CGFloat {
         layoutDirection == .rightToLeft ? -delta : delta
+    }
+}
+
+@available(OpenSwiftUI_v3_0, *)
+private struct TableRowHover: ViewModifier {
+    // A reference, so that noting the pointer does not invalidate the row.
+    private final class Pointer {
+        var isInside = false
+    }
+
+    let action: ((Bool) -> Void)?
+    @State private var pointer = Pointer()
+
+    func body(content: Content) -> some View {
+        // Only `onHover`, which has the same availability, can set an action.
+        if #available(OpenSwiftUI_v5_0, *), let action {
+            content.onContinuousHover { phase in
+                let isInside = phase != .ended
+                guard isInside != pointer.isInside else { return }
+                pointer.isInside = isInside
+                action(isInside)
+            }
+            // AppKit does not report an exit for a view that is taken away.
+            .onDisappear {
+                guard pointer.isInside else { return }
+                pointer.isInside = false
+                action(false)
+            }
+        } else {
+            content
+        }
     }
 }
 #endif

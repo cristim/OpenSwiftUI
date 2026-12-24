@@ -13,21 +13,7 @@ public import OpenQuartzCoreShims
 #if canImport(QuartzCore)
 import QuartzCore_Private
 #endif
-#if os(macOS)
-import AppKit
-#endif
 import OpenSwiftUI_SPI
-
-#if os(macOS)
-// Darling's AppKit has `current` read-only and a setter method; the macOS SDK has a settable property.
-private func setCurrentGraphicsContext(_ context: NSGraphicsContext?) {
-    #if OPENSWIFTUI_DARLING
-    NSGraphicsContext.setCurrent(context)
-    #else
-    NSGraphicsContext.current = context
-    #endif
-}
-#endif
 
 // MARK: - PlatformDrawable
 
@@ -120,12 +106,6 @@ public struct PlatformDrawableContent: @unchecked Sendable {
             #if canImport(Darwin)
             let cgContext = CoreGraphicsContext(cgContext: ctx)
             cgContext.push()
-            #if os(macOS)
-            // The bitmap context can have either vertical direction. Keep
-            // AppKit's flipped flag in sync with the actual CGContext so
-            // text layout and its glyph baseline use the same coordinates.
-            setCurrentGraphicsContext(NSGraphicsContext(cgContext: ctx, flipped: ctx.ctm.d < 0))
-            #endif
             callback(size)
             cgContext.pop()
             #else

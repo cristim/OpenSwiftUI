@@ -188,12 +188,60 @@ private func installObservationSlow<T>(
     )
 }
 
+// MARK: - ClientObservationAccesses
+
+/// Accesses to models of the standard Observation module, which only Darling follows, made by closures
+/// of the app that run before they can be registered.
+package struct ClientObservationAccesses {
+    fileprivate var list: Any?
+
+    package init() {}
+
+    package mutating func collect<T>(_ work: () -> T) -> T {
+        #if OPENSWIFTUI_DARLING_OBSERVATION
+        if #available(OpenSwiftUI_v5_0, *) {
+            let (value, accesses) = collectStandardObservation(work)
+            list = accesses
+            return value
+        }
+        #endif
+        return work()
+    }
+
+    package func install<V>(for attribute: Attribute<V>) {
+        #if OPENSWIFTUI_DARLING_OBSERVATION
+        if #available(OpenSwiftUI_v5_0, *) {
+            installStandardObservation(list, for: attribute.identifier)
+        }
+        #endif
+    }
+}
+
+private func withStandardClientObservation<T>(
+    after earlier: ClientObservationAccesses = .init(),
+    _ work: () -> T
+) -> T {
+    #if OPENSWIFTUI_DARLING_OBSERVATION
+    if #available(OpenSwiftUI_v5_0, *) {
+        return withStandardObservation(after: earlier.list, work)
+    }
+    #endif
+    return work()
+}
+
 // MARK: - Rule + Observation
 
 extension Rule {
     @inline(__always)
     package func withObservation<T>(do work: () throws -> T) rethrows -> T {
         try _withObservation(attribute: attribute, do: work)
+    }
+
+    /// Runs a closure of the app, which on Darling may read models of the standard Observation module.
+    package func withClientObservation<T>(do work: () -> T) -> T {
+        withStandardClientObservation {
+            withObservation(do: work)
+        }
     }
 
     package var observationInstaller: (ObservationTracking._AccessList) -> Void {
@@ -214,6 +262,16 @@ extension StatefulRule {
     @inline(__always)
     package func withObservation<T>(do work: () throws -> T) rethrows -> T {
         try _withObservation(attribute: attribute, do: work)
+    }
+
+    /// Like `Rule.withClientObservation`, also registering the `earlier` accesses of the same update.
+    package func withClientObservation<T>(
+        after earlier: ClientObservationAccesses = .init(),
+        do work: () -> T
+    ) -> T {
+        withStandardClientObservation(after: earlier) {
+            withObservation(do: work)
+        }
     }
 
     package var observationInstaller: (ObservationTracking._AccessList) -> Void {

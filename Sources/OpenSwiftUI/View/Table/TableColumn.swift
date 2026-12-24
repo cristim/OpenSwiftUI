@@ -174,6 +174,20 @@ extension TableColumn where Sort == KeyPathComparator<RowValue>, Label == Text {
 }
 
 @available(OpenSwiftUI_v3_0, *)
+extension TableColumn where Sort == KeyPathComparator<RowValue>, Label == Text {
+    /// Creates a sortable column that displays a string property as text.
+    public init(
+        _ titleKey: LocalizedStringKey,
+        value: KeyPath<RowValue, String>,
+        comparator: String.StandardComparator = .localizedStandard
+    ) where Content == Text {
+        self.init(label: Text(titleKey), comparator: KeyPathComparator(value, comparator: comparator)) {
+            Text(verbatim: $0[keyPath: value])
+        }
+    }
+}
+
+@available(OpenSwiftUI_v3_0, *)
 public struct _TableColumnDescription<Row> {
     let label: AnyView
     let makeCell: @MainActor (Row) -> AnyView
@@ -184,24 +198,30 @@ public struct _TableColumnDescription<Row> {
 
 /// An ordered tuple of columns produced by TableColumnBuilder.
 ///
-/// Apps build this value with builder code emitted into them, so `value` is the whole layout.
+/// Apps built for macOS create this value themselves from TableColumnBuilder's inlined `buildBlock`
+/// functions, so it holds only the tuple of columns, as SwiftUI's public module interface declares.
 @available(OpenSwiftUI_v3_0, *)
 @frozen
 public nonisolated struct TupleTableColumnContent<RowValue: Identifiable, Sort: SortComparator, T> {
+    public typealias TableRowValue = RowValue
+    public typealias TableColumnSortComparator = Sort
+
     public var value: T
 
     @inlinable
-    init(_ value: T, valueType: RowValue.Type, sortType: Sort.Type) {
+    internal init(_ value: T, valueType: RowValue.Type, sortType: Sort.Type) {
         self.value = value
     }
 }
 
+@available(*, unavailable)
+extension TupleTableColumnContent: Sendable {}
+
 @available(OpenSwiftUI_v3_0, *)
 extension TupleTableColumnContent: TableColumnContent {
     public typealias TableColumnBody = Never
-    public typealias TableRowValue = RowValue
-    public typealias TableColumnSortComparator = Sort
 
+    /// The columns of each element of the tuple, in order.
     @MainActor public func _tableColumns() -> [_TableColumnDescription<RowValue>] {
         Mirror(reflecting: value).children.flatMap { child -> [_TableColumnDescription<RowValue>] in
             guard let column = child.value as? any TableColumnContent else {

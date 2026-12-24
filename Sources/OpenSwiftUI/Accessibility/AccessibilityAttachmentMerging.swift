@@ -13,9 +13,15 @@ extension AccessibilityAttachment {
         result.label = outer.label ?? label
         result.hint = outer.hint ?? hint
         result.value = outer.value ?? value
+        result.textContentType = outer.textContentType ?? textContentType
         result.frame = outer.frame ?? frame
         let hasOuterDefault = outer.actions.contains { $0.name == nil }
         result.actions = outer.actions + actions.filter { $0.name != nil || !hasOuterDefault }
+        result.showMenu = outer.showMenu ?? showMenu
+        result.escape = outer.escape ?? escape
+        result.delete = outer.delete ?? delete
+        result.adjust = outer.adjust ?? adjust
+        result.focusRequests = outer.focusRequests + focusRequests
         return result
     }
 }

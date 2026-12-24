@@ -10,9 +10,9 @@ import Testing
 struct ListItemTintTests {
     @Test
     func factoriesAndTraitDefault() {
-        #expect(ListItemTint.fixed(.red).effect == .fixed(.red))
-        #expect(ListItemTint.preferred(.blue).effect == .preferred(.blue))
-        #expect(ListItemTint.monochrome.effect == .monochrome)
+        #expect(ListItemTint.fixed(.red).storage == .fixed(.red))
+        #expect(ListItemTint.preferred(.blue).storage == .preferred(.blue))
+        #expect(ListItemTint.monochrome.storage == .monochrome)
         #expect(ListItemTintTraitKey.defaultValue == nil)
     }
 
@@ -22,13 +22,13 @@ struct ListItemTintTests {
         let preferredModifier = try #require(
             preferred as? ModifiedContent<Text, _TraitWritingModifier<ListItemTintTraitKey>>
         )
-        #expect(preferredModifier.modifier.value?.effect == .preferred(.green))
+        #expect(preferredModifier.modifier.value?.storage == .preferred(.green))
 
         let colorView = Text("Row").listItemTint(.orange)
         let colorModifier = try #require(
             colorView as? ModifiedContent<Text, _TraitWritingModifier<ListItemTintTraitKey>>
         )
-        #expect(colorModifier.modifier.value?.effect == .fixed(.orange))
+        #expect(colorModifier.modifier.value?.storage == .fixed(.orange))
 
         let clearedView = Text("Row").listItemTint(nil as ListItemTint?)
         let clearedModifier = try #require(

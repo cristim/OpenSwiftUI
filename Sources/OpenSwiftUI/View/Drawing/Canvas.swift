@@ -71,14 +71,10 @@ private struct CanvasSurface: NSViewRepresentable {
         var configuration: Configuration?
 
         override var isFlipped: Bool { true }
-        #if OPENSWIFTUI_DARLING
         override var isOpaque: Bool {
             get { configuration?.isOpaque ?? false }
             set { configuration?.isOpaque = newValue }
         }
-        #else
-        override var isOpaque: Bool { configuration?.isOpaque ?? false }
-        #endif
 
         override func setFrameSize(_ newSize: NSSize) {
             super.setFrameSize(newSize)

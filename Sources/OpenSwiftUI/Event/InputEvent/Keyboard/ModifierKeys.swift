@@ -33,7 +33,7 @@ private struct ModifierKeysObserver: NSViewRepresentable {
     }
 
     func makeNSView(context: Context) -> NSView {
-        let view = NSView(frame: .zero)
+        let view = ObserverView(frame: .zero)
         context.coordinator.view = view
         context.coordinator.configure(self)
         return view
@@ -45,6 +45,11 @@ private struct ModifierKeysObserver: NSViewRepresentable {
 
     static func dismantleNSView(_ view: NSView, coordinator: Coordinator) {
         coordinator.stop()
+    }
+
+    /// Invisible, so it must not be hit.
+    private final class ObserverView: NSView {
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
     }
 
     final class Coordinator {

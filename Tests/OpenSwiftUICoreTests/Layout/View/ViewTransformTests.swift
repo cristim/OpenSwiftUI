@@ -8,7 +8,28 @@ import OpenCoreGraphicsShims
 import OpenSwiftUICore
 import Testing
 
+private final class SpaceName: Hashable, @unchecked Sendable {
+    static func == (lhs: SpaceName, rhs: SpaceName) -> Bool { lhs === rhs }
+    func hash(into hasher: inout Hasher) { hasher.combine(ObjectIdentifier(self)) }
+}
+
 struct ViewTransformTests {
+    @Test
+    func readingATransformReleasesItsElements() {
+        weak var name: SpaceName?
+        func read() {
+            let space = SpaceName()
+            name = space
+            var transform = ViewTransform()
+            transform.appendCoordinateSpace(name: AnyHashable(space))
+            var count = 0
+            transform.forEach { _, _ in count += 1 }
+            #expect(count == 1)
+        }
+        read()
+        #expect(name == nil)
+    }
+
     @Test
     func conversion() {
         #expect(MemoryLayout<CoordinateSpace>.size == 0x29)
@@ -81,6 +102,16 @@ struct ViewTransformTests {
             .sizedSpace(.id(space), size: CGSize(width: 100, height: 200)),
             .translation(CGSize(width: 3, height: 4)),
         ])
+    }
+
+    @Test
+    func aPositionAloneConvertsBothWays() {
+        let transform = ViewTransform().withPosition(CGPoint(x: 110, y: 30))
+        var points = [CGPoint(x: 1, y: 2)]
+        transform.convert(.spaceToSpace(.local, .global), points: &points)
+        #expect(points == [CGPoint(x: 111, y: 32)])
+        transform.convert(.spaceToSpace(.global, .local), points: &points)
+        #expect(points == [CGPoint(x: 1, y: 2)])
     }
 
     @Test

@@ -38,6 +38,35 @@ extension View {
         attaching(AccessibilityAttachment(value: .localized(valueKey)))
     }
 
+    @_disfavoredOverload
+    nonisolated public func accessibilityValue<S: StringProtocol>(
+        _ value: S
+    ) -> ModifiedContent<Self, AccessibilityAttachmentModifier> {
+        attaching(AccessibilityAttachment(value: .verbatim(String(value))))
+    }
+}
+
+@available(OpenSwiftUI_v3_0, *)
+extension View {
+    /// Sets whether VoiceOver always speaks the punctuation in the text of this view.
+    nonisolated public func speechAlwaysIncludesPunctuation(_ value: Bool = true) -> some View {
+        environment(\.speechAlwaysIncludesPunctuation, value)
+    }
+
+    /// Sets the kind of text that this accessibility element holds.
+    nonisolated public func accessibilityTextContentType(
+        _ value: AccessibilityTextContentType
+    ) -> ModifiedContent<Self, AccessibilityAttachmentModifier> {
+        attaching(AccessibilityAttachment(textContentType: value))
+    }
+}
+
+@available(OpenSwiftUI_v3_0, *)
+extension ModifiedContent where Modifier == AccessibilityAttachmentModifier {
+    /// Sets the kind of text that this accessibility element holds.
+    nonisolated public func accessibilityTextContentType(_ textContentType: AccessibilityTextContentType) -> Self {
+        updatingAttachment { $0.textContentType = textContentType }
+    }
 }
 
 @available(OpenSwiftUI_v1_0, *)

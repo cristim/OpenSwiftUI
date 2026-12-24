@@ -208,6 +208,8 @@ struct PlatformViewChild<Content: PlatformViewRepresentable>: StatefulRule {
     var coordinator: Content.Coordinator?
     var platformView: PlatformViewHost<Content>?
     var resetSeed: UInt32
+    // Every update registers anew for this attribute, so each of them takes over what making the view read.
+    private var makeAccesses = ClientObservationAccesses()
     let tracker: PropertyList.Tracker
 
     init(
@@ -322,25 +324,29 @@ struct PlatformViewChild<Content: PlatformViewRepresentable>: StatefulRule {
                     environmentStorage: .eager(env)
                 )
                 let host = ViewGraph.viewRendererHost
-                platformView = withObservation {
-                    Graph.withoutUpdate {
-                        context.values.asCurrent {
-                            PlatformViewHost(
-                                view.makeViewProvider(context: context),
-                                host: host,
-                                environment: env.removingTracker(),
-                                viewPhase: phase,
-                                importer: importer
-                            )
+                var accesses = ClientObservationAccesses()
+                platformView = accesses.collect {
+                    withObservation {
+                        Graph.withoutUpdate {
+                            context.values.asCurrent {
+                                PlatformViewHost(
+                                    view.makeViewProvider(context: context),
+                                    host: host,
+                                    environment: env.removingTracker(),
+                                    viewPhase: phase,
+                                    importer: importer
+                                )
+                            }
                         }
                     }
                 }
+                makeAccesses = accesses
             }
             guard changed else {
                 return
             }
             let host = ViewGraph.viewRendererHost
-            withObservation {
+            withClientObservation(after: makeAccesses) {
                 Graph.withoutUpdate {
                     guard let provider = representedViewProvider else {
                         return
@@ -395,6 +401,7 @@ extension PlatformViewChild: ObservedAttribute {
     private mutating func reset() {
         coordinator = nil
         platformView = nil
+        makeAccesses = .init()
     }
 }
 
@@ -572,9 +579,57 @@ struct ViewLeafView<Content>: PrimitiveView, UnaryView where Content: PlatformVi
                 )
             )
         }
+        #if os(macOS)
+        // Before unified hit testing, AppKit hit tests walk the responders, so a
+        // new one would change what they find.
+        if inputs.preferences.requiresViewResponders, UnifiedHitTestingFeature.isEnabled {
+            outputs.preferences.viewResponders = Attribute(
+                PlatformViewResponderFilter(
+                    view: view.value,
+                    size: inputs.animatedSize(),
+                    position: inputs.animatedPosition(),
+                    transform: inputs.transform,
+                    responder: PlatformViewResponder()
+                )
+            )
+        }
+        #endif
         return outputs
     }
 }
+
+// MARK: - PlatformViewResponderFilter
+
+#if os(macOS)
+private struct PlatformViewResponderFilter<Content>: StatefulRule where Content: PlatformViewRepresentable {
+    @Attribute var view: ViewLeafView<Content>
+    @Attribute var size: ViewSize
+    @Attribute var position: ViewOrigin
+    @Attribute var transform: ViewTransform
+    let responder: PlatformViewResponder
+
+    typealias Value = [ViewResponder]
+
+    mutating func updateValue() {
+        let (view, viewChanged) = $view.changedValue()
+        if viewChanged {
+            responder.hostView = view.platformView
+            responder.representedView = Content.platformView(for: view.representedViewProvider)
+            view.platformView.responder = responder
+        }
+        responder.helper.update(
+            data: (TrivialContentResponder(), false),
+            size: $size.changedValue(),
+            position: $position.changedValue(),
+            transform: $transform.changedValue(),
+            parent: responder
+        )
+        if !hasValue {
+            value = [responder]
+        }
+    }
+}
+#endif
 
 // MARK: - ViewLeafView + PlatformViewFactory
 

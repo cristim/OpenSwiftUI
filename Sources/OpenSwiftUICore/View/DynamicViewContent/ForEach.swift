@@ -474,9 +474,12 @@ private class ForEachState<Data, ID, Content> where Data: RandomAccessCollection
             childInputs.base.copyCaches()
             childInputs.implicitID = 0
             childInputs.options.formUnion(.canTransition)
-            let (content, accessList) = _withObservation {
-                let forEach = view!
-                return forEach.content(forEach.data[index])
+            var clientAccesses = ClientObservationAccesses()
+            let (content, accessList) = clientAccesses.collect {
+                _withObservation {
+                    let forEach = view!
+                    return forEach.content(forEach.data[index])
+                }
             }
             var childList: Attribute<any ViewList>?
             let childOutputs = subgraph.apply {
@@ -492,6 +495,7 @@ private class ForEachState<Data, ID, Content> where Data: RandomAccessCollection
                     accessLists: accessList.map { [$0] } ?? [],
                     attribute: child
                 )
+                clientAccesses.install(for: child)
                 var outputs = Content.makeDebuggableViewList(
                     view: .init(child),
                     inputs: childInputs
@@ -1468,7 +1472,7 @@ private struct ForEachChild<Data, ID, Content>: StatefulRule, CustomStringConver
               item.seed == state.seed else {
             return
         }
-        value = withObservation {
+        value = withClientObservation {
             let forEach = state.view!
             return forEach.content(forEach.data[item.index])
         }
@@ -1621,6 +1625,34 @@ extension ForEach where Content: View {
             idGenerator: .keyPath(id),
             content: content
         )
+    }
+}
+
+// MARK: - ForEach + create
+
+// Factories that do not require the content to be a view, for the other kinds of content a `ForEach` can produce.
+
+@available(OpenSwiftUI_v1_0, *)
+extension ForEach where ID == Data.Element.ID, Data.Element: Identifiable {
+    public static func create(
+        _ data: Data,
+        content: @escaping (Data.Element) -> Content
+    ) -> ForEach<Data, ID, Content> {
+        ForEach(data, idGenerator: .keyPath(\.id), content: content)
+    }
+}
+
+@available(OpenSwiftUI_v1_0, *)
+extension ForEach {
+    // The exported name is that of an unconstrained extension outside the module that declares `ForEach`,
+    // which the compiler cannot produce here, where both are one module.
+    @_silgen_name("$s7SwiftUI7ForEachVAAE6create_2id7contentACyxq_q0_Gx_s7KeyPathCy7ElementQzq_Gq0_AKctFZ")
+    public static func create(
+        _ data: Data,
+        id: KeyPath<Data.Element, ID>,
+        content: @escaping (Data.Element) -> Content
+    ) -> ForEach<Data, ID, Content> {
+        ForEach(data, idGenerator: .keyPath(id), content: content)
     }
 }
 

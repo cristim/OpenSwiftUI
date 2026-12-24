@@ -16,30 +16,10 @@ public protocol ButtonStyle {
 
 extension View {
     nonisolated public func buttonStyle<S>(_ style: S) -> some View where S: ButtonStyle {
-        self
+        buttonStyle(PressableButtonStyle(style: style))
     }
 
-    @ViewBuilder
     nonisolated public func buttonStyle<S>(_ style: S) -> some View where S: PrimitiveButtonStyle {
-        if #available(OpenSwiftUI_v3_0, *), style is BorderedButtonStyle || isAccessoryBarStyle(style) {
-            environment(\.borderedButtonProminence, false)
-                .environment(\.usesLinkButtonStyle, false)
-        } else if #available(OpenSwiftUI_v3_0, *), style is BorderedProminentButtonStyle {
-            environment(\.borderedButtonProminence, true)
-                .environment(\.usesLinkButtonStyle, false)
-        } else if style is LinkButtonStyle {
-            environment(\.usesLinkButtonStyle, true)
-        } else {
-            self
-        }
+        transformEnvironment(\.buttonStyles) { $0.append(style) }
     }
-}
-
-private func isAccessoryBarStyle<S>(_ style: S) -> Bool {
-    #if os(macOS)
-    if #available(OpenSwiftUI_v5_0, *) {
-        return style is AccessoryBarButtonStyle
-    }
-    #endif
-    return false
 }

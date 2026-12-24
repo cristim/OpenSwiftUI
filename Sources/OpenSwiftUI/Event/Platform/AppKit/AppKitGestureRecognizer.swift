@@ -19,6 +19,7 @@ class AppKitGestureRecognizer: NSGestureRecognizer {
     private var lastInheritedPhase: _GestureInputs.InheritedPhase?
     private var lastState: State?
     private var mouseSeed: Int = 0
+    private var platformViewOwnsMouse = false
     private var magnifySeed: Int = 0
     private var accumulatedMagnification: CGFloat = 1
     private var rotateSeed: Int = 0
@@ -35,6 +36,25 @@ class AppKitGestureRecognizer: NSGestureRecognizer {
     @available(*, unavailable)
     required init?(coder: NSCoder) {
         fatalError("init(coder:) is not supported")
+    }
+
+    // Only the hosting views' recognizers: they have no action, so cancelling them calls none of the app's.
+    static func recognizers(of view: NSView) -> [NSGestureRecognizer] {
+        view.gestureRecognizers.filter { $0 is AppKitGestureRecognizer }
+    }
+
+    static func recognizers(under view: NSView) -> [NSGestureRecognizer] {
+        recognizers(of: view) + view.subviews.flatMap { recognizers(under: $0) }
+    }
+
+    /// Ends the press in recognizers whose release went elsewhere.
+    static func forgetPress(in recognizers: [NSGestureRecognizer]) {
+        // Disabling cancels a recognizer that began; one still possible only forgets the press when it is reset.
+        for recognizer in recognizers {
+            recognizer.isEnabled = false
+            recognizer.isEnabled = true
+            recognizer.reset()
+        }
     }
 
     private func sendInheritedPhase(_ phase: _GestureInputs.InheritedPhase) {
@@ -90,7 +110,21 @@ class AppKitGestureRecognizer: NSGestureRecognizer {
         return location
     }
 
+    private func isOwnedByPlatformView(_ event: NSEvent) -> Bool {
+        guard let host = view as? any HitTestingLeafPlatformView else { return false }
+        let point = globalLocation(of: event)
+        return Update.perform {
+            let hit = host.responderForHitTesting?.hitTest(globalPoint: point, radius: 1)
+            return (hit as? NSViewResponder)?.keepsMouseEvents(globalPoint: point) ?? false
+        }
+    }
+
     override func mouseDown(with event: NSEvent) {
+        takenMouseDown = nil
+        // Binding a gesture latches the mouse to the hosting view, and a drag or
+        // release without its press must not bind one either.
+        platformViewOwnsMouse = isOwnedByPlatformView(event)
+        guard !platformViewOwnsMouse else { return }
         let isTaken = sendMouseEvent(event, phase: .began, button: .primary)
         takenMouseDown = isTaken ? event : nil
         if isTaken, let view {
@@ -99,10 +133,12 @@ class AppKitGestureRecognizer: NSGestureRecognizer {
     }
 
     override func mouseDragged(with event: NSEvent) {
+        guard !platformViewOwnsMouse else { return }
         _ = sendMouseEvent(event, phase: .active, button: .primary)
     }
 
     override func mouseUp(with event: NSEvent) {
+        guard !platformViewOwnsMouse else { return }
         _ = sendMouseEvent(event, phase: .ended, button: .primary)
     }
 
