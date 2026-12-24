@@ -30,6 +30,20 @@ public struct Picker<Label: View, SelectionValue: Hashable, Content: View> {
     }
 }
 
+@available(OpenSwiftUI_v6_0, *)
+extension Picker {
+    nonisolated public init<C: PickerContent, F: View>(
+        selection: Binding<SelectionValue>,
+        @PickerBuilder<SelectionValue> content: () -> C,
+        @ViewBuilder label: () -> Label,
+        @ViewBuilder footer: () -> F
+    ) where Content == PickerBuilder<SelectionValue>.ContentWithFooter<C, F> {
+        self.selection = selection
+        self.content = PickerBuilder.ContentWithFooter(content: content(), footer: footer())
+        self.label = label()
+    }
+}
+
 @available(OpenSwiftUI_v1_0, *)
 extension Picker: View {
     public var body: some View {
@@ -88,4 +102,27 @@ extension ResolvedPicker: View {
     var body: some View {
         style.makePicker(selection: selection, label: AnyView(label), children: children)
     }
+}
+
+@available(OpenSwiftUI_v6_0, *)
+extension PickerBuilder {
+    /// The options of a picker followed by a footer.
+    public struct ContentWithFooter<Content: PickerContent, Footer: View>: View {
+        private let content: Content
+        private let footer: Footer
+
+        nonisolated init(content: Content, footer: Footer) {
+            self.content = content
+            self.footer = footer
+        }
+
+        public var body: some View {
+            content._identifiedView
+            footer._trait(PickerFooterTraitKey.self, true)
+        }
+    }
+}
+
+struct PickerFooterTraitKey: _ViewTraitKey {
+    static var defaultValue: Bool { false }
 }
