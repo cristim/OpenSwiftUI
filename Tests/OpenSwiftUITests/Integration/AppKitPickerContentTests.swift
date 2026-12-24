@@ -78,6 +78,14 @@ private struct Fixture<Content: View> {
         return frames
     }
 
+    /// The number of every probe, with repeats, from the smallest.
+    var ids: [Int] {
+        func ids(_ view: NSView) -> [Int] {
+            ((view as? ProbeView).map { [$0.id] } ?? []) + view.subviews.flatMap(ids)
+        }
+        return ids(host).sorted()
+    }
+
     func click(_ point: CGPoint) throws {
         host.updateViewGraph { $0.instantiateIfNeeded() }
         let recognizer = try #require(host.gestureRecognizers.first as? AppKitGestureRecognizer)
@@ -149,16 +157,11 @@ struct AppKitPickerContentTests {
     }
 
     @Test
-    func theFooterCannotBeChosen() throws {
-        try Semantics.v6.test {
-            let selection = Selection()
-            let fixture = Fixture(picker(selection.binding).pickerStyle(.radioGroup))
-            defer { fixture.window.close() }
-            let footer = try #require(fixture.frames[9])
-            // Where the radio button of an option would be.
-            try fixture.click(CGPoint(x: footer.minX - 13, y: footer.midY))
-            #expect(selection.value == 1)
-        }
+    func theFooterIsNotAnOption() {
+        let fixture = Fixture(picker(.constant(1)).pickerStyle(.radioGroup))
+        defer { fixture.window.close() }
+        // As an option it would be shown twice.
+        #expect(fixture.ids == [1, 2, 3, 4, 5, 9])
     }
 
     @Test
@@ -169,7 +172,8 @@ struct AppKitPickerContentTests {
             let shown = try #require(fixture.frames[1])
             // The arrow right of the selected option, clear of the probe's own view.
             try fixture.click(CGPoint(x: shown.maxX + 14, y: shown.midY))
-            #expect(fixture.frames.keys.sorted() == [1, 2, 3, 4, 5, 9])
+            // The selected option is shown in the button and in the menu.
+            #expect(fixture.ids == [1, 1, 2, 3, 4, 5, 9])
         }
     }
 
