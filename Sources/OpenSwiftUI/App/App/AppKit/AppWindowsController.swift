@@ -34,6 +34,7 @@ final class AppWindowsController {
         let sceneStorageKey: String?
         let closeObserver: any NSObjectProtocol
         let host: any NSView & ViewRendererHost
+        let sceneBridge: SceneBridge
         var focusedSeed = VersionSeed.empty
         var focusedValues = FocusedValues()
     }
@@ -129,9 +130,15 @@ final class AppWindowsController {
             ? SceneStorageStore.key(for: item.id, in: graph.rootSceneList?.items ?? [])
             : nil
         let sceneStorageValues = sceneStorageStore.values(forKey: sceneStorageKey)
+        let sceneBridge = SceneBridge()
         let rootView = item.value.view
             .environment(\.presentedWindowValue, presentedValue)
-            .rootEnvironment(sceneStorageValues: sceneStorageValues, sceneID: item.id)
+            .rootEnvironment(
+                sceneBridge: sceneBridge,
+                sceneStorageValues: sceneStorageValues,
+                scenePhase: .active,
+                sceneID: item.id
+            )
             .frame(maxWidth: maximumFrameLength, maxHeight: maximumFrameLength)
         let hostingController = NSHostingController(rootView: rootView)
         hostingController.sizingOptions = sizingOptions
@@ -148,6 +155,7 @@ final class AppWindowsController {
         guard let window = windowController.window as? SceneWindow else {
             preconditionFailure("loadWindow() made no window")
         }
+        sceneBridge.window = window
         let sceneID = item.id
         window.mayClose = { [weak self] in
             self?.mayCloseWindow(of: sceneID) ?? true
@@ -182,7 +190,8 @@ final class AppWindowsController {
             sceneStorageValues: sceneStorageValues,
             sceneStorageKey: sceneStorageKey,
             closeObserver: closeObserver,
-            host: hostingController.host
+            host: hostingController.host,
+            sceneBridge: sceneBridge
         ))
         windowController.showWindow(nil)
     }
