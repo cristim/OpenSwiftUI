@@ -363,13 +363,14 @@ package struct PropertyList: CustomStringConvertible {
             let pointer = tuple.address(as: Element.self)
             var current: Element! = otherElements
             for index in 0 ..< copyCount {
-                pointer[index] = current
+                (pointer + index).initialize(to: current)
                 current = current.after
             }
             for index in 0 ..< copyCount {
                 let element = pointer[copyCount - index - 1]
                 elements = element.copy(before: element.before, after: elements)
             }
+            pointer.deinitialize(count: copyCount)
         }
     }
 
@@ -450,11 +451,11 @@ private func findValueWithSecondaryLookup<Lookup>(
     repeat {
         let skipFilter = currentElement.skipFilter
         guard skipFilter.mayContain(filter) || skipFilter.mayContain(secondaryFilter) else {
-            if currentElement.skip != nil {
-                continue
-            } else {
+            guard let skip = currentElement.skip else {
                 return nil
             }
+            currentElement = skip.takeUnretainedValue()
+            continue
         }
         if let before = currentElement.before {
             let result = findValueWithSecondaryLookup(

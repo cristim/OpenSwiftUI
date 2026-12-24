@@ -286,7 +286,9 @@ where Content: PlatformViewRepresentable {
         guard let viewController = representedViewProvider as? PlatformViewController else {
             return
         }
-        guard let view = viewController.view else {
+        // Nullable in Darling's headers only.
+        let controllerView: NSView? = viewController.view
+        guard let view = controllerView else {
             return
         }
         guard view.superview != newSuperview else {

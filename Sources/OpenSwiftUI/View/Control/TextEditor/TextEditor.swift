@@ -40,7 +40,7 @@ private struct AppKitTextEditor: NSViewRepresentable {
         textView.isSelectable = true
         textView.isRichText = false
         textView.allowsUndo = true
-        textView.setDelegate(context.coordinator)
+        Self.connect(textView, to: context.coordinator)
         if textView.string != text { textView.string = text }
         return scrollView
     }
@@ -58,7 +58,17 @@ private struct AppKitTextEditor: NSViewRepresentable {
     }
 
     static func dismantleNSView(_ scrollView: NSScrollView, coordinator: Coordinator) {
-        (scrollView.documentView as? NSTextView)?.setDelegate(nil)
+        guard let textView = scrollView.documentView as? NSTextView else { return }
+        connect(textView, to: nil)
+    }
+
+    // Darling declares the delegate as a pair of methods, macOS as a property.
+    private static func connect(_ textView: NSTextView, to coordinator: Coordinator?) {
+        #if OPENSWIFTUI_DARLING
+        textView.setDelegate(coordinator)
+        #else
+        textView.delegate = coordinator
+        #endif
     }
 
     func makeCoordinator() -> Coordinator {
@@ -73,11 +83,25 @@ private struct AppKitTextEditor: NSViewRepresentable {
         }
 
         // The Darling SDK imports AppKit's informal delegate categories as
-        // methods on NSObject, so this change notification is an override.
+        // methods on NSObject, so this change notification is an override there.
+        #if OPENSWIFTUI_DARLING
         override func textDidChange(_ notification: Notification) {
+            didChange(notification)
+        }
+        #else
+        @objc func textDidChange(_ notification: Notification) {
+            didChange(notification)
+        }
+        #endif
+
+        private func didChange(_ notification: Notification) {
             guard let textView = notification.object as? NSTextView else { return }
             if textView.string != text.wrappedValue { text.wrappedValue = textView.string }
         }
     }
 }
+
+#if !OPENSWIFTUI_DARLING
+extension AppKitTextEditor.Coordinator: NSTextViewDelegate {}
+#endif
 #endif

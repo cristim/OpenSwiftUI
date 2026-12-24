@@ -12,6 +12,63 @@ package import OpenRenderBoxShims
 import OpenSwiftUI_SPI
 public import OpenCoreGraphicsShims
 
+#if OPENSWIFTUI_DARLING
+// Darling's CoreGraphics has these only as C functions; the names are the macOS SDK's.
+private extension CGPath {
+    func copy(dashingWithPhase phase: CGFloat, lengths: [CGFloat]) -> CGPath? {
+        lengths.withUnsafeBufferPointer { CGPathCreateCopyByDashingPath(self, nil, phase, $0.baseAddress, $0.count) }
+    }
+
+    func copy(strokingWithWidth width: CGFloat, lineCap: CGLineCap, lineJoin: CGLineJoin, miterLimit: CGFloat) -> CGPath? {
+        CGPathCreateCopyByStrokingPath(self, nil, width, lineCap, lineJoin, miterLimit)
+    }
+
+    var currentPoint: CGPoint { CGPathGetCurrentPoint(self) }
+}
+#elseif !canImport(CoreGraphics)
+// OpenCoreGraphics has no arcs, dashes, strokes or path composition.
+private extension CGPath {
+    func addPath(_: CGPath, transform _: CGAffineTransform = .identity) { _openSwiftUIPlatformUnimplementedFailure() }
+    func addRect(_: CGRect, transform _: CGAffineTransform) { _openSwiftUIPlatformUnimplementedFailure() }
+    func addEllipse(in _: CGRect, transform _: CGAffineTransform) { _openSwiftUIPlatformUnimplementedFailure() }
+    func addRects(_: [CGRect], transform _: CGAffineTransform) { _openSwiftUIPlatformUnimplementedFailure() }
+    func addLines(between _: [CGPoint]) { _openSwiftUIPlatformUnimplementedFailure() }
+
+    func addRoundedRect(in _: CGRect, cornerWidth _: CGFloat, cornerHeight _: CGFloat, transform _: CGAffineTransform) {
+        _openSwiftUIPlatformUnimplementedFailure()
+    }
+
+    func addRelativeArc(
+        center _: CGPoint, radius _: CGFloat, startAngle _: CGFloat, delta _: CGFloat, transform _: CGAffineTransform
+    ) {
+        _openSwiftUIPlatformUnimplementedFailure()
+    }
+
+    func addArc(
+        center _: CGPoint, radius _: CGFloat, startAngle _: CGFloat, endAngle _: CGFloat, clockwise _: Bool,
+        transform _: CGAffineTransform
+    ) {
+        _openSwiftUIPlatformUnimplementedFailure()
+    }
+
+    func addArc(tangent1End _: CGPoint, tangent2End _: CGPoint, radius _: CGFloat, transform _: CGAffineTransform = .identity) {
+        _openSwiftUIPlatformUnimplementedFailure()
+    }
+
+    func copy(dashingWithPhase _: CGFloat, lengths _: [CGFloat]) -> CGPath? {
+        _openSwiftUIPlatformUnimplementedFailure()
+    }
+
+    func copy(strokingWithWidth _: CGFloat, lineCap _: CGLineCap, lineJoin _: CGLineJoin, miterLimit _: CGFloat) -> CGPath? {
+        _openSwiftUIPlatformUnimplementedFailure()
+    }
+
+    var currentPoint: CGPoint {
+        _openSwiftUIPlatformUnimplementedFailure()
+    }
+}
+#endif
+
 // MARK: - Path [WIP]
 
 /// The outline of a 2D shape.
@@ -613,8 +670,11 @@ public struct Path: Equatable, LosslessStringConvertible, @unchecked Sendable {
     /// Calls `body` with each element in the path.
     public func forEach(_ body: (Path.Element) -> Void) {
         guard !isEmpty else { return }
+        #if canImport(CoreGraphics)
         cgPath.applyWithBlock { element in
-            guard let points = element.pointee.points else {
+            // Optional in Darling's headers only.
+            let elementPoints: UnsafeMutablePointer<CGPoint>? = element.pointee.points
+            guard let points = elementPoints else {
                 if element.pointee.type == .closeSubpath { body(.closeSubpath) }
                 return
             }
@@ -633,6 +693,9 @@ public struct Path: Equatable, LosslessStringConvertible, @unchecked Sendable {
                 break
             }
         }
+        #else
+        _openSwiftUIPlatformUnimplementedFailure()
+        #endif
     }
 
     /// Returns a stroked copy of the path using `style` to define how the
@@ -640,17 +703,15 @@ public struct Path: Equatable, LosslessStringConvertible, @unchecked Sendable {
     public func strokedPath(_ style: StrokeStyle) -> Path {
         guard !isEmpty else { return Path() }
         var source = cgPath
-        if !style.dash.isEmpty,
-           let dashed = style.dash.withUnsafeBufferPointer({
-               CGPathCreateCopyByDashingPath(source, nil, style.dashPhase, $0.baseAddress, $0.count)
-           }) {
-            source = dashed
+        // The copies are optional in the Darling helpers above and not in the macOS SDK.
+        if !style.dash.isEmpty {
+            let dashed: CGPath? = source.copy(dashingWithPhase: style.dashPhase, lengths: style.dash)
+            source = dashed ?? source
         }
-        guard let stroked = CGPathCreateCopyByStrokingPath(
-            source, nil, style.lineWidth, style.lineCap, style.lineJoin, style.miterLimit
-        ) else {
-            return Path()
-        }
+        let stroked: CGPath? = source.copy(
+            strokingWithWidth: style.lineWidth, lineCap: style.lineCap, lineJoin: style.lineJoin, miterLimit: style.miterLimit
+        )
+        guard let stroked else { return Path() }
         return Path(stroked)
     }
 
@@ -854,11 +915,13 @@ extension Path {
         (topLeading, bottomLeading) = fit(topLeading, bottomLeading, rect.height)
         let path = CGMutablePath()
         path.move(to: CGPoint(x: rect.minX + topLeading, y: rect.minY))
-        var identity = CGAffineTransform.identity
-        CGPathAddArcToPoint(path, &identity, rect.maxX, rect.minY, rect.maxX, rect.minY + topTrailing, topTrailing)
-        CGPathAddArcToPoint(path, &identity, rect.maxX, rect.maxY, rect.maxX - bottomTrailing, rect.maxY, bottomTrailing)
-        CGPathAddArcToPoint(path, &identity, rect.minX, rect.maxY, rect.minX, rect.maxY - bottomLeading, bottomLeading)
-        CGPathAddArcToPoint(path, &identity, rect.minX, rect.minY, rect.minX + topLeading, rect.minY, topLeading)
+        func corner(_ x: CGFloat, _ y: CGFloat, _ toX: CGFloat, _ toY: CGFloat, _ radius: CGFloat) {
+            path.addArc(tangent1End: CGPoint(x: x, y: y), tangent2End: CGPoint(x: toX, y: toY), radius: radius)
+        }
+        corner(rect.maxX, rect.minY, rect.maxX, rect.minY + topTrailing, topTrailing)
+        corner(rect.maxX, rect.maxY, rect.maxX - bottomTrailing, rect.maxY, bottomTrailing)
+        corner(rect.minX, rect.maxY, rect.minX, rect.maxY - bottomLeading, bottomLeading)
+        corner(rect.minX, rect.minY, rect.minX + topLeading, rect.minY, topLeading)
         path.closeSubpath()
         return path
     }
@@ -890,8 +953,9 @@ extension Path {
         transform: CGAffineTransform = .identity
     ) {
         editCGPath { path in
-            var transform = transform
-            CGPathAddRelativeArc(path, &transform, center.x, center.y, radius, startAngle.radians, delta.radians)
+            path.addRelativeArc(
+                center: center, radius: radius, startAngle: startAngle.radians, delta: delta.radians, transform: transform
+            )
         }
     }
 
@@ -904,8 +968,10 @@ extension Path {
         transform: CGAffineTransform = .identity
     ) {
         editCGPath { path in
-            var transform = transform
-            CGPathAddArc(path, &transform, center.x, center.y, radius, startAngle.radians, endAngle.radians, clockwise)
+            path.addArc(
+                center: center, radius: radius, startAngle: startAngle.radians, endAngle: endAngle.radians,
+                clockwise: clockwise, transform: transform
+            )
         }
     }
 
@@ -915,10 +981,7 @@ extension Path {
         radius: CGFloat,
         transform: CGAffineTransform = .identity
     ) {
-        editCGPath { path in
-            var transform = transform
-            CGPathAddArcToPoint(path, &transform, tangent1End.x, tangent1End.y, tangent2End.x, tangent2End.y, radius)
-        }
+        editCGPath { $0.addArc(tangent1End: tangent1End, tangent2End: tangent2End, radius: radius, transform: transform) }
     }
 
     public mutating func addPath(
@@ -932,7 +995,7 @@ extension Path {
     public var currentPoint: CGPoint? {
         get {
             guard !isEmpty else { return nil }
-            return CGPathGetCurrentPoint(cgPath)
+            return cgPath.currentPoint
         }
     }
 

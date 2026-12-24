@@ -70,7 +70,7 @@ private struct AppKitSecureField: NSViewRepresentable {
     func makeNSView(context: Context) -> FocusSecureTextField {
         let view = FocusSecureTextField()
         context.coordinator.focus = view.focus
-        view.setDelegate(context.coordinator)
+        view.connect(context.coordinator)
         view.target = context.coordinator
         view.action = #selector(Coordinator.submit(_:))
         (view.cell as? NSTextFieldCell)?.sendsActionOnEndEditing = false
@@ -93,7 +93,7 @@ private struct AppKitSecureField: NSViewRepresentable {
 
     static func dismantleNSView(_ view: FocusSecureTextField, coordinator: Coordinator) {
         view.target = nil
-        view.setDelegate(nil)
+        view.connect(nil)
         view.focus.configure(nil)
     }
 
@@ -103,6 +103,15 @@ private struct AppKitSecureField: NSViewRepresentable {
 
     final class FocusSecureTextField: NSSecureTextField {
         lazy var focus = AppKitFocusBinding(view: self)
+
+        // Darling declares the delegate as a pair of methods, macOS as a property.
+        func connect(_ coordinator: Coordinator?) {
+            #if OPENSWIFTUI_DARLING
+            setDelegate(coordinator)
+            #else
+            delegate = coordinator
+            #endif
+        }
 
         override func doCommand(by selector: Selector) {
             if !focus.handleExitCommand(selector) {
@@ -140,12 +149,31 @@ private struct AppKitSecureField: NSViewRepresentable {
             self.onSubmit = onSubmit
         }
 
+        // Darling declares these notifications on NSObject, macOS in NSTextFieldDelegate.
+        #if OPENSWIFTUI_DARLING
         @objc override func controlTextDidChange(_ notification: Notification) {
-            if let field = notification.object as? NSTextField { updateText(from: field) }
+            didChange(notification)
         }
 
         @objc override func controlTextDidEndEditing(_ notification: Notification) {
+            didEndEditing(notification)
+        }
+        #else
+        @objc func controlTextDidChange(_ notification: Notification) {
+            didChange(notification)
+        }
+
+        @objc func controlTextDidEndEditing(_ notification: Notification) {
+            didEndEditing(notification)
+        }
+        #endif
+
+        private func didChange(_ notification: Notification) {
             if let field = notification.object as? NSTextField { updateText(from: field) }
+        }
+
+        private func didEndEditing(_ notification: Notification) {
+            didChange(notification)
             focus?.reportFocus(false)
         }
 
@@ -161,4 +189,8 @@ private struct AppKitSecureField: NSViewRepresentable {
         }
     }
 }
+
+#if !OPENSWIFTUI_DARLING
+extension AppKitSecureField.Coordinator: NSTextFieldDelegate {}
+#endif
 #endif

@@ -308,6 +308,8 @@ open class NSHostingView<Content>: NSView, XcodeViewDebugDataProvider where Cont
 
     package var nextTimerTime: Time?
 
+    private var isFrameUpdatePending = false
+
     private var isPerformingLayout: Bool {
         if renderingPhase == .rendering {
             return true
@@ -714,6 +716,9 @@ open class NSHostingView<Content>: NSView, XcodeViewDebugDataProvider where Cont
         // TODO
         Update.locked {
             cancelAsyncRendering()
+            // render(targetTimestamp:) does not move the clock itself, and
+            // animations only progress as it does.
+            advanceTime(with: Time(seconds: CACurrentMediaTime()))
         }
         // TODO
         NSAnimationContext.runAnimationGroup { context in
@@ -1356,9 +1361,14 @@ extension NSHostingView: ViewRendererHost {
                 setUpdateTimer(delay: adjustedDelay)
             } else if adjustedDelay == 0 || !isUpdating {
                 setNeedsUpdate()
-            } else {
-                onNextMainRunLoop { [weak self] in
+            } else if !isFrameUpdatePending {
+                // Asked for while rendering, as an animation does for its next
+                // frame: wait for that frame instead of rendering again on the
+                // very next turn of the run loop.
+                isFrameUpdatePending = true
+                _ = withDelay(max(adjustedDelay, 1.0 / 60.0)) { [weak self] in
                     guard let self else { return }
+                    isFrameUpdatePending = false
                     setNeedsUpdate()
                 }
             }

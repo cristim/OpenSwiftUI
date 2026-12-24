@@ -1,6 +1,6 @@
 // Copyright (C) 2026 Lubos Dolezel
 
-public import CoreGraphics
+public import OpenCoreGraphicsShims
 
 /// A gradient whose color changes with the angle around a center point.
 @available(OpenSwiftUI_v1_0, *)

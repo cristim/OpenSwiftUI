@@ -27,8 +27,10 @@ private final class Fixture {
         window.isReleasedWhenClosed = false
         window.contentView?.addSubview(view)
         source.view = view
-        source.isButtonDown = { [unowned self] in isButtonDown }
-        source.beginSession = { [unowned self] _, items, _, _ in
+        // A load may finish after the test that began it.
+        source.isButtonDown = { [weak self] in self?.isButtonDown ?? false }
+        source.beginSession = { [weak self] _, items, _, _ in
+            guard let self else { return false }
             sessions.append(items)
             return true
         }
@@ -199,7 +201,8 @@ struct DragTests {
         try await wait { held.finish != nil }
         fixture.source.released()
         fixture.drag(from: CGPoint(x: 1, y: 1), NSItemProvider())
-        try #require(held.finish)()
+        let finish = try #require(held.finish)
+        finish()
         try await settle()
         #expect(fixture.sessions.isEmpty)
     }
@@ -293,7 +296,8 @@ struct DragTests {
         inner.drag(provider(["public.png": Data([1])]))
         try await wait { !inner.sessions.isEmpty }
         inner.source.sessionEnded()
-        try #require(held.finish)()
+        let finish = try #require(held.finish)
+        finish()
         try await settle()
         #expect(outer.sessions.isEmpty)
     }
