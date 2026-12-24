@@ -328,7 +328,9 @@ private struct ChildTransaction: Rule, AsyncAttribute {
             return transaction
         }
         transaction.animation = animation
-        Swift.assert(transactionSeed == oldTransactionSeed)
+        // Outside the assertion, which a release build drops: as an input it ends the animation with this transaction.
+        let currentSeed = transactionSeed
+        Swift.assert(currentSeed == oldTransactionSeed)
         return transaction
     }
 }
