@@ -40,6 +40,22 @@ struct TableTests {
     }
 
     @Test
+    func stringColumnSortsWithItsStandardComparator() throws {
+        struct Item: Identifiable {
+            let id: Int
+            let name: String
+        }
+        let items = [Item(id: 1, name: "item10"), Item(id: 2, name: "item9"), Item(id: 3, name: "Item2")]
+        func sorted<C: View>(_ column: TableColumn<Item, KeyPathComparator<Item>, C, Text>) throws -> [String] {
+            let comparator = try #require(column._tableColumns()[0].comparator as? KeyPathComparator<Item>)
+            return items.sorted(using: comparator).map(\.name)
+        }
+
+        #expect(try sorted(TableColumn("Name", value: \Item.name)) == ["Item2", "item9", "item10"])
+        #expect(try sorted(TableColumn("Name", value: \Item.name, comparator: .lexical)) == ["Item2", "item10", "item9"])
+    }
+
+    @Test
     func columnWidthsFillSpaceToMaximumAndPreserveHorizontalOverflow() {
         var bounded = TableColumnWidth()
         bounded.update(minimum: 30, ideal: 60, maximum: 100)
