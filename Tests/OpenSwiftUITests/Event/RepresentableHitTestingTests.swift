@@ -242,7 +242,7 @@ struct RepresentableHitTestingTests {
     func movedRepresentableIsHitAtItsNewPlace() throws {
         try Semantics.v6.test {
             let taps = TapCounter()
-            func content(x: CGFloat) -> some View {
+            @MainActor func content(x: CGFloat) -> some View {
                 HitTestPlainRepresentable()
                     .frame(width: 40, height: 20)
                     .offset(x: x)
