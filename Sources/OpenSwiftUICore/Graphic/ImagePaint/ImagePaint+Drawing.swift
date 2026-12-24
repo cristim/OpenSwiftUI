@@ -57,10 +57,12 @@ extension ImageResolvedPaint: BitmapDrawablePaint {
 
         let transform = context.userToDevice
         let pixelScale = CGSize(width: hypot(transform.a, transform.b), height: hypot(transform.c, transform.d))
-        guard let image, pixelScale.width > 0, pixelScale.height > 0,
+        let visible = path.boundingBoxOfPath.intersection(context.clipBounds)
+        guard let image, pixelScale.width > 0, pixelScale.height > 0, !visible.isEmpty,
               let tiling = ImagePaintTiling(
                 imageSize: size, sourceRect: sourceRect, scale: scale,
-                origin: bounds.origin, covering: path.boundingBoxOfPath.intersection(context.clipBounds),
+                // One pixel more on each side: the snapped edge of the last tile may lie inside a partly covered pixel.
+                origin: bounds.origin, covering: visible.insetBy(dx: -1 / pixelScale.width, dy: -1 / pixelScale.height),
                 minimumTile: CGSize(width: 1 / pixelScale.width, height: 1 / pixelScale.height)
               )
         else { return false }
