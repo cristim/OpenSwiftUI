@@ -126,6 +126,14 @@ struct ImagePaintTests {
     }
 
     @Test
+    func fillsAPixelThatThePathCoversInPart() throws {
+        // The second tile ends at 10.4, which rounds to 10, yet the path reaches into the pixel after it.
+        let paint = try paint(["R"], scale: 5.2)
+        let rows = try render(paint, width: 12, height: 1, path: CGRect(x: 0, y: 0, width: 10.4, height: 1))
+        #expect(rows == ["RRRRRRRRRR?."])
+    }
+
+    @Test
     func coversOnlyWhatTheContextCanShow() throws {
         // Without the clip this would be millions of draws.
         let context = try bitmap(width: 8, height: 8)
