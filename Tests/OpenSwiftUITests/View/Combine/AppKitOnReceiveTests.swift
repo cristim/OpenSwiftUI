@@ -61,5 +61,39 @@ struct AppKitOnReceiveTests {
         settle(showing: 2)
         #expect(log.shown.last == 2)
     }
+
+    private struct SwappableReceiver: View {
+        let subject: CurrentValueSubject<Int, Never>
+        let log: Log
+
+        var body: some View {
+            Color.clear.onReceive(subject) {
+                log.received.append($0)
+            }
+        }
+    }
+
+    @Test
+    func replacingPublisherDropsQueuedValuesFromOldPublisher() {
+        let first = CurrentValueSubject<Int, Never>(1)
+        let second = CurrentValueSubject<Int, Never>(2)
+        let log = Log()
+        let frame = CGRect(x: 0, y: 0, width: 200, height: 100)
+        let host = NSHostingView(rootView: SwappableReceiver(subject: first, log: log))
+        host.sizingOptions = []
+        host.frame = frame
+        let window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        defer { window.close() }
+
+        Update.ensure {
+            host.layoutSubtreeIfNeeded()
+            host.rootView = SwappableReceiver(subject: second, log: log)
+            host.layoutSubtreeIfNeeded()
+        }
+        RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05))
+        #expect(log.received == [2])
+    }
 }
 #endif

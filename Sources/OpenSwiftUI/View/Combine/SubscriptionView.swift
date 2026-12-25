@@ -89,6 +89,7 @@ public struct SubscriptionView<PublisherType, Content>: PrimitiveView, View wher
             actionBox.value = view.action
             let subscriber = ActionDispatcherSubscriber<PublisherType.Output>(
                 actionBox: actionBox,
+                active: MutableBox(true),
                 combineIdentifier: CombineIdentifier()
             )
             subscriptionLifetime.subscribe(subscriber: subscriber, to: view.publisher)
@@ -103,10 +104,12 @@ extension SubscriptionView: Sendable {}
 
 private struct ActionDispatcherSubscriber<V>: Subscriber, Cancellable  {
     var actionBox: MutableBox<(V) -> Void>
+    var active: MutableBox<Bool>
     var combineIdentifier: CombineIdentifier
 
-    init(actionBox: MutableBox<(V) -> Void>, combineIdentifier: CombineIdentifier) {
+    init(actionBox: MutableBox<(V) -> Void>, active: MutableBox<Bool>, combineIdentifier: CombineIdentifier) {
         self.actionBox = actionBox
+        self.active = active
         self.combineIdentifier = combineIdentifier
     }
 
@@ -119,8 +122,13 @@ private struct ActionDispatcherSubscriber<V>: Subscriber, Cancellable  {
             Log.runtimeIssues("Publishing changes from background threads is not allowed; make sure to publish values from the main thread (via operators like receive(on:)) on model updates.")
         }
         // A publisher may emit while the graph subscribes to it, when state cannot be set.
+        let actionBox = self.actionBox
+        let active = self.active
         onMainThread {
-            Update.enqueueAction(reason: nil) { actionBox.value(input) }
+            Update.enqueueAction(reason: nil) {
+                guard active.value else { return }
+                actionBox.value(input)
+            }
         }
     }
 
@@ -138,7 +146,7 @@ private struct ActionDispatcherSubscriber<V>: Subscriber, Cancellable  {
     }
 
     func cancel() {
-        _openSwiftUIEmptyStub()
+        active.value = false
     }
 }
 
