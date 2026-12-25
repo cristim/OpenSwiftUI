@@ -79,7 +79,7 @@ private struct ChildEnvironment<Modifier>: StatefulRule, AsyncAttribute, CustomS
                 return false
             }
             if let oldModifier {
-                return compareValues(oldModifier.value, modifier.value)
+                return !compareValues(oldModifier.value, modifier.value)
             } else {
                 return true
             }
