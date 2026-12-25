@@ -529,7 +529,7 @@ extension AnyTextStorage: @unchecked Sendable {}
 extension AnyTextStorage: CustomDebugStringConvertible {
     @usableFromInline
     package var debugDescription: String {
-        var description = "<\(Self.self): \(self)>"
+        var description = "<\(Self.self): \(ObjectIdentifier(self))>"
         var resolved = Text.Resolved()
         resolved.idiom = _GraphInputs.defaultInterfaceIdiom
         resolve(into: &resolved, in: .init(), with: [])
