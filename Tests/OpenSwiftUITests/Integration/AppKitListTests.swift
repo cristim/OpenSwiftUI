@@ -270,8 +270,8 @@ func collapsedSidebarSectionHidesItsRows() throws {
     for expanded in [true, false] {
         try withList(SidebarSection(expanded: expanded)) { _, host, _ in
             let drawn = try isDrawn(host, x: 70, y: 48)
-            let chevron = try hasChevron(host)
             #expect(drawn == expanded)
+            let chevron = try hasChevron(host)
             #expect(chevron)
         }
     }
@@ -283,8 +283,8 @@ func collapsedSidebarSectionHidesItsRows() throws {
 func nonCollapsibleSectionKeepsItsRowsAndHasNoChevron() throws {
     try withList(SidebarSection(expanded: false, collapsible: false)) { _, host, _ in
         let drawn = try isDrawn(host, x: 70, y: 48)
-        let chevron = try hasChevron(host)
         #expect(drawn)
+        let chevron = try hasChevron(host)
         #expect(!chevron)
     }
 }
@@ -295,8 +295,8 @@ func nonCollapsibleSectionKeepsItsRowsAndHasNoChevron() throws {
 func headerHasTheMinimumHeaderHeight() throws {
     try withList(SidebarSection(expanded: true, headerHeight: 50)) { _, host, _ in
         let drawnAt48 = try isDrawn(host, x: 70, y: 48)
-        let drawnAt68 = try isDrawn(host, x: 70, y: 68)
         #expect(!drawnAt48)
+        let drawnAt68 = try isDrawn(host, x: 70, y: 68)
         #expect(drawnAt68)
     }
 }
@@ -385,19 +385,19 @@ func collapsingASectionKeepsTheRowsOfTheNext(inForEach: Bool) throws {
         model.sections[0] = false
         update(host)
         let blueAt80 = try isBlue(host, y: 80)
-        let blueAt102 = try isBlue(host, y: 102)
-        let drawnAt146 = try isDrawn(host, x: 70, y: 146)
         #expect(blueAt80)
+        let blueAt102 = try isBlue(host, y: 102)
         #expect(blueAt102)
+        let drawnAt146 = try isDrawn(host, x: 70, y: 146)
         #expect(!drawnAt146)
         #expect(model.secondSectionAppearances == 2)
         model.sections[0] = true
         update(host)
         let blueAt48 = try isBlue(host, y: 48)
-        let drawnAt48 = try isDrawn(host, x: 70, y: 48)
-        let blueAt124After = try isBlue(host, y: 124)
         #expect(!blueAt48)
+        let drawnAt48 = try isDrawn(host, x: 70, y: 48)
         #expect(drawnAt48)
+        let blueAt124After = try isBlue(host, y: 124)
         #expect(blueAt124After)
     }
 }
