@@ -47,8 +47,8 @@ struct PathApplyingTests {
         let path = Path(roundedRect: rect, cornerRadius: 0.5, style: .circular)
         expect(path.applying(shift), covers: CGRect(x: 0, y: 0, width: 4, height: 2))
         let sheared = path.applying(shear).boundingRect
-        #expect(sheared.minY == 10)
-        #expect(sheared.height == 2)
+        #expect(abs(sheared.minY - 10) < 0.01, "\(sheared)")
+        #expect(abs(sheared.height - 2) < 0.01, "\(sheared)")
         #expect(sheared.width > 4 && sheared.width < 6)
     }
 

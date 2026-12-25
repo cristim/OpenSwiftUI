@@ -1071,7 +1071,7 @@ extension Path {
             return Path(storage: .roundedRect(fixedRoundedRect.applying(transform)))
         default:
             // Custom paths, and shapes that the transform skews or turns off the axes, are transformed element by element.
-            #if canImport(CoreGraphics) || !OPENSWIFTUI_CF_CGTYPES
+            #if canImport(CoreGraphics)
             let path = CGMutablePath()
             path.addPath(cgPath, transform: transform)
             return Path(path)
