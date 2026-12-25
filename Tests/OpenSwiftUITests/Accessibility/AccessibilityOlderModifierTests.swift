@@ -59,5 +59,26 @@ struct AccessibilityOlderModifierTests {
         #expect(text(first.modifier.storage.value.label) == Text(verbatim: "l"))
         #expect(text(first.modifier.storage.value.value) == nil)
     }
+
+    @Test
+    func traitReversalAndNewerOverloadsKeepOneAttachment() {
+        let first = Color.red.accessibility(label: Text(verbatim: "l"))
+        let updated = first
+            .accessibility(removeTraits: .isButton)
+            .accessibility(addTraits: .isButton)
+            .accessibilityHint(Text(verbatim: "h"))
+            .accessibilityValue(Text(verbatim: "v"))
+            .accessibilityHidden(true)
+        #expect(type(of: updated) == type(of: first))
+        let attachment = updated.modifier.storage.value
+        #expect(attachment.traits == .isButton)
+        #expect(attachment.removedTraits.isEmpty)
+        #expect(text(attachment.hint) == Text(verbatim: "h"))
+        #expect(text(attachment.value) == Text(verbatim: "v"))
+        #expect(attachment.isHidden)
+
+        let directHint = Color.red.accessibilityHint(Text(verbatim: "direct")).modifier.storage.value
+        #expect(text(directHint.hint) == Text(verbatim: "direct"))
+    }
 }
 #endif

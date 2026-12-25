@@ -21,6 +21,12 @@ extension View {
     }
 
     nonisolated public func accessibilityHint(
+        _ hint: Text
+    ) -> ModifiedContent<Self, AccessibilityAttachmentModifier> {
+        attaching(AccessibilityAttachment(hint: .text(hint)))
+    }
+
+    nonisolated public func accessibilityHint(
         _ hintKey: LocalizedStringKey
     ) -> ModifiedContent<Self, AccessibilityAttachmentModifier> {
         attaching(AccessibilityAttachment(hint: .localized(hintKey)))
@@ -152,6 +158,10 @@ extension ModifiedContent where Modifier == AccessibilityAttachmentModifier {
     @_disfavoredOverload
     nonisolated public func accessibilityHint<S: StringProtocol>(_ hint: S) -> Self {
         updatingAttachment { $0.hint = .verbatim(String(hint)) }
+    }
+
+    nonisolated public func accessibilityValue(_ valueDescription: Text) -> Self {
+        updatingAttachment { $0.value = .text(valueDescription) }
     }
 
     nonisolated public func accessibilityValue(_ valueKey: LocalizedStringKey) -> Self {
