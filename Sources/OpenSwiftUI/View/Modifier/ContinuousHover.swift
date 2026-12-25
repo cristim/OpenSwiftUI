@@ -26,6 +26,17 @@ extension View {
             ContinuousHoverHost(space: space, action: action)
         }
     }
+
+    /// The same for a `CoordinateSpace` value, the signature of macOS 13.
+    @_disfavoredOverload
+    nonisolated public func onContinuousHover(
+        coordinateSpace: CoordinateSpace = .local,
+        perform action: @escaping (HoverPhase) -> Void
+    ) -> some View {
+        overlay {
+            ContinuousHoverHost(space: coordinateSpace, action: action)
+        }
+    }
 }
 
 @available(OpenSwiftUI_v5_0, *)

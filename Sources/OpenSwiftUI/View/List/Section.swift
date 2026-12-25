@@ -55,6 +55,18 @@ extension Section: View, MultiView, PrimitiveView where Parent: View, Content: V
     }
 }
 
+@available(OpenSwiftUI_v1_0, *)
+extension Section {
+    /// The initializer behind the builder-based initializers that code built against the SDK's interface calls.
+    @usableFromInline
+    internal static func create(isExpanded: Binding<Bool>? = nil, content: Content, header: Parent,
+                                footer: Footer) -> Section<Parent, Content, Footer> {
+        var section = Section(header: header, content: content, footer: footer)
+        section.isExpanded = isExpanded
+        return section
+    }
+}
+
 @available(OpenSwiftUI_v5_0, *)
 extension Section where Parent: View, Content: View, Footer == EmptyView {
     /// Creates a section whose rows a sidebar list shows while `isExpanded` is true.
