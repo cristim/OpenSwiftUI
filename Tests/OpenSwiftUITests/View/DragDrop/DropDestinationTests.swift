@@ -160,5 +160,47 @@ struct DropDestinationTests {
             #expect(host.performDragOperation(drag))
         }
     }
+
+    @Test
+    func onlyOtherTypesRegisterAgain() async throws {
+        var performed: [Int] = []
+        func content(_ types: [UTType], _ number: Int) -> some View {
+            Color.red.onDrop(of: types, isTargeted: nil) { _ in
+                performed.append(number)
+                return true
+            }
+        }
+        let frame = CGRect(x: 0, y: 0, width: 200, height: 200)
+        let window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let host = NSHostingView(rootView: content([.utf8PlainText], 1))
+        host.sizingOptions = []
+        host.frame = frame
+        window.contentView = host
+        defer { window.close() }
+        func settle() async throws {
+            for _ in 0 ..< 3 {
+                host.layoutSubtreeIfNeeded()
+                try await Task.sleep(nanoseconds: 50_000_000)
+            }
+        }
+        try await settle()
+        #expect(host.registeredDraggedTypes.contains(text))
+
+        // Shows whether the next update registers again.
+        host.unregisterDraggedTypes()
+        host.rootView = content([.utf8PlainText], 2)
+        try await settle()
+        #expect(host.registeredDraggedTypes.isEmpty)
+        let drag = FakeDrag([(text, Data("one".utf8))], at: NSPoint(x: 10, y: 10))
+        #expect(host.draggingEntered(drag) == .copy)
+        #expect(host.performDragOperation(drag))
+        #expect(performed == [2])
+
+        host.rootView = content([.png], 3)
+        try await settle()
+        #expect(host.registeredDraggedTypes.contains(.png))
+        #expect(!host.registeredDraggedTypes.contains(text))
+    }
 }
 #endif
