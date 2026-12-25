@@ -530,11 +530,11 @@ extension AnyTextStorage: CustomDebugStringConvertible {
     @usableFromInline
     package var debugDescription: String {
         var description = "<\(Self.self): \(ObjectIdentifier(self))>"
-        var resolved = Text.Resolved()
+        var resolved = Text.ResolvedString()
         resolved.idiom = _GraphInputs.defaultInterfaceIdiom
         resolve(into: &resolved, in: .init(), with: [])
-        if let attributedString = resolved.attributedString {
-            description.append(#": "\#(attributedString.string)""#)
+        if !resolved.string.isEmpty {
+            description.append(#": "\#(resolved.string)""#)
         }
         return description
     }
