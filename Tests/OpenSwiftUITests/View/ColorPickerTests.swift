@@ -79,14 +79,16 @@ struct ColorPickerTests {
     func showsTheBindingAndWritesOnlyAChangedColor() async throws {
         let record = Record()
         try await withWell(record) { host, well in
-            #expect(try components(well.color) == [1, 0, 0, 1])
+            let initialComponents = try components(well.color)
+            #expect(initialComponents == [1, 0, 0, 1])
             well.sendAction(well.action, to: well.target)
             try await settle(host)
             #expect(record.writes == 0)
 
             pick(NSColor(srgbRed: 0, green: 0, blue: 1, alpha: 1), in: well)
             #expect(record.writes == 1)
-            #expect(try components(NSColor(record.color)) == [0, 0, 1, 1])
+            let updatedComponents = try components(NSColor(record.color))
+            #expect(updatedComponents == [0, 0, 1, 1])
         }
     }
 
@@ -97,7 +99,8 @@ struct ColorPickerTests {
         try await withWell(record, supportsOpacity: supportsOpacity) { _, well in
             #expect(well.supportsAlpha == supportsOpacity)
             pick(NSColor(srgbRed: 0, green: 0, blue: 1, alpha: 0.5), in: well)
-            #expect(try components(NSColor(record.color))[3] == expected)
+            let alpha = try components(NSColor(record.color))[3]
+            #expect(alpha == expected)
         }
     }
 
@@ -113,7 +116,8 @@ struct ColorPickerTests {
             host.rootView = AnyView(record.picker())
             try await settle(host)
             #expect(!well.isActive)
-            #expect(try components(well.color) == [0, 1, 0, 1])
+            let wellComponents = try components(well.color)
+            #expect(wellComponents == [0, 1, 0, 1])
 
             NSColorPanel.shared.color = NSColor(srgbRed: 0, green: 0, blue: 1, alpha: 1)
             try await settle(host)
@@ -135,7 +139,8 @@ struct ColorPickerTests {
 
             pick(NSColor(srgbRed: 0, green: 0, blue: 1, alpha: 1), in: well)
             #expect(record.writes == 0)
-            #expect(try components(well.color) == [1, 0, 0, 1])
+            let wellComponents = try components(well.color)
+            #expect(wellComponents == [1, 0, 0, 1])
         }
     }
 
