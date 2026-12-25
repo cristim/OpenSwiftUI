@@ -84,7 +84,7 @@ private struct RootEnvironmentModifier: PrimitiveViewModifier, _GraphInputsModif
             let shouldUpdate: Bool
             if environmentChanged {
                 shouldUpdate = true
-            } else if modifierChanged && oldModifier.map({ compareValues($0, modifier) }) != false {
+            } else if modifierChanged && oldModifier.map({ compareValues($0, modifier) }) != true {
                 shouldUpdate = true
             } else if !hasValue {
                 shouldUpdate = true
