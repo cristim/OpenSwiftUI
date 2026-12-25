@@ -50,5 +50,48 @@ struct AccessibilityTraitMergingTests {
         #expect(inner.removedTraits == .isImage)
         #expect(inner.hasContent)
     }
+
+    @Test
+    func standaloneTraitsAttachmentIsRetainedWithoutNeedingAnElement() throws {
+        let tree = AccessibilityAttachment.Tree.attachment(
+            AccessibilityAttachment(traits: .isHeader), .empty
+        )
+        guard case let .attachment(attachment, .empty) = tree.merged() else {
+            throw NotMerged()
+        }
+        #expect(attachment.traits == .isHeader)
+        #expect(!attachment.hasContent)
+        #expect(!attachment.needsElement)
+    }
+
+    @Test
+    func traitsRespectBehaviorAndHiddenBoundaries() throws {
+        let ignored = try merged(
+            AccessibilityAttachment(traits: .isButton),
+            over: AccessibilityAttachment(label: .verbatim("l"), behavior: .ignore)
+        )
+        #expect(ignored.traits == .isButton)
+        #expect(ignored.behavior == .ignore)
+
+        let outerBehavior = AccessibilityAttachment.Tree.attachment(
+            AccessibilityAttachment(label: .verbatim("l"), behavior: .ignore),
+            .attachment(AccessibilityAttachment(traits: .isButton), .empty)
+        ).merged()
+        guard case let .attachment(outer, .attachment(inner, .empty)) = outerBehavior else {
+            throw NotMerged()
+        }
+        #expect(outer.traits.isEmpty)
+        #expect(inner.traits == .isButton)
+
+        let overHidden = AccessibilityAttachment.Tree.attachment(
+            AccessibilityAttachment(traits: .isButton),
+            .attachment(AccessibilityAttachment(isHidden: true), .empty)
+        ).merged()
+        guard case let .attachment(hOuter, .attachment(hInner, .empty)) = overHidden else {
+            throw NotMerged()
+        }
+        #expect(hOuter.traits == .isButton)
+        #expect(hInner.isHidden)
+    }
 }
 #endif
