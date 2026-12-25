@@ -1,7 +1,7 @@
 // Copyright (C) 2026 Lubos Dolezel
 
 #if os(macOS) && OPENSWIFTUI_DARLING
-import CoreGraphics
+package import CoreGraphics
 
 extension DisplayList {
     /// Draws the display list's Core Graphics content without instantiating platform views.
