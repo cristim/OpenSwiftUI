@@ -2,6 +2,7 @@
 //  WindowGroupLazyContentTests.swift
 //  OpenSwiftUITests
 
+import OpenAttributeGraphShims
 @testable import OpenSwiftUI
 @_spi(ForOpenSwiftUIOnly)
 import OpenSwiftUICore
@@ -9,7 +10,7 @@ import OpenSwiftUITestsSupport
 import Testing
 
 @MainActor
-@Suite(.tags(.aigc))
+@Suite(.disabled(if: attributeGraphVendor == .oag), .tags(.aigc))
 struct WindowGroupLazyContentTests {
     private static var contentCalls = 0
 

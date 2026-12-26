@@ -2,6 +2,7 @@
 //  ObservationUtilsTests.swift
 //  OpenSwiftUICoreTests
 
+import Dispatch
 import Testing
 import OpenAttributeGraphShims
 @_spi(OpenSwiftUI)
@@ -122,5 +123,38 @@ struct ObservationUtilTests {
         // Verify that an access list was created and recorded
         #expect(accessList != nil)
         #expect(!ObservationRegistrar.latestAccessLists.isEmpty)
+    }
+
+    @MainActor
+    @Test("ObservationRegistrar latestAccessLists is thread-local")
+    func latestAccessListsIsThreadLocal() {
+        let model = TestModel()
+        ObservationRegistrar.latestAccessLists = []
+        defer { ObservationRegistrar.latestAccessLists = [] }
+
+        let (_, accessList) = _withObservation {
+            let _ = model.value
+            return 1
+        }
+        #expect(accessList != nil)
+        let countBefore = ObservationRegistrar.latestAccessLists.count
+        #expect(countBefore >= 1)
+
+        let done = DispatchSemaphore(value: 0)
+        DispatchQueue(label: "org.openswiftuiproject.openswiftui.observation-utils-tests").async {
+            defer { done.signal() }
+            ObservationRegistrar.latestAccessLists = []
+            #expect(ObservationRegistrar.latestAccessLists.isEmpty)
+            let workerModel = TestModel()
+            let _ = _withObservation {
+                let _ = workerModel.value
+                return 2
+            }
+            #expect(ObservationRegistrar.latestAccessLists.count == 1)
+            ObservationRegistrar.latestAccessLists = []
+        }
+        #expect(done.wait(timeout: .now() + 2) == .success)
+
+        #expect(ObservationRegistrar.latestAccessLists.count == countBefore)
     }
 }

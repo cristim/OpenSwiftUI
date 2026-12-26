@@ -85,7 +85,34 @@ private struct ObservationGraphMutation: GraphMutation {
 extension ObservationRegistrar {
     package static var latestTriggers: [AnyKeyPath] = []
 
-    package static var latestAccessLists: [ObservationTracking._AccessList] = []
+    private final class AccessListStorage {
+        var lists: [ObservationTracking._AccessList] = []
+    }
+
+    private static let latestAccessListsStorage = ThreadSpecific<AccessListStorage?>(nil)
+
+    package static var latestAccessLists: [ObservationTracking._AccessList] {
+        get { latestAccessListsStorage.value?.lists ?? [] }
+        set {
+            if let storage = latestAccessListsStorage.value {
+                storage.lists = newValue
+            } else if !newValue.isEmpty {
+                let storage = AccessListStorage()
+                storage.lists = newValue
+                latestAccessListsStorage.value = storage
+            }
+        }
+        _modify {
+            let storage: AccessListStorage
+            if let existing = latestAccessListsStorage.value {
+                storage = existing
+            } else {
+                storage = AccessListStorage()
+                latestAccessListsStorage.value = storage
+            }
+            yield &storage.lists
+        }
+    }
 
     fileprivate static var invalidations: ThreadSpecific<[AnyWeakAttribute: (mutation: ObservationGraphMutation, accessList: ObservationTracking._AccessList)]> = .init([:])
 }
