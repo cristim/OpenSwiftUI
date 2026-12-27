@@ -271,19 +271,18 @@ extension ListRows: View {
                             extending: event.modifiers.contains(.shift),
                             toggling: event.modifiers.contains(.command)
                         )
-                        keyboard.click(value)
-                        guard let primaryAction else { return }
-                        guard event.modifiers.isDisjoint(with: [.command, .shift]) else {
-                            lastClick = nil
-                            return
-                        }
-                        let time = event.timestamp.seconds
-                        if let lastClick, lastClick.row == row.id, time - lastClick.time <= NSEvent.doubleClickInterval {
-                            self.lastClick = nil
-                            primaryAction(contextMenuItems(clicked: value, selection: selection))
-                        } else {
+                        if let primaryAction, event.modifiers.isDisjoint(with: [.command, .shift]) {
+                            let time = event.timestamp.seconds
+                            if let lastClick, lastClick.row == row.id, time - lastClick.time <= NSEvent.doubleClickInterval {
+                                self.lastClick = nil
+                                primaryAction(contextMenuItems(clicked: value, selection: selection))
+                                return
+                            }
                             lastClick = (row.id, time)
+                        } else {
+                            lastClick = nil
                         }
+                        keyboard.click(value)
                     }
             )
         } else {

@@ -83,7 +83,7 @@ final class AppKitEntriesMenu: NSObject, NSMenuDelegate {
     let menu = NSMenu()
     let reader = MenuReader()
     private let willUpdate: (MenuReader) -> Void
-    private var actions: [MenuEntry.Action] = []
+    private var actions: [MenuEntry.Action?] = []
     private var isEnabled: [Bool] = []
 
     /// `willUpdate` runs before a request of AppKit reads the content.
@@ -117,14 +117,23 @@ final class AppKitEntriesMenu: NSObject, NSMenuDelegate {
 
     private func add(_ entries: [MenuEntry], to menu: NSMenu) {
         for entry in entries {
-            let item = makeMenuItem(entry, tag: actions.count, target: self, action: #selector(performEntry(_:)))
+            let tag = actions.count
+            let item = makeMenuItem(entry, tag: tag, target: self, action: #selector(performEntry(_:)))
             switch entry {
             case let .item(_, _, enabled, action):
                 actions.append(action)
                 isEnabled.append(enabled)
-            case let .submenu(title, _, children):
+            case let .submenu(title, enabled, children):
                 let submenu = NSMenu(title: title)
-                submenu.autoenablesItems = false
+                submenu.autoenablesItems = menu.autoenablesItems
+                if menu.autoenablesItems {
+                    // Cocotron disables an auto-enabled item without an action, even when it has a submenu.
+                    item.tag = tag
+                    item.target = self
+                    item.action = #selector(submenuAction(_:))
+                    actions.append(nil)
+                    isEnabled.append(enabled)
+                }
                 add(children, to: submenu)
                 item.submenu = submenu
             case .separator:
@@ -162,8 +171,14 @@ final class AppKitEntriesMenu: NSObject, NSMenuDelegate {
     }
 
     @objc
+    func submenuAction(_ sender: NSMenuItem) {}
+
+    @objc
     func performEntry(_ sender: NSMenuItem) {
-        guard actions.indices.contains(sender.tag), case let .perform(perform) = actions[sender.tag] else {
+        guard actions.indices.contains(sender.tag),
+              let action = actions[sender.tag],
+              case let .perform(perform) = action
+        else {
             return
         }
         perform()
