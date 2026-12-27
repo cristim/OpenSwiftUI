@@ -28,6 +28,13 @@ package struct ScrollAnchorContainer {
     var geometries: WeakAttribute<[ViewGeometry]>
     var transform: WeakAttribute<ViewTransform>
     var environment: WeakAttribute<EnvironmentValues>
+    var lazy: Lazy?
+
+    struct Lazy {
+        var state: WeakAttribute<LazyContainerState>
+        var position: WeakAttribute<ViewOrigin>
+        var size: WeakAttribute<ViewSize>
+    }
 }
 
 extension ViewGraph {
@@ -35,7 +42,8 @@ extension ViewGraph {
         info: Attribute<DynamicContainer.Info>,
         geometries: Attribute<[ViewGeometry]>,
         transform: Attribute<ViewTransform>,
-        environment: Attribute<EnvironmentValues>
+        environment: Attribute<EnvironmentValues>,
+        lazy: (state: Attribute<LazyContainerState>, position: Attribute<ViewOrigin>, size: Attribute<ViewSize>)? = nil
     ) {
         // Pruning only after the list doubles keeps registration linear.
         if scrollAnchorContainers.count > 2 * liveScrollAnchorContainerCount {
@@ -46,8 +54,53 @@ extension ViewGraph {
             info: WeakAttribute(info),
             geometries: WeakAttribute(geometries),
             transform: WeakAttribute(transform),
-            environment: WeakAttribute(environment)
+            environment: WeakAttribute(environment),
+            lazy: lazy.map { lazy in
+                .init(
+                    state: WeakAttribute(lazy.state),
+                    position: WeakAttribute(lazy.position),
+                    size: WeakAttribute(lazy.size)
+                )
+            }
         ))
+    }
+
+    package var hasLazyContainers: Bool {
+        scrollAnchorContainers.contains { $0.lazy?.state.attribute != nil }
+    }
+
+    /// Makes the lazy containers in this graph have the children in `visible`, a part of the scrolled content.
+    /// Returns whether any was missing, which takes another layout.
+    @MainActor
+    package func updateLazyContainers(visible: CGRect) -> Bool {
+        Update.ensure {
+            var isMissing = false
+            for container in scrollAnchorContainers {
+                guard let lazy = container.lazy,
+                      let state = lazy.state.attribute?.value,
+                      // Placing the children measures the lines.
+                      container.geometries.attribute?.value != nil,
+                      let position = lazy.position.attribute?.value,
+                      let size = lazy.size.attribute?.value,
+                      let transform = container.transform.attribute?.value
+                else { continue }
+                let frame = contentRect(CGRect(origin: .zero, size: size.value), at: position, transform: transform)
+                let isUpdated = state.isVertical
+                    ? state.update(visible: visible.minY - frame.minY ..< visible.maxY - frame.minY, length: frame.height)
+                    : state.update(visible: visible.minX - frame.minX ..< visible.maxX - frame.minX, length: frame.width)
+                isMissing = isUpdated || isMissing
+            }
+            return isMissing
+        }
+    }
+
+    /// A rectangle in the coordinates of a view at `position`, in those of the hosted content.
+    fileprivate func contentRect(_ rect: CGRect, at position: ViewOrigin, transform: ViewTransform) -> CGRect {
+        var rect = rect
+        rect.convert(to: .global, transform: transform.withPosition(position))
+        // Both points come from the same root transform, so the host's place in the window cancels out.
+        let root = self.transform.convert(.localToSpace(.global), point: .zero)
+        return rect.offsetBy(dx: -root.x, dy: -root.y)
     }
 }
 
@@ -71,7 +124,14 @@ package final class ScrollAnchorRegistry {
 
     private struct Request {
         var isRetry = false
-        let perform: @MainActor (any ScrollAnchorViewport) -> Bool
+        let perform: @MainActor (any ScrollAnchorViewport) -> Outcome
+    }
+
+    private enum Outcome {
+        case missing
+        /// The view will exist after the next layout.
+        case pending
+        case done
     }
 
     /// The registry of an enclosing reader, which also reaches everything registered here.
@@ -134,29 +194,31 @@ package final class ScrollAnchorRegistry {
     /// Scrolls the first scroll view whose content has a view identified by `id`.
     package func scroll<ID>(toID id: ID, anchor: UnitPoint?) where ID: Hashable {
         enqueue { viewport in
-            guard let rect = self.frame(of: id, in: viewport.anchorGraph) else { return false }
+            guard let rect = self.frame(of: id, in: viewport.anchorGraph) else {
+                return self.requestLazyView(id: id, in: viewport.anchorGraph) ? .pending : .missing
+            }
             viewport.scroll(to: rect, anchor: anchor)
-            return true
+            return .done
         }
     }
 
     package func scroll(toRect rect: CGRect, anchor: UnitPoint?) {
         enqueue { viewport in
             viewport.scroll(to: rect, anchor: anchor)
-            return true
+            return .done
         }
     }
 
     package func scroll(toContentOffset offset: CGPoint) {
         enqueue { viewport in
             viewport.scroll(toContentOffset: offset)
-            return true
+            return .done
         }
     }
 
     // The target may only exist after the pending update, for example a row appended
     // by the same action, so requests wait for the next layout.
-    private func enqueue(_ perform: @escaping @MainActor (any ScrollAnchorViewport) -> Bool) {
+    private func enqueue(_ perform: @escaping @MainActor (any ScrollAnchorViewport) -> Outcome) {
         if requests.isEmpty {
             scheduleResolve()
         }
@@ -185,12 +247,12 @@ package final class ScrollAnchorRegistry {
                 viewport.updateAnchorGraph()
             }
             for request in pending {
-                var isMatched = false
-                for viewport in targets where !isMatched {
-                    isMatched = request.perform(viewport)
+                var outcome = Outcome.missing
+                for viewport in targets where outcome == .missing {
+                    outcome = request.perform(viewport)
                 }
                 // One more turn for a view which the layout above did not create yet.
-                if !isMatched, !request.isRetry {
+                if outcome != .done, !request.isRetry {
                     retries.append(Request(isRetry: true, perform: request.perform))
                 }
             }
@@ -212,6 +274,16 @@ package final class ScrollAnchorRegistry {
         return false
     }
 
+    /// Makes a lazy container create the view identified by `id`, if one has it.
+    private func requestLazyView<ID>(id: ID, in graph: ViewGraph) -> Bool where ID: Hashable {
+        graph.scrollAnchorContainers.contains { container in
+            guard let registry = container.environment.attribute?.value.scrollAnchorRegistry,
+                  registry.isDescendant(of: self)
+            else { return false }
+            return container.lazy?.state.attribute?.value.request(childWithID: id) ?? false
+        }
+    }
+
     /// The frame, in the hosted content's coordinates, of the view identified by `id`.
     private func frame<ID>(of id: ID, in graph: ViewGraph) -> CGRect? where ID: Hashable {
         for container in graph.scrollAnchorContainers {
@@ -227,16 +299,11 @@ package final class ScrollAnchorRegistry {
                 var frame = CGRect.null
                 for index in Int(item.precedingViewCount) ..< Int(item.count) where index < geometries.count {
                     let geometry = geometries[index]
-                    var rect = CGRect(origin: .zero, size: geometry.dimensions.size.value)
-                    let itemTransform = transform.withPosition(geometry.origin)
-                    rect.convert(to: .global, transform: itemTransform)
-                    frame = frame.union(rect)
+                    let rect = CGRect(origin: .zero, size: geometry.dimensions.size.value)
+                    frame = frame.union(graph.contentRect(rect, at: geometry.origin, transform: transform))
                 }
                 guard !frame.isNull else { continue }
-                // Both points come from the same root transform, so the host's place in
-                // the window cancels out.
-                let root = graph.transform.convert(.localToSpace(.global), point: .zero)
-                return frame.offsetBy(dx: -root.x, dy: -root.y)
+                return frame
             }
         }
         return nil

@@ -635,23 +635,7 @@ extension Layout {
     ) -> _ViewOutputs {
         var root = root
         var inputs = inputs
-        _makeAnimatable(value: &root, inputs: inputs.base)
-        let properties: LayoutProperties
-        if Self.self == AnyLayout.self {
-            let anyLayoutProperties = AnyLayoutProperties(layout: root.value.unsafeCast(to: AnyLayout.self))
-            let dynamicStackOrientation = Attribute(anyLayoutProperties)
-            inputs.dynamicStackOrientation = OptionalAttribute(dynamicStackOrientation)
-            properties = LayoutProperties()
-        } else {
-            properties = layoutProperties
-            if properties.stackOrientation == nil {
-                inputs.dynamicStackOrientation = OptionalAttribute()
-            }
-        }
-        inputs.stackOrientation = properties.stackOrientation
-        if inputs.archivedView.isArchived {
-            inputs.viewListOptions.formUnion(.needsArchivedAnimationTraits)
-        }
+        let properties = prepareLayoutView(root: &root, inputs: &inputs)
         let outputs = body(_Graph(), inputs)
         switch outputs.views {
         case let .staticList(elements):
@@ -678,6 +662,27 @@ extension Layout {
                 list: outputs.makeAttribute(viewInputs: inputs)
             )
         }
+    }
+
+    package static func prepareLayoutView(root: inout _GraphValue<Self>, inputs: inout _ViewInputs) -> LayoutProperties {
+        _makeAnimatable(value: &root, inputs: inputs.base)
+        let properties: LayoutProperties
+        if Self.self == AnyLayout.self {
+            let anyLayoutProperties = AnyLayoutProperties(layout: root.value.unsafeCast(to: AnyLayout.self))
+            let dynamicStackOrientation = Attribute(anyLayoutProperties)
+            inputs.dynamicStackOrientation = OptionalAttribute(dynamicStackOrientation)
+            properties = LayoutProperties()
+        } else {
+            properties = layoutProperties
+            if properties.stackOrientation == nil {
+                inputs.dynamicStackOrientation = OptionalAttribute()
+            }
+        }
+        inputs.stackOrientation = properties.stackOrientation
+        if inputs.archivedView.isArchived {
+            inputs.viewListOptions.formUnion(.needsArchivedAnimationTraits)
+        }
+        return properties
     }
 }
 

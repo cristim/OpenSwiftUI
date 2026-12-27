@@ -1,0 +1,316 @@
+// Copyright (C) 2026 Lubos Dolezel
+
+#if os(macOS)
+import AppKit
+#if OPENSWIFTUI_OPENCOMBINE
+import OpenCombine
+#else
+import Combine
+#endif
+import OpenSwiftUI
+import Testing
+
+@MainActor
+private final class Record {
+    var made: Set<Int> = []
+    /// A number for each state that a cell got.
+    var states: [Int: Set<Int>] = [:]
+    var stateCount = 0
+
+    /// The cells made since the last call.
+    func takeMade() -> [Int] {
+        defer { made = [] }
+        return made.sorted()
+    }
+}
+
+private struct Cell: View {
+    let index: Int
+    let record: Record
+    var width: CGFloat? = nil
+    var height: CGFloat = 40
+    @State var state: Int?
+
+    var body: some View {
+        record.made.insert(index)
+        return Color.red.frame(width: width, height: height).onAppear {
+            guard state == nil else { return }
+            record.stateCount += 1
+            state = record.stateCount
+            record.states[index, default: []].insert(record.stateCount)
+        }
+    }
+}
+
+private final class Model: ObservableObject {
+    @Published var ids = Array(0 ..< 268)
+    @Published var columns = 3
+    @Published var target: Int?
+    var anchor: UnitPoint?
+}
+
+@MainActor
+private final class Window {
+    let window: NSWindow
+    let host: NSView
+    let scrollView: NSScrollView
+
+    init(_ content: some View, width: CGFloat = 400, height: CGFloat = 500) throws {
+        let frame = CGRect(x: 0, y: 0, width: width, height: height)
+        window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        host = NSHostingView(rootView: content)
+        host.frame = frame
+        window.contentView = host
+        host.layoutSubtreeIfNeeded()
+        var pending = [host], found: NSScrollView?
+        while found == nil, let view = pending.popLast() {
+            found = view as? NSScrollView
+            pending.append(contentsOf: view.subviews)
+        }
+        scrollView = try #require(found)
+        settle()
+    }
+
+    func settle() {
+        for _ in 0 ..< 10 {
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.02))
+            host.layoutSubtreeIfNeeded()
+        }
+    }
+
+    func scroll(x: CGFloat = 0, y: CGFloat = 0) {
+        scrollView.contentView.scroll(to: CGPoint(x: x, y: y))
+        scrollView.reflectScrolledClipView(scrollView.contentView)
+        settle()
+    }
+
+    var contentSize: CGSize { scrollView.documentView?.frame.size ?? .zero }
+    var offset: CGPoint { scrollView.contentView.bounds.origin }
+}
+
+private func columns(_ count: Int) -> [GridItem] {
+    Array(repeating: GridItem(.fixed(100), spacing: 10), count: count)
+}
+
+/// SwiftUI on macOS 26.7.3 makes the same cells, except that it does not always make the line after the visible ones.
+@MainActor
+@Suite(.serialized)
+struct LazyContainerTests {
+    @Test
+    func stackMakesVisibleRowsAndOneMore() throws {
+        let record = Record()
+        let window = try Window(ScrollView(showsIndicators: false) {
+            LazyVStack(spacing: 10) { ForEach(0 ..< 268) { Cell(index: $0, record: record) } }
+        })
+        #expect(record.takeMade() == Array(0 ..< 11))
+        #expect(window.contentSize.height == 13390)
+        window.scroll(y: 60)
+        #expect(record.takeMade() == Array(11 ..< 13))
+        window.scroll(y: 2000)
+        #expect(record.takeMade() == Array(40 ..< 51))
+        window.scroll(y: 12890)
+        #expect(record.takeMade() == Array(258 ..< 268))
+        window.scroll()
+        #expect(record.takeMade() == [])
+        #expect(window.contentSize.height == 13390)
+    }
+
+    @Test
+    func gridMakesVisibleLinesAndOneMore() throws {
+        let record = Record()
+        let window = try Window(ScrollView(showsIndicators: false) {
+            LazyVGrid(columns: columns(3), spacing: 10) { ForEach(0 ..< 268) { Cell(index: $0, record: record) } }
+        })
+        #expect(record.takeMade() == Array(0 ..< 33))
+        #expect(window.contentSize.height == 4490)
+        window.scroll(y: 2000)
+        #expect(record.takeMade() == Array(120 ..< 153))
+        window.scroll(y: 3990)
+        #expect(record.takeMade() == Array(240 ..< 268))
+    }
+
+    @Test(arguments: [LayoutDirection.leftToRight, .rightToLeft])
+    func horizontalStack(direction: LayoutDirection) throws {
+        let record = Record()
+        let window = try Window(ScrollView(.horizontal, showsIndicators: false) {
+            LazyHStack(spacing: 10) { ForEach(0 ..< 268) { Cell(index: $0, record: record, width: 40) } }
+        }.environment(\.layoutDirection, direction))
+        window.scroll(x: direction == .leftToRight ? 0 : 12990)
+        let made = record.takeMade()
+        #expect(made.prefix(9) == Array(0 ..< 9)[...])
+        #expect(made.count < 30)
+        #expect(window.contentSize.width == 13390)
+    }
+
+    @Test
+    func containerBelowTheVisibleArea() throws {
+        let record = Record()
+        _ = try Window(ScrollView(showsIndicators: false) {
+            VStack(spacing: 0) {
+                Color.blue.frame(height: 3000)
+                LazyVGrid(columns: columns(3), spacing: 10) { ForEach(0 ..< 268) { Cell(index: $0, record: record) } }
+            }
+        })
+        #expect(record.takeMade() == Array(0 ..< 6))
+    }
+
+    @Test
+    func listThatIsNewInEachUpdate() throws {
+        struct Rows: View, Equatable {
+            let record: Record
+            nonisolated static func == (_: Self, _: Self) -> Bool { false }
+            var body: some View {
+                ForEach(Array((0 ..< 268).enumerated()), id: \.element) { Cell(index: $0.element, record: record) }
+            }
+        }
+        let record = Record()
+        let window = try Window(ScrollView(showsIndicators: false) {
+            LazyVGrid(columns: columns(3), spacing: 10) { Rows(record: record) }
+        })
+        #expect(Set(0 ..< 30).isSubset(of: record.takeMade()))
+        window.scroll(y: 2000)
+        #expect(Set(120 ..< 150).isSubset(of: record.takeMade()))
+    }
+
+    @Test
+    func largeFirstRowThenSmallOnes() throws {
+        let record = Record()
+        let window = try Window(ScrollView(showsIndicators: false) {
+            LazyVStack(spacing: 0) {
+                ForEach(0 ..< 268) { Cell(index: $0, record: record, height: $0 == 0 ? 300 : 20) }
+            }
+        })
+        #expect(Set(0 ..< 11).isSubset(of: record.takeMade()))
+        window.scroll(y: 300)
+        #expect(Set(12 ..< 26).isSubset(of: record.takeMade()))
+    }
+
+    @Test
+    func cellsKeepTheirState() throws {
+        let record = Record(), model = Model()
+        struct Content: View {
+            @ObservedObject var model: Model
+            let record: Record
+            var body: some View {
+                ScrollView(showsIndicators: false) {
+                    LazyVGrid(columns: columns(model.columns), spacing: 10) {
+                        ForEach(model.ids, id: \.self) { Cell(index: $0, record: record) }
+                    }
+                }
+            }
+        }
+        let window = try Window(Content(model: model, record: record))
+        window.scroll(y: 2000)
+        window.scroll()
+        #expect(record.states[0]?.count == 1)
+        window.scroll(y: 2000)
+        _ = record.takeMade()
+        // Cells that exist are not made again under another index or in other columns.
+        model.ids.removeFirst(30)
+        window.settle()
+        #expect(record.states[120]?.count == 1)
+        model.columns = 2
+        window.settle()
+        #expect(record.states[120]?.count == 1)
+        model.ids = Array(120 ..< 125)
+        window.settle()
+        #expect(window.contentSize.height == 500)
+        #expect(record.states.filter { $0.value.count > 1 }.isEmpty)
+    }
+
+    @Test
+    func newSpacing() throws {
+        final class Spacing: ObservableObject { @Published var value: CGFloat = 10 }
+        struct Content: View {
+            @ObservedObject var spacing: Spacing
+            let record: Record
+            var body: some View {
+                ScrollView(showsIndicators: false) {
+                    LazyVStack(spacing: spacing.value) { ForEach(0 ..< 100) { Cell(index: $0, record: record) } }
+                }
+            }
+        }
+        let spacing = Spacing()
+        let window = try Window(Content(spacing: spacing, record: Record()))
+        #expect(window.contentSize.height == 4990)
+        window.scroll(y: 2000)
+        spacing.value = 4
+        window.settle()
+        #expect(window.contentSize.height == 4396)
+    }
+
+    @Test
+    func equalIdentitiesInTwoForEach() throws {
+        let record = Record()
+        let window = try Window(ScrollView(showsIndicators: false) {
+            LazyVStack(spacing: 0) {
+                ForEach(0 ..< 5) { Cell(index: $0, record: record) }
+                Divider()
+                ForEach(0 ..< 5) { Cell(index: $0 + 100, record: record) }
+            }
+        }, height: 100)
+        window.scroll(y: 160)
+        window.scroll(y: 300)
+        #expect(Set(Array(0 ..< 5) + Array(100 ..< 105)).isSubset(of: record.takeMade()))
+        #expect((401 ... 402).contains(window.contentSize.height))
+    }
+
+    @Test(arguments: [nil, UnitPoint.top, .center])
+    func scrollToCellThatDoesNotExist(anchor: UnitPoint?) async throws {
+        struct Content: View {
+            @ObservedObject var model: Model
+            let record: Record
+            var body: some View {
+                ScrollViewReader { proxy in
+                    ScrollView(showsIndicators: false) {
+                        LazyVStack(spacing: 10) { ForEach(model.ids, id: \.self) { Cell(index: $0, record: record) } }
+                    }
+                    .onChange(of: model.target) { target in
+                        if let target { proxy.scrollTo(target, anchor: model.anchor) }
+                    }
+                }
+            }
+        }
+        let record = Record(), model = Model()
+        model.anchor = anchor
+        let window = try Window(Content(model: model, record: record))
+        model.target = 200
+        // The reader scrolls from the main queue, which a nested run loop does not serve.
+        try await settleScrollViews()
+        window.settle()
+        let expected: CGFloat = anchor == nil ? 9540 : anchor == .top ? 10000 : 9770
+        #expect(window.offset.y == expected)
+        #expect(record.takeMade().contains(200))
+    }
+
+    @Test
+    func withoutScrollViewEverythingIsMade() {
+        let record = Record()
+        let host = NSHostingView(rootView: LazyVStack { ForEach(0 ..< 50) { Cell(index: $0, record: record) } })
+        host.frame = CGRect(x: 0, y: 0, width: 100, height: 100)
+        host.layoutSubtreeIfNeeded()
+        #expect(record.takeMade() == Array(0 ..< 50))
+    }
+
+    /// Like stacks, grids without a spacing keep the distances that their children prefer: none between texts.
+    @Test
+    func defaultSpacingOfGridLines() {
+        func height(_ view: some View) -> CGFloat { NSHostingView(rootView: view).fittingSize.height }
+        let columns = Array(repeating: GridItem(.fixed(50)), count: 2), text = Text("a").fixedSize()
+        let color = Color.red.frame(width: 50, height: 20)
+        #expect(height(LazyVGrid(columns: columns) { text; text; text; text }) == height(VStack { text; text }))
+        #expect(height(LazyVGrid(columns: columns) { text; color; text; text }) == height(VStack { color; text }))
+        #expect(height(LazyVGrid(columns: columns) { color; color; color; color }) == 48)
+    }
+
+    @Test
+    func idealWidthIsThatOfTheFirstRow() {
+        let host = NSHostingView(rootView: LazyVStack {
+            Color.red.frame(width: 30, height: 20)
+            Color.red.frame(width: 90, height: 20)
+        }.fixedSize())
+        #expect(host.fittingSize == CGSize(width: 30, height: 48))
+    }
+}
+#endif

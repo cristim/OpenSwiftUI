@@ -16,7 +16,8 @@ extension Layout {
         root: _GraphValue<Self>,
         inputs: _ViewInputs,
         properties: LayoutProperties,
-        list: Attribute<any ViewList>
+        list: Attribute<any ViewList>,
+        lazyState: Attribute<LazyContainerState>? = nil
     ) -> _ViewOutputs {
         var inputs = inputs
         let requiresScrollable = inputs.preferences.requiresScrollable
@@ -98,7 +99,8 @@ extension Layout {
                 info: containerInfo,
                 geometries: geometries,
                 transform: inputs.transform,
-                environment: inputs.environment
+                environment: inputs.environment,
+                lazy: lazyState.map { ($0, inputs.position, inputs.size) }
             )
         }
         if inputs.requestsLayoutComputer, let childComputer {
