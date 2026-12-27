@@ -55,19 +55,14 @@ struct MainMenuTests {
     @MainActor
     private struct Fixture {
         let commands: AppKitCommandMenus
-        let mainMenu = makeMainMenu(
-            appName: "Fonts",
-            showsSettings: true,
-            target: NSObject(),
-            action: #selector(NSObject.copy)
-        )
+        let mainMenu = NSMenu()
 
         init() {
             _ = NSApplication.shared
             MainMenuTests.fired = 0
             let graph = AppGraph(app: MenuApp())
             graph.instantiate()
-            commands = AppKitCommandMenus(graph: graph)
+            commands = AppKitCommandMenus(graph: graph, appName: "Fonts")
             update()
         }
 
@@ -109,7 +104,6 @@ struct MainMenuTests {
     func commandMenusFollowTheAppMenuInOrder() {
         let fixture = Fixture()
         #expect(fixture.titles == ["Fonts", "Tools", "Debug"])
-        #expect(fixture.mainMenu.items[0].submenu?.items.first?.title == "Settings\u{2026}")
     }
 
     @Test

@@ -234,7 +234,7 @@ private struct MenuItemCollection: PrimitiveViewModifier, _GraphInputsModifier {
 
 // A view that writes no entry can't be a menu item. In a stack with a button the
 // button's entry hides it.
-private struct MenuItemList: _VariadicView.MultiViewRoot {
+struct MenuItemList: _VariadicView.MultiViewRoot {
     func body(children: _VariadicView.Children) -> some View {
         ForEach(children) { child in
             child.transformPreference(MenuEntriesKey.self) { entries in

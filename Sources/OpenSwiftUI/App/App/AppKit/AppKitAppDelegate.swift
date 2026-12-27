@@ -90,18 +90,14 @@ class AppDelegate: NSResponder, NSApplicationDelegate {
     private func updateMainMenu() {
         commandMenus.update()
         let settings = graph.rootSceneList?.settingsItem
-        if mainMenu == nil, settings != nil || !commandMenus.menus.isEmpty {
+        if mainMenu == nil, settings != nil || commandMenus.hasCommands {
             let application = NSApplication.shared
             guard application.mainMenu == nil else {
                 Log.runtimeIssues("The app has its own main menu, so its commands and Settings scene aren't in it")
                 return
             }
-            let menu = makeMainMenu(
-                appName: currentAppName(),
-                showsSettings: settings.map { !$0.options.contains(.commandsRemoved) } ?? false,
-                target: settingsMenuTarget,
-                action: #selector(SettingsMenuTarget.showSettingsWindow(_:))
-            )
+            let menu = NSMenu()
+            commandMenus.show(in: menu)
             application.mainMenu = menu
             mainMenu = menu
         }
@@ -110,14 +106,11 @@ class AppDelegate: NSResponder, NSApplicationDelegate {
         }
     }
 
-    // A menu item doesn't retain its target.
-    private lazy var settingsMenuTarget = SettingsMenuTarget()
-
     private lazy var windowsController = AppWindowsController(graph: graph)
 
     private var mainMenu: NSMenu?
 
-    private lazy var commandMenus = AppKitCommandMenus(graph: graph)
+    private lazy var commandMenus = AppKitCommandMenus(graph: graph, appName: currentAppName())
 
     private lazy var menuBarExtras = AppKitMenuBarExtras(graph: graph)
 }

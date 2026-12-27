@@ -66,18 +66,13 @@ struct SidebarCommandsTests {
         _ = NSApplication.shared
         let graph = AppGraph(app: app)
         graph.instantiate()
-        let menus = AppKitCommandMenus(graph: graph)
+        let menus = AppKitCommandMenus(graph: graph, appName: "Fonts")
         menus.update()
         return menus
     }
 
     private func mainMenu(_ menus: AppKitCommandMenus) -> NSMenu {
-        let mainMenu = makeMainMenu(
-            appName: "Fonts",
-            showsSettings: true,
-            target: NSObject(),
-            action: #selector(NSObject.copy)
-        )
+        let mainMenu = NSMenu()
         menus.show(in: mainMenu)
         return mainMenu
     }
@@ -156,7 +151,7 @@ struct SidebarCommandsTests {
 
     @Test
     func commandsRemovedRemovesTheViewMenu() {
-        #expect(commandMenus(RemovedApp()).menus.isEmpty)
+        #expect(commandMenus(RemovedApp()).menus.map(\.item.title) == ["Fonts"])
     }
 }
 #endif
