@@ -124,7 +124,10 @@ class AppKitGestureRecognizer: NSGestureRecognizer {
         // Binding a gesture latches the mouse to the hosting view, and a drag or
         // release without its press must not bind one either.
         platformViewOwnsMouse = isOwnedByPlatformView(event)
-        guard !platformViewOwnsMouse else { return }
+        guard !platformViewOwnsMouse else {
+            takenMouseDown = nil
+            return
+        }
         let isTaken = sendMouseEvent(event, phase: .began, button: .primary)
         takenMouseDown = isTaken ? event : nil
         if isTaken, let view {
