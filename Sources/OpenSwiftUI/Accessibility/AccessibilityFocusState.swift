@@ -2,11 +2,10 @@
 //  AccessibilityFocusState.swift
 //  OpenSwiftUI
 
-public import OpenSwiftUICore
+import OpenAttributeGraphShims
+@_spi(ForOpenSwiftUIOnly) public import OpenSwiftUICore
 
 /// A value that follows the focus of an assistive technology such as VoiceOver, and moves it when it is set.
-///
-/// GUESS: the stored properties. Their names and order on macOS are not documented.
 @available(OpenSwiftUI_v3_0, *)
 @frozen
 @propertyWrapper
@@ -24,16 +23,32 @@ public struct AccessibilityFocusState<Value>: DynamicProperty where Value: Hasha
         public var projectedValue: Binding { self }
     }
 
-    private var focus: FocusState<Value>
+    // Clients store and copy this type inline: the types and the order of the stored properties are binary interface.
+    // `technologies` is always nil: `init(for:)`, which limits the state to some technologies, does not exist yet.
+    private var technologies: AccessibilityTechnologies?
+    private var value: Value
+    private var location: AnyLocation<Value>?
+    private var resetValue: Value
+
+    fileprivate var focus: FocusState<Value> {
+        get { FocusState(value: value, location: location, resetValue: resetValue) }
+        set {
+            value = newValue.value
+            location = newValue.location
+            resetValue = newValue.resetValue
+        }
+    }
 
     /// Creates a state that tells whether the focus is on the view that uses it.
     public init() where Value == Bool {
-        focus = FocusState()
+        value = false
+        resetValue = false
     }
 
     /// Creates a state that holds the value of the focused view, or `nil` when the focus is elsewhere.
     public init<T>() where Value == T?, T: Hashable {
-        focus = FocusState()
+        value = nil
+        resetValue = nil
     }
 
     public var wrappedValue: Value {
@@ -42,6 +57,30 @@ public struct AccessibilityFocusState<Value>: DynamicProperty where Value: Hasha
     }
 
     public var projectedValue: Binding { Binding(focus: focus.projectedValue) }
+
+    public static func _makeProperty<V>(
+        in buffer: inout _DynamicPropertyBuffer,
+        container: _GraphValue<V>,
+        fieldOffset: Int,
+        inputs: inout _GraphInputs
+    ) {
+        let signal = Attribute(value: ())
+        let box = AccessibilityFocusStatePropertyBox(focus: FocusStatePropertyBox<Value>(signal: WeakAttribute(signal)))
+        buffer.append(box, fieldOffset: fieldOffset)
+        addTreeValue(signal, as: Value.self, at: fieldOffset, in: V.self, flags: .stateSignal)
+    }
+}
+
+private struct AccessibilityFocusStatePropertyBox<Value: Hashable>: DynamicPropertyBox {
+    var focus: FocusStatePropertyBox<Value>
+
+    func destroy() { focus.destroy() }
+
+    mutating func reset() { focus.reset() }
+
+    mutating func update(property: inout AccessibilityFocusState<Value>, phase: _GraphInputs.Phase) -> Bool {
+        focus.update(property: &property.focus, phase: phase)
+    }
 }
 
 @available(OpenSwiftUI_v3_0, *)

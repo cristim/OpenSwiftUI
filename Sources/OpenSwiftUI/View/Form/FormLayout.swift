@@ -52,7 +52,7 @@ struct GroupedFormLayout<Content: View>: View {
 }
 
 @available(OpenSwiftUI_v1_0, *)
-private struct FormContentInsets: ViewModifier {
+struct FormContentInsets: ViewModifier {
     let defaultInset: CGFloat
     @Environment(\.formInsets) private var insets
 

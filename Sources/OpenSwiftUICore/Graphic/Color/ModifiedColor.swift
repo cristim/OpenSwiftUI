@@ -141,6 +141,41 @@ extension Color {
     }
 }
 
+@available(OpenSwiftUI_v7_0, *)
+extension Color {
+    // MARK: - HeadroomColor
+
+    private struct HeadroomColor: ColorProvider {
+        var base: Color
+
+        var headroom: Double?
+
+        // Observed on macOS 26.7.3: the headroom does not change the resolved components, two colors that differ
+        // only in their headroom are not equal, and `cgColor` is nil.
+        func resolve(in environment: EnvironmentValues) -> Color.Resolved {
+            base.provider.resolve(in: environment)
+        }
+    }
+
+    /// Returns this color with a content headroom, the ratio of the luminance of the brightest white in the
+    /// content to that of the reference white.
+    ///
+    /// The headroom is stored with the color, but nothing reads it when the color is drawn: a component above the
+    /// range of the display is cut off, not tone mapped.
+    ///
+    /// - Parameter headroom: The content headroom, or `nil` for none.
+    ///
+    /// See https://developer.apple.com/documentation/swiftui/color/headroom(_:)
+    #if OPENSWIFTUI_SWIFTUI_ABI
+    // The exported name is that of an extension outside the module that declares `Color`, which the compiler
+    // cannot produce here, where both are one module.
+    @_silgen_name("$s7SwiftUI5ColorVAAE8headroomyACSdSgF")
+    #endif
+    public func headroom(_ headroom: Double?) -> Color {
+        Color(provider: HeadroomColor(base: self, headroom: headroom))
+    }
+}
+
 @_spi(Private)
 @available(OpenSwiftUI_v6_0, *)
 extension Color {

@@ -271,6 +271,26 @@ extension Animation {
         )
     }
 
+    /// A persistent spring animation that moves like the given spring.
+    ///
+    /// It replaces another `spring()` or `interactiveSpring()` animation of
+    /// the same property and keeps its velocity.
+    ///
+    /// - Parameters:
+    ///   - spring: The spring that describes the motion. Its mass doesn't
+    ///     matter, only its response and damping ratio do.
+    ///   - blendDuration: The duration in seconds over which to
+    ///     interpolate changes to the response value of the spring.
+    /// - Returns: a spring animation.
+    @available(OpenSwiftUI_v5_0, *)
+    public static func spring(_ spring: Spring, blendDuration: TimeInterval = 0.0) -> Animation {
+        .spring(
+            response: spring.response,
+            dampingFraction: spring.dampingRatio,
+            blendDuration: blendDuration
+        )
+    }
+
     /// A persistent spring animation. When mixed with other `spring()`
     /// or `interactiveSpring()` animations on the same property, each
     /// animation will be replaced by their successor, preserving

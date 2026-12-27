@@ -18,10 +18,12 @@ private struct Pane: NSViewRepresentable {
 private struct Fixture {
     let window: NSWindow
     let host: NSHostingView<AnyView>
+    let axis: Axis
 
-    init(_ content: some View) {
+    init(axis: Axis = .vertical, _ content: some View) {
         _ = NSApplication.shared
-        let frame = CGRect(x: 0, y: 0, width: 200, height: 307)
+        self.axis = axis
+        let frame = CGRect(origin: .zero, size: CGSize(307, in: axis, by: 200))
         window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         host = NSHostingView(rootView: AnyView(content))
@@ -39,20 +41,20 @@ private struct Fixture {
     }
 
     /// An interrupted drag is reset without a mouse up, so it never ends.
-    func drag(from y: CGFloat, by distance: CGFloat, interrupted: Bool = false) throws {
+    func drag(from start: CGFloat, by distance: CGFloat, interrupted: Bool = false) throws {
         host.updateViewGraph { $0.instantiateIfNeeded() }
         let recognizer = try #require(host.gestureRecognizers.first as? AppKitGestureRecognizer)
-        func event(_ type: NSEvent.EventType, _ y: CGFloat, _ number: Int) throws -> NSEvent {
+        func event(_ type: NSEvent.EventType, _ position: CGFloat, _ number: Int) throws -> NSEvent {
             try #require(NSEvent.mouseEvent(
-                with: type, location: host.convert(CGPoint(x: 100, y: y), to: nil), modifierFlags: [],
+                with: type, location: host.convert(CGPoint(position, in: axis, by: 100), to: nil), modifierFlags: [],
                 timestamp: 1 + Double(number) / 10, windowNumber: window.windowNumber, context: nil,
                 eventNumber: number, clickCount: 1, pressure: 1
             ))
         }
-        let down = try event(.leftMouseDown, y, 1)
-        let halfway = try event(.leftMouseDragged, y + distance / 2, 2)
-        let moved = try event(.leftMouseDragged, y + distance, 3)
-        let up = try event(.leftMouseUp, y + distance, 4)
+        let down = try event(.leftMouseDown, start, 1)
+        let halfway = try event(.leftMouseDragged, start + distance / 2, 2)
+        let moved = try event(.leftMouseDragged, start + distance, 3)
+        let up = try event(.leftMouseUp, start + distance, 4)
         Update.perform { recognizer.mouseDown(with: down) }
         for event in [halfway, moved] {
             Update.perform { recognizer.mouseDragged(with: event) }
@@ -82,6 +84,31 @@ struct VSplitViewTests {
         try fixture.drag(from: 153, by: 40)
         #expect(fixture.frame(top) == CGRect(x: 0, y: 0, width: 200, height: 190))
         #expect(fixture.frame(bottom) == CGRect(x: 0, y: 197, width: 200, height: 110))
+    }
+
+    @Test
+    func anHSplitViewSharesTheWidth() throws {
+        let leading = NSView(), trailing = NSView()
+        let fixture = Fixture(axis: .horizontal, HSplitView { Pane(view: leading); Pane(view: trailing) })
+        defer { fixture.window.close() }
+        #expect(fixture.frame(leading) == CGRect(x: 0, y: 0, width: 150, height: 200))
+        #expect(fixture.frame(trailing) == CGRect(x: 157, y: 0, width: 150, height: 200))
+        try fixture.drag(from: 153, by: 40)
+        #expect(fixture.frame(leading) == CGRect(x: 0, y: 0, width: 190, height: 200))
+        #expect(fixture.frame(trailing) == CGRect(x: 197, y: 0, width: 110, height: 200))
+    }
+
+    @Test
+    func anHSplitViewMirrorsADragForARightToLeftLayout() throws {
+        let leading = NSView(), trailing = NSView()
+        let fixture = Fixture(
+            axis: .horizontal,
+            HSplitView { Pane(view: leading); Pane(view: trailing) }.environment(\.layoutDirection, .rightToLeft)
+        )
+        defer { fixture.window.close() }
+        try fixture.drag(from: 153, by: 40)
+        #expect(fixture.frame(leading).width == 110)
+        #expect(fixture.frame(trailing).width == 190)
     }
 
     @Test
@@ -175,19 +202,19 @@ struct VSplitViewTests {
     @Test
     func movingADividerKeepsTheOtherPanes() {
         let panes = [
-            SplitPane(minimum: 10, maximum: 60, height: 40),
-            SplitPane(minimum: 30, maximum: .infinity, height: 50),
-            SplitPane(minimum: 0, maximum: .infinity, height: 70),
+            SplitPane(minimum: 10, maximum: 60, length: 40),
+            SplitPane(minimum: 30, maximum: .infinity, length: 50),
+            SplitPane(minimum: 0, maximum: .infinity, length: 70),
         ]
-        #expect(panes.movingDivider(below: 0, by: 5) == [45, 45, 70])
-        #expect(panes.movingDivider(below: 0, by: 100) == [60, 30, 70])
-        #expect(panes.movingDivider(below: 0, by: -100) == [10, 80, 70])
-        #expect(panes.movingDivider(below: 1, by: -100) == [40, 30, 90])
+        #expect(panes.movingDivider(after: 0, by: 5) == [45, 45, 70])
+        #expect(panes.movingDivider(after: 0, by: 100) == [60, 30, 70])
+        #expect(panes.movingDivider(after: 0, by: -100) == [10, 80, 70])
+        #expect(panes.movingDivider(after: 1, by: -100) == [40, 30, 90])
         let impossible = [
-            SplitPane(minimum: 60, maximum: 100, height: 40),
-            SplitPane(minimum: 60, maximum: 100, height: 40),
+            SplitPane(minimum: 60, maximum: 100, length: 40),
+            SplitPane(minimum: 60, maximum: 100, length: 40),
         ]
-        #expect(impossible.movingDivider(below: 0, by: 10) == [40, 40])
+        #expect(impossible.movingDivider(after: 0, by: 10) == [40, 40])
     }
 
     @Test

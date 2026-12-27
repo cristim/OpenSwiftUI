@@ -162,7 +162,7 @@ final class AppWindowsController {
             }
         case .settings:
             window.title = "\(currentAppName()) Settings"
-        case .windowGroup:
+        case .windowGroup, .menuBarExtra:
             break
         }
         let sceneID = item.id

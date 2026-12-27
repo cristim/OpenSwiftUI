@@ -43,24 +43,26 @@ extension GraphicsContext {
     /// have no bitmap form are not, and the image's orientation is ignored.
     public func draw(_ image: ResolvedImage, in rect: CGRect, style: FillStyle = FillStyle()) {
         let graphicsImage = image.image
-        let tint = image.shading?.color.provider.resolve(in: storage.environment)
-            ?? graphicsImage.maskColor
+        let tint = image.shading ?? graphicsImage.maskColor.map { .color(Color($0)) }
         withCGContext { context in
             context.setShouldAntialias(style.isAntialiased)
             switch graphicsImage.contents {
             case let .cgImage(cgImage):
-                context.translateBy(x: rect.minX, y: rect.maxY)
-                context.scaleBy(x: 1, y: -1)
-                let target = CGRect(origin: .zero, size: rect.size)
+                func drawImage() {
+                    context.saveGState()
+                    context.translateBy(x: rect.minX, y: rect.maxY)
+                    context.scaleBy(x: 1, y: -1)
+                    context.draw(cgImage, in: CGRect(origin: .zero, size: rect.size))
+                    context.restoreGState()
+                }
                 if graphicsImage.isTemplate, let tint {
                     context.beginTransparencyLayer(auxiliaryInfo: nil)
-                    context.draw(cgImage, in: target)
+                    drawImage()
                     context.setBlendMode(.sourceIn)
-                    context.setFillColor(tint.cgColor)
-                    context.fill(target)
+                    tint.fill(CGPath(rect: rect, transform: nil), style: style, in: context, environment: storage.environment)
                     context.endTransparencyLayer()
                 } else {
-                    context.draw(cgImage, in: target)
+                    drawImage()
                 }
             case let .color(color):
                 context.setFillColor(color.cgColor)

@@ -55,6 +55,23 @@ public nonisolated struct GroupedFormStyle: FormStyle {
     }
 }
 
+/// A form style without scrolling: the labels end, and the values start, at the same place in every row.
+///
+/// Use ``FormStyle/columns`` to construct this style.
+@available(OpenSwiftUI_v4_0, *)
+public nonisolated struct ColumnsFormStyle: FormStyle {
+    public init() {}
+
+    @MainActor
+    public func makeBody(configuration: Configuration) -> some View {
+        // Not `ColumnsFormLayout(spacing: 8) { }`: see VSplitView's use of _LayoutRoot.
+        _VariadicView.Tree(_LayoutRoot(ColumnsFormLayout(spacing: 8))) {
+            configuration.content.styleContext(ColumnsFormStyleContext())
+        }
+        .modifier(FormContentInsets(defaultInset: 0))
+    }
+}
+
 @available(OpenSwiftUI_v4_0, *)
 extension FormStyle where Self == AutomaticFormStyle {
     nonisolated public static var automatic: Self { .init() }
@@ -63,6 +80,14 @@ extension FormStyle where Self == AutomaticFormStyle {
 @available(OpenSwiftUI_v4_0, *)
 extension FormStyle where Self == GroupedFormStyle {
     nonisolated public static var grouped: Self { .init() }
+}
+
+@available(OpenSwiftUI_v4_0, *)
+extension FormStyle where Self == ColumnsFormStyle {
+    /// A form style without scrolling, with a column of labels next to a column of values.
+    @MainActor
+    @preconcurrency
+    public static var columns: ColumnsFormStyle { .init() }
 }
 
 @available(OpenSwiftUI_v4_0, *)

@@ -5,6 +5,8 @@
 #if os(macOS)
 import AppKit
 @testable import OpenSwiftUI
+@_spi(ForOpenSwiftUIOnly)
+@testable import OpenSwiftUICore
 import OpenSwiftUITestsSupport
 import Testing
 

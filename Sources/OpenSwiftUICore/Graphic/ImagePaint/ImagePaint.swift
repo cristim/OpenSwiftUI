@@ -5,7 +5,7 @@
 //  Darling: ImagePaint, drawn through Core Graphics (the pinned OpenSwiftUI has no image paint).
 
 public import Foundation
-package import OpenCoreGraphicsShims
+public import OpenCoreGraphicsShims
 
 // MARK: - ImagePaint
 

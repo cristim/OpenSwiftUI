@@ -170,7 +170,8 @@ struct ResponderCommandTests {
             #expect(window.makeFirstResponder(targets[0]))
             try await settle(host)
             #expect(host.responds(to: fire))
-            try #require(retarget.run)()
+            let run = try #require(retarget.run)
+            run()
             try await settle(host)
             #expect(host.responds(to: fire))
         }

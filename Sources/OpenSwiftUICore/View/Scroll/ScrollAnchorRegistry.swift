@@ -62,7 +62,8 @@ package struct ContainingViewGraph: DynamicProperty {
     }
 }
 
-/// The scroll views and identified views reachable from one `ScrollViewReader`.
+/// The scroll views and identified views reachable from one `ScrollViewReader`, or from a modifier
+/// that follows the first scroll view below it.
 package final class ScrollAnchorRegistry {
     private struct Viewport {
         weak var value: (any ScrollAnchorViewport)?
@@ -77,18 +78,57 @@ package final class ScrollAnchorRegistry {
     package weak var parent: ScrollAnchorRegistry?
     /// The graph of the reader. Its pending update may create the scroll view.
     package weak var readerGraph: ViewGraph?
+    /// Called with the geometry of the first scroll view, after its layout and when it scrolls.
+    package var onGeometryChange: ((ScrollGeometry) -> Void)?
+    /// Called when the user has scrolled the first scroll view.
+    package var onUserScroll: (() -> Void)?
     private var viewports: [Viewport] = []
     private var requests: [Request] = []
 
     package init() {}
 
+    /// Adds a scroll view below the reader, also to the enclosing readers.
     @MainActor
     package func add(_ viewport: any ScrollAnchorViewport) {
-        viewports.removeAll { $0.value == nil }
-        if !viewports.contains(where: { $0.value === viewport }) {
-            viewports.append(Viewport(value: viewport))
-        }
+        append(viewport)
         parent?.add(viewport)
+    }
+
+    /// Adds the scroll view around the reader. It is not below what is between the two.
+    @MainActor
+    package func addEnclosing(_ viewport: any ScrollAnchorViewport) {
+        append(viewport)
+    }
+
+    private func append(_ viewport: any ScrollAnchorViewport) {
+        viewports.removeAll { $0.value == nil }
+        guard !viewports.contains(where: { $0.value === viewport }) else { return }
+        if onGeometryChange != nil, !viewports.isEmpty {
+            Log.runtimeIssues("Only the first scroll view below onScrollGeometryChange invokes its action.")
+        }
+        viewports.append(Viewport(value: viewport))
+    }
+
+    package func geometryDidChange(_ geometry: ScrollGeometry, of viewport: any ScrollAnchorViewport) {
+        forEachRegistry(following: viewport) { $0.onGeometryChange?(geometry) }
+    }
+
+    package func userDidScroll(_ viewport: any ScrollAnchorViewport) {
+        forEachRegistry(following: viewport) { $0.onUserScroll?() }
+    }
+
+    /// Visits this registry and the enclosing ones whose first scroll view is `viewport`.
+    private func forEachRegistry(
+        following viewport: any ScrollAnchorViewport,
+        _ body: (ScrollAnchorRegistry) -> Void
+    ) {
+        var current: ScrollAnchorRegistry? = self
+        while let registry = current {
+            if registry.viewports.first(where: { $0.value != nil })?.value === viewport {
+                body(registry)
+            }
+            current = registry.parent
+        }
     }
 
     /// Scrolls the first scroll view whose content has a view identified by `id`.

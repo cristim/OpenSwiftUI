@@ -881,7 +881,7 @@ extension Font {
         var modifier: M
 
         func resolve(in context: Font.Context) -> CTFontDescriptor {
-            var descriptor = base.resolve(in: context)
+            var descriptor = base.resolveDescriptor(in: context)
             modifier.modify(descriptor: &descriptor, in: context)
             return descriptor
         }
@@ -891,7 +891,7 @@ extension Font {
         var base: Font
 
         func resolve(in context: Font.Context) -> CTFontDescriptor {
-            var descriptor = base.resolve(in: context)
+            var descriptor = base.resolveDescriptor(in: context)
             M.modify(descriptor: &descriptor, in: context)
             return descriptor
         }

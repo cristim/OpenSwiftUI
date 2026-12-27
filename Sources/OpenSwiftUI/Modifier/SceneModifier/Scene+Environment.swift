@@ -10,6 +10,7 @@ public import OpenCombine
 #else
 public import Combine
 #endif
+public import Foundation
 public import OpenObservation
 import OpenSwiftUICore
 
@@ -98,5 +99,16 @@ extension Scene {
     @available(OpenSwiftUI_v5_0, *)
     nonisolated public func environment<T>(_ object: T?) -> some Scene where T: AnyObject, T: Observable {
         environment(\EnvironmentValues[EnvironmentObjectKey<T>()], object)
+    }
+}
+
+@available(OpenSwiftUI_v2_0, *)
+extension Scene {
+
+    /// Supplies a defaults store to the app storage of the scene and its views that has no explicit store.
+    ///
+    /// - Parameter store: The store to use instead of the standard user defaults.
+    nonisolated public func defaultAppStorage(_ store: UserDefaults) -> some Scene {
+        environment(\.appStorageStore, store)
     }
 }

@@ -37,7 +37,7 @@ public struct Button<Label>: View where Label: View {
         } else if collectsMenuItems {
             Color.clear.modifier(MenuButtonModifier(label: label, action: action))
         } else {
-            styledLabel
+            styledLabel.keyboardShortcutBindingBehavior(action: trigger) { label }
         }
         #else
         styledLabel

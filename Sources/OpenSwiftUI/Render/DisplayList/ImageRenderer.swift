@@ -51,6 +51,11 @@ public final class ImageRenderer<Content: View>: ObservableObject {
     }
 
     public var cgImage: CGImage? {
+        rasterize()?.image
+    }
+
+    /// The bitmap of the view at the renderer's scale, and the size of the view in points.
+    func rasterize() -> (image: CGImage, size: CGSize)? {
         guard let (size, list) = snapshot(scale: scale),
               let width = Int(exactly: (size.width * scale).rounded(.up)),
               let height = Int(exactly: (size.height * scale).rounded(.up)),
@@ -64,7 +69,7 @@ public final class ImageRenderer<Content: View>: ObservableObject {
         context.translateBy(x: 0, y: CGFloat(height) - size.height * scale)
         context.scaleBy(x: scale, y: scale)
         list.drawOffscreen(in: context, size: size, scale: scale)
-        return context.makeImage()
+        return context.makeImage().map { ($0, size) }
     }
 
     /// Measures the view and supplies a drawing function for an arbitrary Core Graphics context.

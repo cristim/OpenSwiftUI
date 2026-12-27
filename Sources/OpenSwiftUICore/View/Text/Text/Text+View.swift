@@ -168,10 +168,12 @@ extension Text: UnaryView, PrimitiveView {
         if isScrapeable {
             query.flags = .scrapeable
         }
-        return TextChildQuery<P>.Value.makeDebuggableView(
+        var outputs = TextChildQuery<P>.Value.makeDebuggableView(
             view: .init(query),
             inputs: inputs
         )
+        P.makeAccessibility(text: view, inputs: inputs, outputs: &outputs)
+        return outputs
     }
 
     // Ported with the branch above from OpenSwiftUIProject/OpenSwiftUI (MIT),

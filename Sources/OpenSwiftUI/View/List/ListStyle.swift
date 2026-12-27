@@ -23,7 +23,15 @@ struct RadioGroupStyleContext: StyleContext {}
 
 struct ColumnarLabeledContentStyle: LabeledContentStyle {
     func makeBody(configuration: Configuration) -> some View {
-        _openSwiftUIUnimplementedFailure()
+        HStack(alignment: .firstTextBaseline) {
+            VStack(alignment: .trailing) {
+                LabelGroup { configuration.label }
+            }
+            HStack {
+                configuration.content
+            }
+            .alignmentGuide(.formValue) { $0[.leading] }
+        }
     }
 }
 

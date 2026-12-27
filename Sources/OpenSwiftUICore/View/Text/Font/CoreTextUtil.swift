@@ -156,7 +156,7 @@ extension CTFontDescriptor {
 
 extension Font {
     package func resolve(in dynamicTypeSize: DynamicTypeSize) -> CTFontDescriptor {
-        resolve(
+        resolveDescriptor(
             in: Context(
                 sizeCategory: .init(dynamicTypeSize),
                 legibilityWeight: nil,

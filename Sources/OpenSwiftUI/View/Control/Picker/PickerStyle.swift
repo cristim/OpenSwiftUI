@@ -365,5 +365,7 @@ extension MenuPicker: View {
             }
         }
         .zIndex(isPresented ? 1 : 0)
+        // The options are menu items: unlike other labels in a toolbar they keep their titles.
+        .styleContext(.menu, in: .toolbar)
     }
 }

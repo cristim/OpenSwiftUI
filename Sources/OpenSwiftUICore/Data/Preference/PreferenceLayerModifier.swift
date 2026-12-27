@@ -3,8 +3,6 @@
 //  OpenSwiftUICore
 //
 //  Status: Complete
-//  GUESS: the stored property and initializer of _OverlayPreferenceModifier
-//  and _BackgroundPreferenceModifier; only their names are known.
 
 import OpenAttributeGraphShims
 
@@ -19,9 +17,12 @@ public struct _OverlayPreferenceModifier<Key, Content>: ViewModifier, MultiViewM
 
     public var transform: (Key.Value) -> Content
 
+    public var alignment: Alignment
+
     @inlinable
-    public init(key: Key.Type = Key.self, transform: @escaping (Key.Value) -> Content) {
+    public init(alignment: Alignment = .center, transform: @escaping (Key.Value) -> Content) {
         self.transform = transform
+        self.alignment = alignment
     }
 
     nonisolated public static func _makeView(
@@ -32,7 +33,7 @@ public struct _OverlayPreferenceModifier<Key, Content>: ViewModifier, MultiViewM
         makePreferenceLayerView(
             key: Key.self,
             transform: modifier.value[offset: { .of(&$0.transform) }],
-            alignment: nil,
+            alignment: modifier.value[offset: { .of(&$0.alignment) }],
             inputs: inputs,
             body: body,
             flipOrder: false
@@ -54,9 +55,12 @@ public struct _BackgroundPreferenceModifier<Key, Content>: ViewModifier, MultiVi
 
     public var transform: (Key.Value) -> Content
 
+    public var alignment: Alignment
+
     @inlinable
-    public init(key: Key.Type = Key.self, transform: @escaping (Key.Value) -> Content) {
+    public init(alignment: Alignment = .center, transform: @escaping (Key.Value) -> Content) {
         self.transform = transform
+        self.alignment = alignment
     }
 
     nonisolated public static func _makeView(
@@ -67,7 +71,7 @@ public struct _BackgroundPreferenceModifier<Key, Content>: ViewModifier, MultiVi
         makePreferenceLayerView(
             key: Key.self,
             transform: modifier.value[offset: { .of(&$0.transform) }],
-            alignment: nil,
+            alignment: modifier.value[offset: { .of(&$0.alignment) }],
             inputs: inputs,
             body: body,
             flipOrder: true
@@ -77,40 +81,6 @@ public struct _BackgroundPreferenceModifier<Key, Content>: ViewModifier, MultiVi
 
 @available(*, unavailable)
 extension _BackgroundPreferenceModifier: Sendable {}
-
-// MARK: - AlignedPreferenceLayerModifier
-
-private protocol PreferenceLayerOrder {
-    static var isBackground: Bool { get }
-}
-
-private enum OverlayOrder: PreferenceLayerOrder {
-    static var isBackground: Bool { false }
-}
-
-private enum BackgroundOrder: PreferenceLayerOrder {
-    static var isBackground: Bool { true }
-}
-
-private struct AlignedPreferenceLayerModifier<Order, Key, Content>: ViewModifier, MultiViewModifier, PrimitiveViewModifier where Order: PreferenceLayerOrder, Key: PreferenceKey, Content: View {
-    var alignment: Alignment
-    var transform: (Key.Value) -> Content
-
-    nonisolated static func _makeView(
-        modifier: _GraphValue<Self>,
-        inputs: _ViewInputs,
-        body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
-    ) -> _ViewOutputs {
-        makePreferenceLayerView(
-            key: Key.self,
-            transform: modifier.value[offset: { .of(&$0.transform) }],
-            alignment: modifier.value[offset: { .of(&$0.alignment) }],
-            inputs: inputs,
-            body: body,
-            flipOrder: Order.isBackground
-        )
-    }
-}
 
 // MARK: - View + preference layers
 
@@ -165,7 +135,7 @@ extension View {
         alignment: Alignment = .center,
         @ViewBuilder _ transform: @escaping (K.Value) -> V
     ) -> some View where K: PreferenceKey, V: View {
-        modifier(AlignedPreferenceLayerModifier<OverlayOrder, K, V>(
+        modifier(_OverlayPreferenceModifier<K, V>(
             alignment: alignment,
             transform: transform
         ))
@@ -185,7 +155,7 @@ extension View {
         alignment: Alignment = .center,
         @ViewBuilder _ transform: @escaping (K.Value) -> V
     ) -> some View where K: PreferenceKey, V: View {
-        modifier(AlignedPreferenceLayerModifier<BackgroundOrder, K, V>(
+        modifier(_BackgroundPreferenceModifier<K, V>(
             alignment: alignment,
             transform: transform
         ))
@@ -197,7 +167,7 @@ extension View {
 private func makePreferenceLayerView<Key, Content>(
     key: Key.Type,
     transform: Attribute<(Key.Value) -> Content>,
-    alignment: Attribute<Alignment>?,
+    alignment: Attribute<Alignment>,
     inputs: _ViewInputs,
     body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs,
     flipOrder: Bool

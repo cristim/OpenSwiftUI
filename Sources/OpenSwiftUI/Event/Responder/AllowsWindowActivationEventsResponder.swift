@@ -10,7 +10,7 @@
 @_spi(ForOpenSwiftUIOnly)
 import OpenSwiftUICore
 
-// TODO: AllowsWindowActivationEventsResponder
+/// Holds what `View/allowsWindowActivationEvents(_:)` says about the responders in it.
 class AllowsWindowActivationEventsResponder: DefaultLayoutViewResponder {
     var value: Bool?
 }

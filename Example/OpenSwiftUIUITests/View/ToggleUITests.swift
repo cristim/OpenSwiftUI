@@ -25,7 +25,7 @@ struct ToggleUITests {
             openSwiftUIAssertSnapshot(of: ContentView())
         }
         #else
-        withKnownIssue("checkBox style is not supported yet") {
+        withKnownIssue("The checkbox is not compared with macOS yet", isIntermittent: true) {
             openSwiftUIAssertSnapshot(of: ContentView())
         }
         #endif
@@ -50,7 +50,7 @@ struct ToggleUITests {
         #if os(iOS) || os(visionOS)
         openSwiftUIAssertSnapshot(of: ContentView())
         #else
-        withKnownIssue("checkBox style is not supported yet") {
+        withKnownIssue("The checkbox is not compared with macOS yet", isIntermittent: true) {
             openSwiftUIAssertSnapshot(of: ContentView())
         }
         #endif

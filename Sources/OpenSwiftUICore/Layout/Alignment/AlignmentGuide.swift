@@ -946,7 +946,7 @@ extension VerticalAlignment {
         }
 
         static func _combineExplicit(childValue: CGFloat, _: Int, into parentValue: inout CGFloat?) {
-            parentValue = min(childValue, parentValue ?? .infinity)
+            parentValue = max(childValue, parentValue ?? -.infinity)
         }
     }
 

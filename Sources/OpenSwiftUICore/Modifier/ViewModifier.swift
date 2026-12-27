@@ -415,8 +415,7 @@ public struct ModifiedContent<Content, Modifier> {
     }
 }
 
-@available(*, unavailable)
-extension ModifiedContent: Sendable {}
+extension ModifiedContent: Sendable where Content: Sendable, Modifier: Sendable {}
 
 // MARK: - ModifiedContent + Equatable
 
@@ -424,6 +423,19 @@ extension ModifiedContent: Sendable {}
 extension ModifiedContent: Equatable where Content: Equatable, Modifier: Equatable {
     public static func == (a: ModifiedContent<Content, Modifier>, b: ModifiedContent<Content, Modifier>) -> Bool {
         a.content == b.content && a.modifier == b.modifier
+    }
+}
+
+// MARK: - ModifiedContent + Animatable
+
+@available(OpenSwiftUI_v1_0, *)
+extension ModifiedContent: Animatable where Content: Animatable, Modifier: Animatable {
+    public var animatableData: AnimatablePair<Content.AnimatableData, Modifier.AnimatableData> {
+        get { .init(content.animatableData, modifier.animatableData) }
+        set {
+            content.animatableData = newValue.first
+            modifier.animatableData = newValue.second
+        }
     }
 }
 

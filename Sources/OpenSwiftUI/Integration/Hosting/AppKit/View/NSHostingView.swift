@@ -427,6 +427,7 @@ open class NSHostingView<Content>: NSView, NSUserInterfaceValidations, XcodeView
     private func finishInitialization() {
         initializeViewGraph()
         viewGraph.append(feature: FocusedValuesFeature(graph: viewGraph))
+        viewGraph.append(feature: TextLabelAccessibilityFeature())
         // Connect before the first render: a later change rebuilds the graph.
         if let bridge = RepresentableContextValues.current?.preferenceBridge {
             viewGraph.preferenceBridge = bridge
@@ -744,6 +745,12 @@ open class NSHostingView<Content>: NSView, NSUserInterfaceValidations, XcodeView
         appKitToolbarBridge?.update(preference.value, seed: preference.seed, in: window)
     }
 
+    open override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        defaultAcceptsFirstMouse(for: event, inherited: viewGraph.environment.allowsWindowActivationEvents) {
+            super.acceptsFirstMouse(for: event)
+        }
+    }
+
     open override func prepareForReuse() {
         // TODO: Clear the hover-active flag when hover tracking is implemented.
         if GestureRecognizerBasedEvents.isEnabled {
@@ -765,6 +772,27 @@ open class NSHostingView<Content>: NSView, NSUserInterfaceValidations, XcodeView
         if !handledKeyEvent {
             super.keyDown(with: event)
         }
+    }
+
+    /// Performs the action of the first control, depth first, whose keyboard shortcut the event is.
+    open override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        if super.performKeyEquivalent(with: event) {
+            return true
+        }
+        let bindings = preferenceValue(KeyboardShortcutBindingsKey.self)
+        guard !bindings.isEmpty else {
+            return false
+        }
+        // A menu that is never shown, so that an event matches a control as it matches a command.
+        let target = KeyboardShortcutTarget(bindings: bindings)
+        let menu = NSMenu()
+        for (index, binding) in bindings.enumerated() {
+            menu.addItem(makeMenuItem(
+                .item(title: "", shortcut: binding.shortcut, isEnabled: true, action: .perform(binding.action)),
+                tag: index, target: target, action: #selector(KeyboardShortcutTarget.performShortcut(_:))
+            ))
+        }
+        return withExtendedLifetime(target) { menu.performKeyEquivalent(with: event) }
     }
 
     private func responderAction(for selector: Selector?) -> (any CommandAction)? {
@@ -1699,6 +1727,18 @@ extension NSHostingView: ViewGraphRenderDelegate {
     package func withMainThreadRender(wasAsync: Bool, _ body: () -> Time) -> Time {
         // TODO
         return body()
+    }
+}
+
+private final class KeyboardShortcutTarget: NSObject {
+    let bindings: [KeyboardShortcutBinding]
+
+    init(bindings: [KeyboardShortcutBinding]) {
+        self.bindings = bindings
+    }
+
+    @objc func performShortcut(_ item: NSMenuItem) {
+        bindings[Int(item.tag)].action()
     }
 }
 

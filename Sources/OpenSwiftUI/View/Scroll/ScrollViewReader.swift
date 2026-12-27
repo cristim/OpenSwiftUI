@@ -47,7 +47,7 @@ private struct ScrollViewReaderContent<Content: View>: View {
         registry.readerGraph = graph.value
         // A reader inside a scroll view can scroll that scroll view.
         if let viewport = enclosingViewport.value {
-            registry.add(viewport)
+            registry.addEnclosing(viewport)
         }
         return content(ScrollViewProxy(registry: registry))
             .environment(\.scrollAnchorRegistry, registry)

@@ -86,6 +86,12 @@ public struct FocusState<Value>: DynamicProperty where Value: Hashable {
         addTreeValue(signal, as: Value.self, at: fieldOffset, in: V.self, flags: .stateSignal)
     }
     
+    init(value: Value, location: AnyLocation<Value>?, resetValue: Value) {
+        self.value = value
+        self.location = location
+        self.resetValue = resetValue
+    }
+
     public init() where Value == Bool {
         value = false
         location = nil
@@ -113,7 +119,7 @@ public struct FocusState<Value>: DynamicProperty where Value: Hashable {
     }
 }
 
-private struct FocusStatePropertyBox<Value: Hashable>: DynamicPropertyBox {
+struct FocusStatePropertyBox<Value: Hashable>: DynamicPropertyBox {
     let signal: WeakAttribute<Void>
     var location: FocusStoreLocation<Value>?
 

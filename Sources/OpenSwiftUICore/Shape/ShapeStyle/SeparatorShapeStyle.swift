@@ -33,21 +33,18 @@ public struct SeparatorShapeStyle: ShapeStyle {
 
 extension SeparatorShapeStyle {
     public func _apply(to shape: inout _ShapeStyle_Shape) {
+        // On a material the separator has the same color, because vibrancy is not drawn.
         let environment = shape.environment
-        if let backgroundMaterial = environment.backgroundMaterial {
-            ForegroundMaterialStyle(material: backgroundMaterial)._apply(to: &shape)
-        } else {
-            let colorScheme = environment.colorScheme
-            let colorSchemeContrast = environment.colorSchemeContrast
-            let color = Color(
-                .sRGB,
-                red: colorScheme != .light ? 80 / 255 : 60 / 255,
-                green: colorScheme != .light ? 80 / 255 : 60 / 255,
-                blue: colorScheme != .light ? 88 / 255 : 67 / 255,
-                opacity: ((colorScheme != .light) ? 0.6 : 0.29) + ((colorSchemeContrast != .standard) ? 0.08 : 0.0)
-            )
-            color._apply(to: &shape)
-        }
+        let colorScheme = environment.colorScheme
+        let colorSchemeContrast = environment.colorSchemeContrast
+        let color = Color(
+            .sRGB,
+            red: colorScheme != .light ? 80 / 255 : 60 / 255,
+            green: colorScheme != .light ? 80 / 255 : 60 / 255,
+            blue: colorScheme != .light ? 88 / 255 : 67 / 255,
+            opacity: ((colorScheme != .light) ? 0.6 : 0.29) + ((colorSchemeContrast != .standard) ? 0.08 : 0.0)
+        )
+        color._apply(to: &shape)
     }
 
     public static func _apply(to type: inout _ShapeStyle_ShapeType) {

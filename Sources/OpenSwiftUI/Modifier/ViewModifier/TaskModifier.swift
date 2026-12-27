@@ -163,7 +163,7 @@ public struct _TaskModifier: ViewModifier {
     public var priority: TaskPriority
 
     @inlinable
-    public init(priority: TaskPriority, action: @escaping @Sendable () async -> Void) {
+    nonisolated public init(priority: TaskPriority, action: @escaping @Sendable () async -> Void) {
         self.priority = priority
         self.action = action
     }
@@ -247,7 +247,7 @@ public struct _TaskValueModifier<Value>: ViewModifier where Value: Equatable {
     public var value: Value
 
     @inlinable
-    public init(
+    nonisolated public init(
         value: Value,
         priority: TaskPriority,
         action: @escaping @Sendable () async -> Void
