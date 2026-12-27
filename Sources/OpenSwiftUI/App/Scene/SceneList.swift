@@ -24,7 +24,7 @@ struct SceneList {
             switch item.value {
             case .windowGroup, .singleWindow:
                 item.id == .string(id)
-            case .settings:
+            case .settings, .menuBarExtra:
                 false
             }
         }
@@ -33,10 +33,11 @@ struct SceneList {
     /// The scene whose window the app shows at launch.
     var primaryItem: SceneList.Item? {
         items.first { item in
-            if case .settings = item.value {
-                false
-            } else {
+            switch item.value {
+            case .windowGroup, .singleWindow:
                 true
+            case .settings, .menuBarExtra:
+                false
             }
         }
     }
@@ -114,7 +115,7 @@ extension SceneList {
 //            case stage(WindowSceneConfiguration<StageConfigurationAttributes>)
 //            case documentGroup(IdentifiedDocumentGroupConfiguration)
             case settings(AnyView)
-//            case menuBarExtra(MenuBarExtraConfiguration)
+            case menuBarExtra(MenuBarExtraConfiguration)
 //            case customScene(UISceneAdaptorConfiguration)
             case singleWindow(WindowSceneConfiguration<SingleWindowConfigurationAttributes>)
 //            case documentIntroduction(DocumentIntroductionConfiguration)
@@ -129,6 +130,8 @@ extension SceneList {
                     return view
                 case let .singleWindow(config):
                     return config.mainContent
+                case let .menuBarExtra(config):
+                    return config.content
                 }
             }
         }
@@ -163,6 +166,20 @@ extension SceneList {
     }
 }
 
+
+// MARK: - MenuBarExtraConfiguration
+
+struct MenuBarExtraConfiguration: WindowSceneConfigurationAttributes {
+    var label: AnyView
+    var content: AnyView
+    /// What `insertion` said when the scene was evaluated.
+    var isInserted: Bool
+    var insertion: Binding<Bool>?
+
+    func sceneListValue(_ configuration: WindowSceneConfiguration<Self>) -> SceneList.Item.Value {
+        .menuBarExtra(self)
+    }
+}
 
 // MARK: - SceneList.Key
 

@@ -13,10 +13,9 @@ import OpenSwiftUICore
 
 class AppDelegate: NSResponder, NSApplicationDelegate {
     var graph: AppGraph
-    private var sceneListVersion: DisplayList.Version = .init()
+    private var sceneVersions: [DisplayList.Version] = []
     private var commandsListVersion: DisplayList.Version = .init()
     private var appDelegate: NSApplicationDelegate? = nil
-//    private var menuBarExtrasController: AppMenuBarExtrasController = .init()
 //    private var dialogController: AppModalDialogsController = .init()
 //    private var badgeSeed: VersionSeedTracker<BadgePreferenceKey> = .init(.invalid)
     var isFinishedLaunching: Bool = false
@@ -68,9 +67,10 @@ class AppDelegate: NSResponder, NSApplicationDelegate {
         graph.addObserver(self)
         // Before any window, so that each one is sized with the menu in place.
         updateMainMenu()
+        menuBarExtras.update()
         guard let item = sceneList?.primaryItem else {
-            // An app with only a Settings scene launches without a window.
-            if sceneList?.settingsItem == nil {
+            // An app with only a Settings scene or menu bar extras launches without a window.
+            if sceneList?.items.isEmpty ?? true {
                 Log.runtimeIssues("The app declares no scene to show")
             }
             return
@@ -90,18 +90,14 @@ class AppDelegate: NSResponder, NSApplicationDelegate {
     private func updateMainMenu() {
         commandMenus.update()
         let settings = graph.rootSceneList?.settingsItem
-        if mainMenu == nil, settings != nil || !commandMenus.menus.isEmpty {
+        if mainMenu == nil, settings != nil || commandMenus.hasCommands {
             let application = NSApplication.shared
             guard application.mainMenu == nil else {
                 Log.runtimeIssues("The app has its own main menu, so its commands and Settings scene aren't in it")
                 return
             }
-            let menu = makeMainMenu(
-                appName: currentAppName(),
-                showsSettings: settings.map { !$0.options.contains(.commandsRemoved) } ?? false,
-                target: settingsMenuTarget,
-                action: #selector(SettingsMenuTarget.showSettingsWindow(_:))
-            )
+            let menu = NSMenu()
+            commandMenus.show(in: menu)
             application.mainMenu = menu
             mainMenu = menu
         }
@@ -110,14 +106,13 @@ class AppDelegate: NSResponder, NSApplicationDelegate {
         }
     }
 
-    // A menu item doesn't retain its target.
-    private lazy var settingsMenuTarget = SettingsMenuTarget()
-
     private lazy var windowsController = AppWindowsController(graph: graph)
 
     private var mainMenu: NSMenu?
 
-    private lazy var commandMenus = AppKitCommandMenus(graph: graph)
+    private lazy var commandMenus = AppKitCommandMenus(graph: graph, appName: currentAppName())
+
+    private lazy var menuBarExtras = AppKitMenuBarExtras(graph: graph)
 }
 
 // MARK: - AppDelegate + AppGraphObserver
@@ -125,7 +120,17 @@ class AppDelegate: NSResponder, NSApplicationDelegate {
 extension AppDelegate: AppGraphObserver {
     // The windows don't follow later changes of the scenes yet.
     func scenesDidChange(phaseChanged: Bool) {
-        _openSwiftUIEmptyStub()
+        let versions = graph.rootSceneList?.items.map(\.version) ?? []
+        guard versions != sceneVersions else {
+            return
+        }
+        sceneVersions = versions
+        // Not now, see commandsDidChange().
+        DispatchQueue.main.async { [weak self] in
+            MainActor.assumeIsolated {
+                self?.menuBarExtras.update()
+            }
+        }
     }
 
     func commandsDidChange() {

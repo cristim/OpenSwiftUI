@@ -91,6 +91,25 @@ private struct IsSheetPresentedKey: EnvironmentKey {
     static let defaultValue = false
 }
 
+/// The root view of a sheet: its content in front of the background that the content asks for.
+@available(OpenSwiftUI_v1_0, *)
+private struct SheetRoot<Content: View>: View {
+    var content: Content
+
+    var body: some View {
+        if #available(OpenSwiftUI_v4_4, *) {
+            // One view, so that the background is behind all of the content when that is several views.
+            _UnaryViewAdaptor(content).backgroundPreferenceValue(PresentationBackgroundKey.self) { style in
+                if let style {
+                    Rectangle().fill(style).ignoresSafeArea()
+                }
+            }
+        } else {
+            content
+        }
+    }
+}
+
 @available(OpenSwiftUI_v1_0, *)
 nonisolated private struct SheetHost<Content: View>: NSViewRepresentable {
     var isPresented: Binding<Bool>
@@ -223,14 +242,14 @@ nonisolated private struct SheetHost<Content: View>: NSViewRepresentable {
             contentRect: .zero, styleMask: [.titled],
             backing: .buffered, defer: true
         )
-        private let controller: NSHostingController<Content>
+        private let controller: NSHostingController<SheetRoot<Content>>
         private var binding: Binding<Bool>
         private var onDismiss: (() -> Void)?
         private var ending = false
 
         init(parent: NSWindow, host: SheetHost, environment: EnvironmentValues) {
             self.parent = parent
-            controller = NSHostingController(rootView: host.content())
+            controller = NSHostingController(rootView: SheetRoot(content: host.content()))
             binding = host.isPresented
             sheet.isReleasedWhenClosed = false
             sheet.contentViewController = controller
@@ -244,7 +263,7 @@ nonisolated private struct SheetHost<Content: View>: NSViewRepresentable {
             binding = host.isPresented
             onDismiss = host.onDismiss
             updateEnvironment(environment)
-            controller.rootView = host.content()
+            controller.rootView = SheetRoot(content: host.content())
             updateSheetSize()
         }
 

@@ -34,7 +34,7 @@ struct LabelsHiddenModifierUITests {
             openSwiftUIAssertSnapshot(of: ContentView())
         }
         #else
-        withKnownIssue("checkBox style is not supported yet") {
+        withKnownIssue("The checkbox is not compared with macOS yet", isIntermittent: true) {
             openSwiftUIAssertSnapshot(of: ContentView())
         }
         #endif

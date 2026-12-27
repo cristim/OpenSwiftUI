@@ -18,6 +18,12 @@ struct SettingsSceneTests {
         }
     }
 
+    private struct WindowApp: App {
+        var body: some Scene {
+            WindowGroup { EmptyView() }
+        }
+    }
+
     private struct WindowAndSettingsApp: App {
         var body: some Scene {
             Settings { EmptyView() }
@@ -47,33 +53,31 @@ struct SettingsSceneTests {
         #expect(list.settingsItem != nil)
     }
 
-    @Test
-    func mainMenuOpensSettingsAndQuits() throws {
-        let target = NSObject()
-        let action = #selector(NSObject.copy)
-        let menu = makeMainMenu(appName: "Fonts", showsSettings: true, target: target, action: action)
-        let appMenu = try #require(menu.items.first?.submenu)
-        let settings = try #require(appMenu.items.first)
-        #expect(settings.title == "Settings\u{2026}")
-        #expect(settings.keyEquivalent == ",")
-        #expect(settings.keyEquivalentModifierMask == .command)
-        #expect(settings.target === target)
-        #expect(settings.action == action)
-        let quit = try #require(appMenu.items.last)
-        #expect(quit.action == #selector(NSApplication.terminate(_:)))
-        #expect(quit.keyEquivalent == "q")
+    private func appMenu(of app: some App) throws -> NSMenu {
+        _ = NSApplication.shared
+        let graph = AppGraph(app: app)
+        graph.instantiate()
+        let menus = AppKitCommandMenus(graph: graph, appName: "Fonts")
+        menus.update()
+        #expect(menus.menus.count == 1)
+        #expect(!menus.hasCommands)
+        return try #require(menus.menus.first?.item.submenu)
     }
 
     @Test
-    func mainMenuWithoutSettingsItemOnlyQuits() throws {
-        let menu = makeMainMenu(
-            appName: "Fonts",
-            showsSettings: false,
-            target: NSObject(),
-            action: #selector(NSObject.copy)
-        )
-        let appMenu = try #require(menu.items.first?.submenu)
-        #expect(appMenu.items.map(\.action) == [#selector(NSApplication.terminate(_:))])
+    func appMenuShowsSettingsAndQuits() throws {
+        let appMenu = try appMenu(of: SettingsApp())
+        #expect(appMenu.items.map(\.title) == ["About Fonts", "", "Settings\u{2026}", "", "Quit Fonts"])
+        #expect(appMenu.items[2].keyEquivalent == ",")
+        #expect(appMenu.items[2].keyEquivalentModifierMask == .command)
+        #expect(appMenu.items[4].action == #selector(NSApplication.terminate(_:)))
+        #expect(appMenu.items[4].keyEquivalent == "q")
+    }
+
+    @Test
+    func appMenuWithoutASettingsSceneHasNoSettingsItem() throws {
+        let appMenu = try appMenu(of: WindowApp())
+        #expect(appMenu.items.map(\.title) == ["About Fonts", "", "Quit Fonts"])
     }
 }
 #endif

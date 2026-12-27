@@ -88,6 +88,19 @@ extension Layout {
         if requiresScrollable || scrollTargetRole.attribute == nil || withinAccessibilityRotor {
             // TODO: Scrollable related
         }
+        // Store weak references (including environment) without evaluating inputs.environment
+        // while the dynamic container tree is still being built.
+        // The host that owns the container, which is not always the current one: a hosting view inside a scroll view
+        // can be built while an outer graph is updating.
+        if let geometries = childGeometry.attribute,
+           let graph = containerInfo.identifier.graph.graphHost() as? ViewGraph {
+            graph.registerScrollAnchorContainer(
+                info: containerInfo,
+                geometries: geometries,
+                transform: inputs.transform,
+                environment: inputs.environment
+            )
+        }
         if inputs.requestsLayoutComputer, let childComputer {
             outputs.layoutComputer = childComputer
         }

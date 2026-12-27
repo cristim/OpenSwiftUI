@@ -22,7 +22,7 @@ public import CoreText
 public struct Font: Hashable, Sendable {
     private var provider: AnyFontBox
 
-    func resolve(in context: Context) -> CTFontDescriptor {
+    func resolveDescriptor(in context: Context) -> CTFontDescriptor {
         provider.resolve(in: context)
     }
 
@@ -211,21 +211,26 @@ private class FontBox<Base>: AnyFontBox, @unchecked Sendable where Base: FontPro
 // MARK: - Font.Context
 
 extension Font {
-    @_spi(Private)
+    /// Information used to resolve a font.
     @available(OpenSwiftUI_v3_0, *)
-    public struct Context: Hashable {
+    public struct Context: Hashable, Sendable {
+        @_spi(Private)
         @available(OpenSwiftUI_v4_0, *)
         public var sizeCategory: ContentSizeCategory
 
+        @_spi(Private)
         @available(OpenSwiftUI_v4_0, *)
         public var legibilityWeight: LegibilityWeight?
 
+        @_spi(Private)
         @available(OpenSwiftUI_v6_0, *)
         public var fontDefinition: FontDefinitionType
 
+        @_spi(Private)
         @available(OpenSwiftUI_v6_0, *)
         public var watchDisplayVariant: WatchDisplayVariant
 
+        @_spi(Private)
         @available(OpenSwiftUI_v6_0, *)
         public var shouldRedactContent: Bool
     }
@@ -234,7 +239,7 @@ extension Font {
     public func platformFont(
         in context: Font.Context
     ) -> CTFont {
-        Self.fontCache[Resolved(
+        Self.fontCache[CacheKey(
             font: self,
             modifiers: [],
             context: context
@@ -245,7 +250,7 @@ extension Font {
         in context: Font.Context,
         modifiers: [AnyFontModifier]
     ) -> CTFont {
-        Self.fontCache[Resolved(
+        Self.fontCache[CacheKey(
             font: self,
             modifiers: modifiers,
             context: context
@@ -256,7 +261,7 @@ extension Font {
         in environment: EnvironmentValues,
         modifiers: [AnyFontModifier]
     ) -> CTFont {
-        Self.fontCache[Resolved(
+        Self.fontCache[CacheKey(
             font: self,
             modifiers: modifiers,
             context: environment.fontResolutionContext
@@ -266,7 +271,7 @@ extension Font {
     package func platformFont(
         in environment: EnvironmentValues
     ) -> CTFont {
-        Self.fontCache[Resolved(
+        Self.fontCache[CacheKey(
             font: self,
             modifiers: environment.fontModifiers,
             context: environment.fontResolutionContext
@@ -308,13 +313,9 @@ extension Font {
     }
 }
 
-@_spi(Private)
-@available(*, unavailable)
-extension Font.Context: Sendable {}
-
 // MARK: - Font.Context + CustomDebugStringConvertible
 
-@_spi(Private)
+@available(OpenSwiftUI_v3_0, *)
 extension Font.Context: CustomDebugStringConvertible {
     public var debugDescription: String {
         #if os(watchOS)
@@ -336,8 +337,7 @@ extension Font.Context: CustomDebugStringConvertible {
 
 // MARK: - EnvironmentValues + Font.Context
 
-@_spi(Private)
-@available(OpenSwiftUI_v4_0, *)
+@available(OpenSwiftUI_v3_0, *)
 extension EnvironmentValues {
     private struct FontContextKey: DerivedEnvironmentKey {
         static func value(in environment: EnvironmentValues) -> Font.Context {
@@ -351,13 +351,14 @@ extension EnvironmentValues {
         }
     }
 
+    /// Information used to resolve a font.
     public var fontResolutionContext: Font.Context {
         self[FontContextKey.self]
     }
 }
 
 extension Font {
-    private struct Resolved: Hashable {
+    private struct CacheKey: Hashable {
         var font: Font
         var modifiers: [AnyFontModifier]
         var context: Font.Context
@@ -368,11 +369,11 @@ extension Font {
         var category: DynamicTypeSize
     }
 
-    private static var fontCache: ObjectCache<Resolved, CTFont> = {
-        let cache: ObjectCache<Resolved, CTFont> = ObjectCache { resolved in
+    private static var fontCache: ObjectCache<CacheKey, CTFont> = {
+        let cache: ObjectCache<CacheKey, CTFont> = ObjectCache { resolved in
             #if canImport(CoreText)
             let context = resolved.context
-            var descriptor = resolved.font.resolve(in: context)
+            var descriptor = resolved.font.resolveDescriptor(in: context)
             for modifier in resolved.modifiers {
                 modifier.modify(descriptor: &descriptor, in: context)
             }

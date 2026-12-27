@@ -110,6 +110,7 @@ private struct AppKitScrollView<Content: View>: NSViewRepresentable {
 
     private func configure(_ viewport: ScrollViewport<Content>, environment: EnvironmentValues) {
         var contentEnvironment = environment
+        contentEnvironment.enclosingScrollViewport = ScrollAnchorViewportReference(viewport)
         // GUESS: scroll views inside this one do not add the same margins again.
         contentEnvironment.contentMargins = ContentMargins()
         // A scroll view inside must not show this one's menu.
@@ -117,15 +118,22 @@ private struct AppKitScrollView<Content: View>: NSViewRepresentable {
         // Scroll views inside this one inherit the behavior only for the axes this one does not scroll.
         if axes.contains(.horizontal) { contentEnvironment.scrollBounceBehavior.horizontal = .init() }
         if axes.contains(.vertical) { contentEnvironment.scrollBounceBehavior.vertical = .init() }
+        if axes.contains(.horizontal) { contentEnvironment.scrollIndicatorRoles.horizontal = .automatic }
+        if axes.contains(.vertical) { contentEnvironment.scrollIndicatorRoles.vertical = .automatic }
         viewport.host.environmentOverride = contentEnvironment
+        viewport.registry = environment.scrollAnchorRegistry
+        viewport.registry?.add(viewport)
         viewport.menuProvider = environment.viewportMenu.map { menu in
             { event, view in menu(event, view, contentEnvironment) }
         }
         viewport.flashesIndicatorsOnAppear = environment.flashScrollIndicatorsOnAppear
         viewport.bounceBehavior = environment.scrollBounceBehavior
         viewport.axes = axes
-        viewport.hasHorizontalScroller = showsIndicators && axes.contains(.horizontal)
-        viewport.hasVerticalScroller = showsIndicators && axes.contains(.vertical)
+        let indicators = environment.scrollIndicatorRoles
+        viewport.hasHorizontalScroller = axes.contains(.horizontal)
+            && indicators.horizontal.hasScroller(automatic: showsIndicators)
+        viewport.hasVerticalScroller = axes.contains(.vertical)
+            && indicators.vertical.hasScroller(automatic: showsIndicators)
         viewport.allowsScrolling = environment.scrollInputEnabled
         let margins = environment.contentMargins
         viewport.documentMargins = margins.contentInsets(layoutDirection: environment.layoutDirection)
@@ -156,6 +164,18 @@ private struct AppKitScrollView<Content: View>: NSViewRepresentable {
     }
 }
 
+extension NSHostingView: ScrollAnchorHost {
+    package func layoutForScrolling() {
+        // Marking the ancestors makes outer hosting views apply pending updates first.
+        var root: NSView = self
+        for view in sequence(first: self as NSView, next: { $0.superview }) {
+            view.needsLayout = true
+            root = view
+        }
+        root.layoutSubtreeIfNeeded()
+    }
+}
+
 @available(OpenSwiftUI_v1_0, *)
 private final class ScrollDocumentHost<Content: View>: NSHostingView<Content> {
     weak var viewport: ScrollViewport<Content>?
@@ -167,12 +187,15 @@ private final class ScrollDocumentHost<Content: View>: NSHostingView<Content> {
 }
 
 @available(OpenSwiftUI_v1_0, *)
-private final class ScrollViewport<Content: View>: NSScrollView {
+private final class ScrollViewport<Content: View>: NSScrollView, ScrollAnchorViewport {
     let host: ScrollDocumentHost<Content>
     var axes: Axis.Set = .vertical
     /// The space between the edges of the document and the content.
     var documentMargins = NSEdgeInsets()
     var bounceBehavior = ScrollBounceBehaviors()
+    /// Follows the geometry and the scrolling of the user.
+    weak var registry: ScrollAnchorRegistry?
+    private var isLayingOut = false
     private let clip = ScrollClipView(frame: .zero)
     private let document = ScrollDocumentView(frame: .zero)
     private var didFlashIndicators = false
@@ -211,6 +234,15 @@ private final class ScrollViewport<Content: View>: NSScrollView {
         documentView = document
         #endif
         host.viewport = self
+        // Darling's header declares the name as a string.
+        #if OPENSWIFTUI_DARLING
+        let didLiveScroll = Notification.Name(NSScrollView.didLiveScrollNotification)
+        #else
+        let didLiveScroll = NSScrollView.didLiveScrollNotification
+        #endif
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(userDidScroll(_:)), name: didLiveScroll, object: self
+        )
     }
 
     required init?(coder: NSCoder) { return nil }
@@ -255,10 +287,16 @@ private final class ScrollViewport<Content: View>: NSScrollView {
     }
 
     override func layout() {
+        isLayingOut = true
+        defer {
+            isLayingOut = false
+            reportGeometry()
+        }
         super.layout()
         let visible = clip.bounds.size
-        if layoutDocument(in: visible) {
+        if layoutDocument(in: visible), hasVerticalScroller || hasHorizontalScroller {
             // A newly visible legacy scroller takes space from the clip view.
+            // Without scrollers, tile() is unneeded and resets clip origin on Darling.
             tile()
             let tiled = clip.bounds.size
             if tiled != visible {
@@ -279,6 +317,20 @@ private final class ScrollViewport<Content: View>: NSScrollView {
               !clip.bounds.isEmpty, hasVerticalScroller || hasHorizontalScroller else { return }
         didFlashIndicators = true
         flashScrollers()
+    }
+
+    /// The margins are not part of the content or the container, so they are no insets either.
+    private func reportGeometry() {
+        registry?.geometryDidChange(ScrollGeometry(
+            contentOffset: clip.bounds.origin,
+            contentSize: host.frame.size,
+            contentInsets: EdgeInsets(),
+            containerSize: containerSize(width: clip.bounds.width, height: clip.bounds.height)
+        ), of: self)
+    }
+
+    @objc private func userDidScroll(_ notification: Notification) {
+        registry?.userDidScroll(self)
     }
 
     func contentNeedsLayout() {
@@ -322,11 +374,38 @@ private final class ScrollViewport<Content: View>: NSScrollView {
         return true
     }
 
+    var anchorGraph: ViewGraph { host.viewGraph }
+
+    func layoutForScrolling() {
+        host.layoutForScrolling()
+    }
+
+    func updateAnchorGraph() {
+        host.updateGraph()
+    }
+
+    func scroll(to rect: CGRect, anchor: UnitPoint?) {
+        scroll(toContentOffset: ScrollAnchorRegistry.contentOffset(
+            showing: rect, anchor: anchor, visible: clip.bounds, axes: axes
+        ))
+    }
+
+    func scroll(toContentOffset offset: CGPoint) {
+        clip.scrollProgrammatically(to: ScrollAnchorRegistry.clampedContentOffset(
+            offset, visibleSize: clip.bounds.size, contentSize: document.frame.size
+        ))
+        reflectScrolledClipView(clip)
+    }
+
     override func reflectScrolledClipView(_ clipView: NSClipView) {
         super.reflectScrolledClipView(clipView)
         if !allowsScrolling {
             horizontalScroller?.isEnabled = false
             verticalScroller?.isEnabled = false
+        }
+        // The sizes are only right after the layout, which reports itself.
+        if !isLayingOut, !needsLayout {
+            reportGeometry()
         }
     }
 
@@ -370,6 +449,11 @@ private final class ScrollClipView: NSClipView {
     override func scroll(to point: NSPoint) {
         let target = allowsScrolling ? point : bounds.origin
         super.scroll(to: target)
+    }
+
+    // `scrollDisabled` only limits the user.
+    func scrollProgrammatically(to point: NSPoint) {
+        super.scroll(to: point)
     }
 }
 #endif

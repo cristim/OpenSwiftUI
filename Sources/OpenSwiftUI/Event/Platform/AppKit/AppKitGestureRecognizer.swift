@@ -111,23 +111,27 @@ class AppKitGestureRecognizer: NSGestureRecognizer {
         return location
     }
 
-    private func isOwnedByPlatformView(_ event: NSEvent) -> Bool {
-        guard let host = view as? any HitTestingLeafPlatformView else { return false }
+    /// The responder under a press, and whether a platform view there owns the mouse.
+    private func hitResponder(for event: NSEvent) -> (responder: ResponderNode?, isPlatformView: Bool) {
+        guard let host = view as? any HitTestingLeafPlatformView else { return (nil, false) }
         let point = globalLocation(of: event)
         return Update.perform {
             let hit = host.responderForHitTesting?.hitTest(globalPoint: point, radius: 1)
-            return (hit as? NSViewResponder)?.keepsMouseEvents(globalPoint: point) ?? false
+            return (hit, (hit as? NSViewResponder)?.keepsMouseEvents(globalPoint: point) ?? false)
         }
     }
 
     override func mouseDown(with event: NSEvent) {
         // Binding a gesture latches the mouse to the hosting view, and a drag or
         // release without its press must not bind one either.
-        platformViewOwnsMouse = isOwnedByPlatformView(event)
+        let hit = hitResponder(for: event)
+        platformViewOwnsMouse = hit.isPlatformView
         guard !platformViewOwnsMouse else {
             takenMouseDown = nil
             return
         }
+        // Before the gestures, whose actions may move the focus on.
+        hit.responder?.focusForClick()
         let isTaken = sendMouseEvent(event, phase: .began, button: .primary)
         takenMouseDown = isTaken ? event : nil
         if isTaken, let view {

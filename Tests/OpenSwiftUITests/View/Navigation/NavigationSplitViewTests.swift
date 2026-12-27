@@ -5,6 +5,7 @@ import AppKit
 import Foundation
 import OpenAttributeGraphShims
 @testable import OpenSwiftUI
+@_spi(ForOpenSwiftUIOnly) import OpenSwiftUICore
 import OpenSwiftUITestsSupport
 import Testing
 
@@ -728,14 +729,26 @@ struct NavigationSplitViewTests {
         #expect(store.writes == [.detailOnly])
     }
 
+    private struct PlainWindowApp: App {
+        var body: some Scene {
+            WindowGroup { EmptyView() }
+        }
+    }
+
     @Test
     @available(macOS 13.0, *)
     func toggleSidebarWithTheWindowAsFirstResponder() throws {
         _ = NSApplication.shared
+        let graph = AppGraph(app: PlainWindowApp())
+        graph.instantiate()
+        let item = try #require(graph.rootSceneList?.items.first)
         let store = VisibilityStore(.all)
-        let controller = WindowController(NSHostingController(
-            rootView: BoundColumns(store: store, recorder: Recorder())
-        ))
+        let controller = WindowController(
+            NSHostingController(
+                rootView: BoundColumns(store: store, recorder: Recorder())
+            ),
+            item: item
+        )
         let window = try #require(controller.window)
         window.isReleasedWhenClosed = false
         defer { window.close() }

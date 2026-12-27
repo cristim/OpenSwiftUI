@@ -243,8 +243,10 @@ package struct ForegroundMaterialStyle: ShapeStyle, PrimitiveShapeStyle {
         self.material = material
     }
 
+    // The content gets the colors it has without a material. Vibrancy, which mixes them with what is behind the
+    // material, is not drawn.
     package func _apply(to shape: inout _ShapeStyle_Shape) {
-        _openSwiftUIUnimplementedFailure()
+        SystemColorsStyle()._apply(to: &shape)
     }
 
     package typealias Resolved = Swift.Never

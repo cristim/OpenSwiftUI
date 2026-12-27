@@ -7,6 +7,7 @@
 //  ID: 96A6D9E0D6EA43C386EBC45EDA3A548B (SwiftUICore)
 
 package import Foundation
+package import OpenAttributeGraphShims
 
 // MARK: - TextAccessibilityProvider
 
@@ -18,6 +19,21 @@ package protocol TextAccessibilityProvider {
         text: Text,
         resolved: ResolvedStyledText
     ) -> Body
+
+    /// Adds what the text itself, rather than its content view, tells assistive technologies.
+    static func makeAccessibility(
+        text: Attribute<Text>,
+        inputs: _ViewInputs,
+        outputs: inout _ViewOutputs
+    )
+}
+
+extension TextAccessibilityProvider {
+    package static func makeAccessibility(
+        text: Attribute<Text>,
+        inputs: _ViewInputs,
+        outputs: inout _ViewOutputs
+    ) {}
 }
 
 struct EmptyTextAccessibilityProvider: TextAccessibilityProvider {
@@ -303,6 +319,18 @@ package enum AccessibilityImageLabel: Equatable {
         case let .systemSymbol(string):
             Text(anyTextStorage: SystemSymbolTextStorage(symbolName: string))
         }
+    }
+}
+
+// MARK: - Text + accessibilityLabel
+
+@available(OpenSwiftUI_v3_0, *)
+extension Text {
+    /// Gives the text a label that assistive technologies use instead of the text that is displayed.
+    ///
+    /// - Parameter labelKey: The key for the label, localized in the environment of the text.
+    nonisolated public func accessibilityLabel(_ labelKey: LocalizedStringKey) -> Text {
+        modified(with: .anyTextModifier(AccessibilityTextModifier(.init(label: Text(labelKey)))))
     }
 }
 

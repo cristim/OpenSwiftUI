@@ -30,14 +30,10 @@ public struct SidebarCommands: Commands {
     public var body: some Commands {
         #if os(macOS)
         CommandGroup(initializing: .sidebar) {
-            Color.clear.preference(
-                key: MenuEntriesKey.self,
-                value: [.item(
-                    title: "Toggle Sidebar",
-                    shortcut: KeyboardShortcut("s", modifiers: [.command, .option]),
-                    isEnabled: true,
-                    action: .send(Selector(("toggleSidebar:")))
-                )]
+            StandardMenuItem(
+                title: "Toggle Sidebar",
+                shortcut: KeyboardShortcut("s", modifiers: [.command, .option]),
+                action: .send(Selector(("toggleSidebar:")))
             )
         }
         #else

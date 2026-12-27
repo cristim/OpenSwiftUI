@@ -85,10 +85,10 @@ private func rows() -> some View {
 
 @MainActor
 @Suite(.serialized)
-@available(macOS 13.0, *)
 struct AppKitContextMenuTests {
     @Test
     func theMenuNamesTheClickedRowsAndRunsItsItem() throws {
+        guard #available(macOS 13.0, *) else { return }
         var performed: [Set<Int>] = []
         let list = List(selection: Binding<Set<Int>>.constant([0, 1])) { rows() }
             .contextMenu(forSelectionType: Int.self) { ids in
@@ -107,6 +107,7 @@ struct AppKitContextMenuTests {
 
     @Test
     func thereIsNoMenuWithoutAMatchingSelectionOrItems() throws {
+        guard #available(macOS 13.0, *) else { return }
         let otherType = List(selection: Binding<Set<Int>>.constant([])) { rows() }
             .contextMenu(forSelectionType: String.self) { _ in Button("No") {} }
         let empty = List(selection: Binding<Set<Int>>.constant([])) { rows() }
@@ -125,6 +126,7 @@ struct AppKitContextMenuTests {
 
     @Test
     func rowsAreMarkedOnlyUnderTheModifier() throws {
+        guard #available(macOS 13.0, *) else { return }
         let plain = List(selection: Binding<Set<Int>>.constant([])) { rows() }
         try withHost(plain) { _, host in
             #expect(views(ListRowMarkerView.self, in: host).isEmpty)
@@ -137,6 +139,7 @@ struct AppKitContextMenuTests {
 
     @Test
     func aScrollViewInARowGivesTheRowsMenu() throws {
+        guard #available(macOS 13.0, *) else { return }
         let list = List(selection: Binding<Set<Int>>.constant([])) {
             ForEach(0 ..< 2, id: \.self) { _ in
                 ScrollView { Color.clear.frame(height: 40) }.frame(height: 30)
@@ -153,6 +156,7 @@ struct AppKitContextMenuTests {
 
     @Test
     func aTableRowGivesItsID() throws {
+        guard #available(macOS 13.0, *) else { return }
         struct Item: Identifiable {
             let id: Int
         }
@@ -168,6 +172,7 @@ struct AppKitContextMenuTests {
 
     @Test(.disabled(if: attributeGraphVendor == .oag))
     func aDoubleClickRunsThePrimaryActionOnce() throws {
+        guard #available(macOS 13.0, *) else { return }
         try Semantics.v6.test {
             var selected: Set<Int> = []
             var runs: [Set<Int>] = []
@@ -197,6 +202,7 @@ struct AppKitContextMenuTests {
 
     @Test(.disabled(if: attributeGraphVendor == .oag))
     func aDoubleClickOnATableRowGivesItsID() throws {
+        guard #available(macOS 13.0, *) else { return }
         struct Item: Identifiable {
             let id: Int
         }

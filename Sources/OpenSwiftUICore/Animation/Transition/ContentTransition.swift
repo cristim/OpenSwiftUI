@@ -319,7 +319,7 @@ public struct ContentTransition: Equatable, Sendable {
     }
 
     @_spi(Private)
-    public static let `default`: ContentTransition = .init(storage: .named(.init())) // FIXME
+    public static let `default`: ContentTransition = .init(storage: .named(.init()))
 
     /// The identity content transition, which indicates that content changes
     /// shouldn't animate.
@@ -327,11 +327,11 @@ public struct ContentTransition: Equatable, Sendable {
     /// You can pass this value to a ``View/contentTransition(_:)``
     /// modifier to selectively disable animations that would otherwise
     /// be applied by a ``withAnimation(_:_:)`` block.
-    public static let identity: ContentTransition = .init(storage: .named(.init())) // FIXME
+    public static let identity: ContentTransition = .init(storage: .named(.init(name: .identity)))
 
     /// A content transition that indicates content fades from transparent
     /// to opaque on insertion, and from opaque to transparent on removal.
-    public static let opacity: ContentTransition = .init(storage: .named(.init())) // FIXME
+    public static let opacity: ContentTransition = .init(storage: .named(.init(name: .opacity)))
 
     /// A content transition that indicates the views attempt to interpolate
     /// their contents during transitions, where appropriate.
@@ -351,7 +351,7 @@ public struct ContentTransition: Equatable, Sendable {
     /// work the same way as text: changes within the same symbol attempt to
     /// interpolate the symbol's paths. When interpolation is unavailable, the
     /// system uses an opacity transition instead.
-    public static let interpolate: ContentTransition = .init(storage: .named(.init())) // FIXME
+    public static let interpolate: ContentTransition = .init(storage: .named(.init(name: .diff)))
 
     #if canImport(Symbols)
     /// Creates a content transition for changes to symbol images.

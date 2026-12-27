@@ -103,7 +103,10 @@ extension AppWindowsControllerSuites.SettingsLaunchTests {
         application.mainMenu = nil
         _ = launch(RemovedCommandsApp())
         let appMenu = try #require(application.mainMenu?.items.first?.submenu)
-        #expect(appMenu.items.map(\.action) == [#selector(NSApplication.terminate(_:))])
+        #expect(appMenu.items.compactMap(\.action) == [
+            #selector(NSApplication.orderFrontStandardAboutPanel(_:)),
+            #selector(NSApplication.terminate(_:)),
+        ])
     }
 
     @Test

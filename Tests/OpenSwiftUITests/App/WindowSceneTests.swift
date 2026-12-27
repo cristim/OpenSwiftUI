@@ -98,6 +98,14 @@ struct WindowSceneTests {
     private struct ProbedWindowApp: App {
         let probe: EnvironmentProbe
 
+        init() {
+            self.init(probe: EnvironmentProbe())
+        }
+
+        init(probe: EnvironmentProbe) {
+            self.probe = probe
+        }
+
         var body: some Scene {
             Window("Fonts", id: "fonts") {
                 EnvironmentReaderView(probe: probe)

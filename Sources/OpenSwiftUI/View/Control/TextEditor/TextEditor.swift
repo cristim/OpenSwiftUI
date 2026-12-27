@@ -47,6 +47,7 @@ private struct AppKitTextEditor: NSViewRepresentable {
 
     func updateNSView(_ scrollView: NSScrollView, context: Context) {
         context.coordinator.text = $text
+        scrollView.hasVerticalScroller = context.environment.scrollIndicatorRoles.vertical.hasScroller(automatic: true)
         guard let textView = Self.textView(in: scrollView) as? FocusTextView else { return }
         let enabled = context.environment.isEnabled
         textView.isEditable = enabled

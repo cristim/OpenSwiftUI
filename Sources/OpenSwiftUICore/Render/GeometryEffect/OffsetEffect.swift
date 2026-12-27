@@ -61,16 +61,16 @@ private struct OffsetPosition: Rule, AsyncAttribute {
     @Attribute var layoutDirection: LayoutDirection
 
     var value: CGPoint {
-        position.resolved(in: layoutDirection) + effect.offset
+        effect.position(from: position, in: layoutDirection)
     }
 }
 
-extension CGPoint {
-    @inline(__always)
-    fileprivate func resolved(in layoutDirection: LayoutDirection) -> CGPoint {
+extension _OffsetEffect {
+    /// The place the effect moves a view to. A positive width moves the view away from the leading edge.
+    func position(from position: CGPoint, in layoutDirection: LayoutDirection) -> CGPoint {
         switch layoutDirection {
-        case .leftToRight: CGPoint(x: x, y: y)
-        case .rightToLeft: CGPoint(x: -x, y: y)
+        case .leftToRight: CGPoint(x: position.x + offset.width, y: position.y + offset.height)
+        case .rightToLeft: CGPoint(x: position.x - offset.width, y: position.y + offset.height)
         }
     }
 }

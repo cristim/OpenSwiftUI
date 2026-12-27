@@ -130,27 +130,70 @@ public struct GraphicsContext {
         #if canImport(CoreGraphics)
         let cgContext: CGContext
         let environment: EnvironmentValues
-        var translation: CGSize
+        var clips: [ClipShape] = []
+        #endif
+        var opacity: Double = 1
+        var blendMode: BlendMode = .normal
+        var transform: CGAffineTransform = .identity
 
-        init(cgContext: CGContext, environment: EnvironmentValues, translation: CGSize = .zero) {
+        #if canImport(CoreGraphics)
+        init(cgContext: CGContext, environment: EnvironmentValues) {
             self.cgContext = cgContext
             self.environment = environment
-            self.translation = translation
         }
+        #else
+        init() {}
         #endif
+
+        init(copying other: Storage) {
+            #if canImport(CoreGraphics)
+            cgContext = other.cgContext
+            environment = other.environment
+            clips = other.clips
+            #endif
+            opacity = other.opacity
+            blendMode = other.blendMode
+            transform = other.transform
+        }
     }
-    
+
+    // The only stored property: clients copy the frozen structure themselves. The drawing state is in the storage, which
+    // is copied before a change when another context refers to it.
     var storage: Storage
 
+    mutating func makeStorageUnique() {
+        if !isKnownUniquelyReferenced(&storage) {
+            storage = Storage(copying: storage)
+        }
+    }
+
     /// The opacity applied to drawing operations.
-    public var opacity: Double = 1
+    public var opacity: Double {
+        get { storage.opacity }
+        set {
+            makeStorageUnique()
+            storage.opacity = newValue
+        }
+    }
 
     /// The compositing operation used by drawing operations.
-    public var blendMode: BlendMode = .normal
+    public var blendMode: BlendMode {
+        get { storage.blendMode }
+        set {
+            makeStorageUnique()
+            storage.blendMode = newValue
+        }
+    }
 
     /// The local transformation applied to drawing operations.
-    public var transform: CGAffineTransform = .identity
-    
+    public var transform: CGAffineTransform {
+        get { storage.transform }
+        set {
+            makeStorageUnique()
+            storage.transform = newValue
+        }
+    }
+
     /// The ways that a graphics context combines new content with background
     /// content.
     ///
@@ -532,16 +575,6 @@ public struct GraphicsContext {
     }
 
     // FIXME
-    public struct Shading: Sendable {
-        package let color: Color
-
-        /// Creates a shading that paints a solid color.
-        public static func color(_ color: Color) -> Shading {
-            Shading(color: color)
-        }
-    }
-
-    // FIXME
     package enum ResolvedShading: Sendable {
         case backdrop(Color.Resolved)
         case color(Color.Resolved)
@@ -556,18 +589,7 @@ extension GraphicsContext {
     /// Fills a path with the given shading and fill rule.
     public func fill(_ path: Path, with shading: Shading, style: FillStyle = FillStyle()) {
         withCGContext { context in
-            let color = shading.color.provider.resolve(in: storage.environment).cgColor
-            #if OPENSWIFTUI_DARLING
-            CGContextSetShouldAntialias(context, style.isAntialiased)
-            CGContextSetFillColorWithColor(context, color)
-            CGContextBeginPath(context)
-            #else
-            context.setShouldAntialias(style.isAntialiased)
-            context.setFillColor(color)
-            context.beginPath()
-            #endif
-            context.addPath(path.cgPath)
-            context.fillPath(using: style.isEOFilled ? .evenOdd : .winding)
+            shading.fill(path.cgPath, style: style, in: context, environment: storage.environment)
         }
     }
 
@@ -578,8 +600,11 @@ extension GraphicsContext {
 
     /// Strokes a path using the supplied line characteristics.
     public func stroke(_ path: Path, with shading: Shading, style: StrokeStyle) {
+        guard case let .color(color) = shading.storage else {
+            return fill(path.strokedPath(style), with: shading)
+        }
         withCGContext { context in
-            let color = shading.color.provider.resolve(in: storage.environment).cgColor
+            let color = color.provider.resolve(in: storage.environment).cgColor
             #if OPENSWIFTUI_DARLING
             CGContextSetStrokeColorWithColor(context, color)
             CGContextSetLineWidth(context, style.lineWidth)
@@ -658,14 +683,62 @@ extension GraphicsContext {
         _openSwiftUIUnimplementedFailure()
     }
 
+    // MARK: - Transforms
+
+    /// Moves the content that you draw afterward.
+    ///
+    /// This has the same effect as setting the ``transform`` property to
+    /// `transform.translatedBy(x: x, y: y)`.
+    ///
+    /// - Parameters:
+    ///   - x: The horizontal distance to move by.
+    ///   - y: The vertical distance to move by.
+    public mutating func translateBy(x: CGFloat, y: CGFloat) {
+        transform = transform.translatedBy(x: x, y: y)
+    }
+
+    /// Scales the content that you draw afterward.
+    ///
+    /// This has the same effect as setting the ``transform`` property to
+    /// `transform.scaledBy(x: x, y: y)`.
+    ///
+    /// - Parameters:
+    ///   - x: The horizontal scale factor.
+    ///   - y: The vertical scale factor.
+    public mutating func scaleBy(x: CGFloat, y: CGFloat) {
+        transform = transform.scaledBy(x: x, y: y)
+    }
+
+    /// Rotates the content that you draw afterward.
+    ///
+    /// This has the same effect as setting the ``transform`` property to
+    /// `transform.rotated(by: angle.radians)`.
+    ///
+    /// - Parameter angle: The angle to rotate by.
+    public mutating func rotate(by angle: Angle) {
+        transform = transform.rotated(by: CGFloat(angle.radians))
+    }
+
+    /// Applies a transform to the content that you draw afterward, before the
+    /// context's existing transform.
+    ///
+    /// This has the same effect as setting the ``transform`` property to
+    /// `matrix.concatenating(transform)`.
+    ///
+    /// - Parameter matrix: The transform to add.
+    public mutating func concatenate(_ matrix: CGAffineTransform) {
+        transform = matrix.concatenating(transform)
+    }
+
     #if canImport(CoreGraphics)
     /// Provides a Core Graphics context for drawing into the current destination.
     public func withCGContext(content: (CGContext) throws -> Void) rethrows {
         let context = storage.cgContext
-        let translation = storage.translation
         context.saveGState()
         defer { context.restoreGState() }
-        context.translateBy(x: translation.width, y: translation.height)
+        for clip in storage.clips {
+            clip.apply(to: context)
+        }
         context.concatenate(transform)
         if opacity != 1 {
             #if OPENSWIFTUI_DARLING
@@ -684,21 +757,6 @@ extension GraphicsContext {
         try content(context)
     }
     #endif
-
-    package mutating func translateBy(x: CGFloat, y: CGFloat) {
-        guard x != 0 || y != 0 else { return }
-        #if canImport(CoreGraphics)
-        if !isKnownUniquelyReferenced(&storage) {
-            storage = Storage(
-                cgContext: storage.cgContext, environment: storage.environment, translation: storage.translation
-            )
-        }
-        storage.translation.width += x
-        storage.translation.height += y
-        #else
-        _openSwiftUIUnimplementedFailure()
-        #endif
-    }
 
     package static func renderingTo(
         cgContext: CGContext,

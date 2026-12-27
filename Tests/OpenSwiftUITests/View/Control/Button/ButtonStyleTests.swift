@@ -186,6 +186,21 @@ struct ButtonStyleTests {
     }
 
     @Test
+    func theAutomaticStyleIsThatOfAButtonWithoutAStyle() throws {
+        var count = 0
+        let content = button { count += 1 }
+            .buttonStyle(.automatic)
+            .buttonStyle(RecordingStyle(recorder: recorder))
+        try show(content) { _, send in
+            #expect(recorder.label.window != nil)
+            #expect(recorder.log.isEmpty)
+            try send(.leftMouseDown, center)
+            try send(.leftMouseUp, center)
+            #expect(count == 1)
+        }
+    }
+
+    @Test
     func aStyleReachesTheContentOfAScrollView() throws {
         let content = ScrollView { button() }.buttonStyle(RecordingStyle(recorder: recorder))
         try show(content) { _, _ in

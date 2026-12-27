@@ -483,7 +483,7 @@ extension Text {
                 return font!.resolveTraits(in: environment.fontResolutionContext)
             }
             let context = environment.fontResolutionContext
-            var descriptor = font!.resolve(in: context)
+            var descriptor = font!.resolveDescriptor(in: context)
             for modifier in environmentModifiers {
                 modifier.modify(descriptor: &descriptor, in: context)
             }

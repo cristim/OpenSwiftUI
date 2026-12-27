@@ -188,11 +188,12 @@ class _NSGraphicsView: NSView, RecursiveIgnoreHitTestCustomizing, AcceptsFirstMo
     }
 
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
-        guard !ResponderBasedHitTesting.isEnabled,
-              let value = effectiveAcceptsFirstMouse else {
-            return super.acceptsFirstMouse(for: event)
+        if !ResponderBasedHitTesting.isEnabled, let value = effectiveAcceptsFirstMouse {
+            return value
         }
-        return value
+        // This view only draws; the hosting view knows the responders.
+        let host = sequence(first: self as NSView, next: \.superview).first { $0 is any HostingViewProtocol }
+        return host?.acceptsFirstMouse(for: event) ?? super.acceptsFirstMouse(for: event)
     }
 }
 

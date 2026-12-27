@@ -24,6 +24,13 @@ public struct ScrollEdgeEffectStyle: Hashable, Sendable {
     public static var soft: ScrollEdgeEffectStyle { .init(role: .soft) }
 }
 
+// Inferred from the names applications import: the style only changes the look of a bar over scrolled content.
+@_spi(Private)
+@available(OpenSwiftUI_v7_0, *)
+public struct BarMagicPocketStyle: Sendable {
+    public static var automatic: BarMagicPocketStyle { .init() }
+}
+
 @available(OpenSwiftUI_v7_0, *)
 private struct ScrollEdgeEffectStylesKey: EnvironmentKey {
     static let defaultValue: [Edge: ScrollEdgeEffectStyle] = [:]
@@ -109,6 +116,13 @@ extension View {
             _ = scrollClipReport
         }
         return environment(\.scrollClippingDisabled, disabled)
+    }
+
+    /// Returns the content unchanged: no pocket is drawn.
+    @_spi(Private)
+    @available(OpenSwiftUI_v7_0, *)
+    nonisolated public func scrollPocketTag_v1(style: BarMagicPocketStyle) -> some View {
+        self
     }
 }
 #endif

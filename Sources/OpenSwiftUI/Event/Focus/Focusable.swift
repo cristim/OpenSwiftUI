@@ -1,10 +1,12 @@
 // Copyright (C) 2026 Lubos Dolezel
 
+@_spi(ForOpenSwiftUIOnly)
 import OpenSwiftUICore
 
 #if os(macOS)
 import AppKit
 import Dispatch
+import OpenAttributeGraphShims
 #endif
 
 private struct FocusRequestKey: EnvironmentKey {
@@ -178,6 +180,7 @@ private struct FocusableModifier: ViewModifier {
     @Environment(\.appKitExitAction) private var exitAction
     @Environment(\.focusEffectDisabled) private var focusEffectDisabled
     @FocusState private var focused: Bool
+    @State private var target = FocusTarget()
     var isFocusable: Bool
     var interactions: FocusInteractions
 
@@ -186,6 +189,7 @@ private struct FocusableModifier: ViewModifier {
         // An observer of this view's own responder only: focus inside the content is not this view's.
         let observer = $focused.focusRequest(matching: true)
         return content
+            .modifier(FocusableContentModifier(target: target))
             .transformEnvironment(\.isFocused) { value in
                 if isFocusable {
                     value = isFocused
@@ -193,6 +197,7 @@ private struct FocusableModifier: ViewModifier {
             }
             .background {
                 FocusResponder(
+                    target: target,
                     isFocusable: isFocusable,
                     interactions: interactions,
                     deleteAction: deleteAction,
@@ -210,6 +215,7 @@ private struct FocusableModifier: ViewModifier {
 
 @available(OpenSwiftUI_v1_0, *)
 private struct FocusResponder: NSViewRepresentable {
+    var target: FocusTarget
     var isFocusable: Bool
     var interactions: FocusInteractions
     var deleteAction: (() -> Void)?
@@ -228,6 +234,7 @@ private struct FocusResponder: NSViewRepresentable {
         // Observe enablement in the native update so an environment-only
         // change invalidates the responder even when its view value is reused.
         let enabled = context.environment.isEnabled
+        target.view = view
         view.configure(
             isFocusable: isFocusable && enabled,
             interactions: interactions,
@@ -272,6 +279,12 @@ private struct FocusResponder: NSViewRepresentable {
             return interactions.contains(.activate) && FullKeyboardAccess.isEnabled()
         }
 
+        /// Only `edit` lets a click focus the view, whatever the keyboard access setting is.
+        var acceptsClickFocus: Bool {
+            isFocusable && interactions.contains(.edit)
+        }
+
+        // The content gets the click, and its responders lead here: see `FocusableContentResponder`.
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
         override var focusRingMaskBounds: NSRect { disablesFocusEffect ? .zero : bounds }
@@ -358,6 +371,80 @@ private struct FocusResponder: NSViewRepresentable {
             }
             focus.takesRequestedFocusOnly = isFocusable && interactions.isEmpty
             focus.configure(request, relinquish: !isFocusable, exitAction: isFocusable ? exitAction : nil)
+        }
+    }
+}
+
+// MARK: - Focus by a click
+
+/// The view that takes the focus of a `focusable` view, for the responders of its content.
+@available(OpenSwiftUI_v1_0, *)
+@MainActor
+private final class FocusTarget {
+    weak var view: FocusResponder.ResponderView?
+
+    nonisolated init() {}
+}
+
+/// Leads from the content of a `focusable` view to what takes its focus.
+@available(OpenSwiftUI_v1_0, *)
+private final class FocusableContentResponder: DefaultLayoutViewResponder {
+    var target: FocusTarget?
+}
+
+@available(OpenSwiftUI_v1_0, *)
+private struct FocusableContentModifier: MultiViewModifier, PrimitiveViewModifier {
+    var target: FocusTarget
+
+    nonisolated static func _makeView(
+        modifier: _GraphValue<Self>,
+        inputs: _ViewInputs,
+        body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
+    ) -> _ViewOutputs {
+        var outputs = body(_Graph(), inputs)
+        guard inputs.preferences.requiresViewResponders else {
+            return outputs
+        }
+        outputs.preferences.viewResponders = Attribute(FocusableContentResponderFilter(
+            target: modifier.value[offset: { .of(&$0.target) }],
+            children: .init(outputs.preferences.viewResponders),
+            responder: FocusableContentResponder(inputs: inputs)
+        ))
+        return outputs
+    }
+}
+
+@available(OpenSwiftUI_v1_0, *)
+private struct FocusableContentResponderFilter: StatefulRule {
+    @Attribute var target: FocusTarget
+    @OptionalAttribute var children: [ViewResponder]?
+    let responder: FocusableContentResponder
+
+    typealias Value = [ViewResponder]
+
+    func updateValue() {
+        responder.target = target
+        if let (children, changed) = $children?.changedValue(), changed {
+            responder.children = children
+        }
+        if !hasValue {
+            value = [responder]
+        }
+    }
+}
+
+extension ResponderNode {
+    /// Focuses the innermost `focusable` view around a clicked responder that takes focus from a click.
+    func focusForClick() {
+        // AppKit sends events on the main thread.
+        MainActor.assumeIsolated {
+            for case let responder as FocusableContentResponder in sequence {
+                guard let view = responder.target?.view, view.acceptsClickFocus else { continue }
+                if let window = view.window, window.firstResponder !== view {
+                    window.makeFirstResponder(view)
+                }
+                return
+            }
         }
     }
 }

@@ -730,9 +730,25 @@ public struct Path: Equatable, LosslessStringConvertible, @unchecked Sendable {
         guard to > from else {
             return Path()
         }
-        // let retainedPath = retainRBPath()
+        #if canImport(CoreGraphics)
+        var elements: [Element] = []
+        forEach { elements.append($0) }
+        let path = CGMutablePath()
+        for element in Path.trim(elements, from: from, to: to) {
+            switch element {
+            case let .move(to: end): path.move(to: end)
+            case let .line(to: end): path.addLine(to: end)
+            case let .quadCurve(to: end, control: control): path.addQuadCurve(to: end, control: control)
+            case let .curve(to: end, control1: control1, control2: control2):
+                path.addCurve(to: end, control1: control1, control2: control2)
+            case .closeSubpath: path.closeSubpath()
+            }
+        }
+        return Path(path)
+        #else
         _openSwiftUIUnimplementedWarning()
         return self
+        #endif
     }
 
     package func rect() -> CGRect? {
@@ -1001,7 +1017,11 @@ extension Path {
 
     @available(OpenSwiftUI_v5_0, *)
     public func normalized(eoFill: Bool = true) -> Path {
-        _openSwiftUIUnimplementedFailure()
+        #if canImport(CoreGraphics)
+        cgPath.normalized(eoFill: eoFill).map { Path($0) } ?? Path()
+        #else
+        _openSwiftUIPlatformUnimplementedFailure()
+        #endif
     }
 
     @available(OpenSwiftUI_v5_0, *)
@@ -1009,7 +1029,11 @@ extension Path {
         _ other: Path,
         eoFill: Bool = false
     ) -> Path {
-        _openSwiftUIUnimplementedFailure()
+        #if canImport(CoreGraphics)
+        PathOperation.intersection(self, other, eoFill: eoFill)
+        #else
+        _openSwiftUIPlatformUnimplementedFailure()
+        #endif
     }
 
     @available(OpenSwiftUI_v5_0, *)
@@ -1017,7 +1041,11 @@ extension Path {
         _ other: Path,
         eoFill: Bool = false
     ) -> Path {
-        _openSwiftUIUnimplementedFailure()
+        #if canImport(CoreGraphics)
+        PathOperation.union(self, other, eoFill: eoFill)
+        #else
+        _openSwiftUIPlatformUnimplementedFailure()
+        #endif
     }
 
     @available(OpenSwiftUI_v5_0, *)
@@ -1025,7 +1053,11 @@ extension Path {
         _ other: Path,
         eoFill: Bool = false
     ) -> Path {
-        _openSwiftUIUnimplementedFailure()
+        #if canImport(CoreGraphics)
+        PathOperation.subtracting(self, other, eoFill: eoFill)
+        #else
+        _openSwiftUIPlatformUnimplementedFailure()
+        #endif
     }
 
     @available(OpenSwiftUI_v5_0, *)
@@ -1033,7 +1065,11 @@ extension Path {
         _ other: Path,
         eoFill: Bool = false
     ) -> Path {
-        _openSwiftUIUnimplementedFailure()
+        #if canImport(CoreGraphics)
+        PathOperation.symmetricDifference(self, other, eoFill: eoFill)
+        #else
+        _openSwiftUIPlatformUnimplementedFailure()
+        #endif
     }
 
     @available(OpenSwiftUI_v5_0, *)
@@ -1041,7 +1077,11 @@ extension Path {
         _ other: Path,
         eoFill: Bool = false
     ) -> Path {
-        _openSwiftUIUnimplementedFailure()
+        #if canImport(CoreGraphics)
+        PathOperation.lineIntersection(self, other, eoFill: eoFill)
+        #else
+        _openSwiftUIPlatformUnimplementedFailure()
+        #endif
     }
 
     @available(OpenSwiftUI_v5_0, *)
@@ -1049,7 +1089,11 @@ extension Path {
         _ other: Path,
         eoFill: Bool = false
     ) -> Path {
-        _openSwiftUIUnimplementedFailure()
+        #if canImport(CoreGraphics)
+        PathOperation.lineSubtraction(self, other, eoFill: eoFill)
+        #else
+        _openSwiftUIPlatformUnimplementedFailure()
+        #endif
     }
 
     package mutating func formTrivialUnion(_ path: Path) {
@@ -1085,7 +1129,7 @@ extension Path {
         dx: CGFloat,
         dy: CGFloat
     ) -> Path {
-        _openSwiftUIUnimplementedFailure()
+        applying(CGAffineTransform(translationX: dx, y: dy))
     }
 
     func mapPoints(_ body: (inout [CGPoint]) -> ()) -> Path {

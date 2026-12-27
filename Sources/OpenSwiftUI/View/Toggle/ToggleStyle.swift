@@ -355,8 +355,7 @@ struct ResolvedToggleStyle: StyleableView {
             // AccessibilityToggleModifier
     }
 
-    // FIXME: DefaultToggleStyle
-    static let defaultStyleModifier = ToggleStyleModifier(style: .switch)
+    static let defaultStyleModifier = ToggleStyleModifier(style: .automatic)
 }
 
 // MARK: - ResolvedToggleStyleBody [WIP]

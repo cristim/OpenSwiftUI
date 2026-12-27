@@ -32,6 +32,13 @@ extension View {
         attaching(AccessibilityAttachment(hint: .localized(hintKey)))
     }
 
+    @_disfavoredOverload
+    nonisolated public func accessibilityHint<S: StringProtocol>(
+        _ hint: S
+    ) -> ModifiedContent<Self, AccessibilityAttachmentModifier> {
+        attaching(AccessibilityAttachment(hint: .verbatim(String(hint))))
+    }
+
     nonisolated public func accessibilityValue(
         _ valueDescription: Text
     ) -> ModifiedContent<Self, AccessibilityAttachmentModifier> {
@@ -224,6 +231,11 @@ extension View {
 
 @available(OpenSwiftUI_v6_0, *)
 extension ModifiedContent where Modifier == AccessibilityAttachmentModifier {
+    /// Sets the hint when `isEnabled` is true, and otherwise leaves the hint as it is.
+    nonisolated public func accessibilityHint(_ hint: Text, isEnabled: Bool) -> Self {
+        isEnabled ? accessibilityHint(hint) : self
+    }
+
     nonisolated public func accessibilityValue(_ valueKey: LocalizedStringKey, isEnabled: Bool) -> Self {
         isEnabled ? accessibilityValue(valueKey) : self
     }

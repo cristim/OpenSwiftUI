@@ -130,8 +130,8 @@ extension HitTestingLeafPlatformView {
         return self
     }
 
-    func defaultAcceptsFirstMouse(for event: NSEvent?, super: () -> Bool) -> Bool {
-        guard usesResponderForHitTesting else { return `super`() }
+    /// - Parameter inherited: What `allowsWindowActivationEvents(_:)` says around this view.
+    func defaultAcceptsFirstMouse(for event: NSEvent?, inherited: Bool? = nil, super: () -> Bool) -> Bool {
         guard let event else { return false }
         var point = event.locationInWindow
         if _SemanticFeature_v3.isEnabled {
@@ -141,7 +141,7 @@ extension HitTestingLeafPlatformView {
             guard let hit = responderForHitTesting?.hitTest(globalPoint: point, radius: 1) else {
                 return false
             }
-            if let value = hit.effectiveAllowsWindowActivationEvents {
+            if let value = hit.effectiveAllowsWindowActivationEvents ?? inherited {
                 return value
             }
             return hit.effectiveIsDraggable || `super`()

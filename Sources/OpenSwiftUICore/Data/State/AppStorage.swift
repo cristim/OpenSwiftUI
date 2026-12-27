@@ -213,7 +213,7 @@ private struct AppStorageStoreKey: EnvironmentKey {
 }
 
 extension EnvironmentValues {
-    fileprivate var appStorageStore: UserDefaults? {
+    package var appStorageStore: UserDefaults? {
         get { self[AppStorageStoreKey.self] }
         set { self[AppStorageStoreKey.self] = newValue }
     }

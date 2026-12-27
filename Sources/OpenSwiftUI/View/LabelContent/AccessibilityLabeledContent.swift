@@ -208,7 +208,7 @@ package struct AccessibilityAttachment {
         func resolved(in environment: EnvironmentValues) -> Label {
             switch self {
             case let .localized(key): .verbatim(key.resolve(in: environment, table: nil, bundle: nil))
-            case let .text(text): .verbatim(text.resolveString(in: environment))
+            case let .text(text): .verbatim((text.storedAccessibilityLabel ?? text).resolveString(in: environment))
             case .verbatim: self
             }
         }

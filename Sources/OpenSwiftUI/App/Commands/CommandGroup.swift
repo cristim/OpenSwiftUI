@@ -8,41 +8,44 @@
 
 import Foundation
 import OpenAttributeGraphShims
-import OpenSwiftUICore
+public import OpenSwiftUICore
 
 // MARK: - CommandGroup
 
 @available(OpenSwiftUI_v2_0, *)
 @available(tvOS, unavailable)
 @available(watchOS, unavailable)
-struct CommandGroup<Content>: Commands where Content: View {
+/// Views for a group of a menu in the menu bar.
+public struct CommandGroup<Content>: Commands where Content: View {
     var change: CommandOperation
 
-    init(
-        after placement: CommandGroupPlacement,
+    /// Adds the views to the end of the group.
+    nonisolated public init(
+        after group: CommandGroupPlacement,
         @ViewBuilder addition: () -> Content
     ) {
         change = CommandOperation(
             mutation: .append,
-            placement: placement,
+            placement: group,
             content: addition()
         )
     }
 
-    init(
-        before placement: CommandGroupPlacement,
+    /// Adds the views to the beginning of the group.
+    nonisolated public init(
+        before group: CommandGroupPlacement,
         @ViewBuilder addition: () -> Content
     ) {
         change = CommandOperation(
             mutation: .prepend,
-            placement: placement,
+            placement: group,
             content: addition()
         )
     }
 
     /// Fills a placement only once, so that commands listed on two scenes don't
     /// add their items twice.
-    init(
+    nonisolated init(
         initializing placement: CommandGroupPlacement,
         @ViewBuilder addition: () -> Content
     ) {
@@ -53,22 +56,23 @@ struct CommandGroup<Content>: Commands where Content: View {
         )
     }
 
-    init(
-        replacing placement: CommandGroupPlacement,
+    /// Replaces everything in the group with the views.
+    nonisolated public init(
+        replacing group: CommandGroupPlacement,
         @ViewBuilder addition: () -> Content
     ) {
         change = CommandOperation(
             mutation: .replace,
-            placement: placement,
+            placement: group,
             content: addition()
         )
     }
 
-    var body: some Commands {
-        _openSwiftUIUnimplementedFailure()
+    public var body: some Commands {
+        _openSwiftUIUnreachableCode()
     }
 
-    func _resolve(
+    public func _resolve(
         into resolved: inout _ResolvedCommands
     ) {
         if let resolver = change.resolver {
@@ -76,7 +80,7 @@ struct CommandGroup<Content>: Commands where Content: View {
         }
     }
 
-    nonisolated static func _makeCommands(
+    nonisolated public static func _makeCommands(
         content: _GraphValue<Self>,
         inputs: _CommandsInputs
     ) -> _CommandsOutputs {
@@ -113,7 +117,8 @@ extension CommandGroup: Sendable {}
 @available(OpenSwiftUI_v2_0, *)
 @available(tvOS, unavailable)
 @available(watchOS, unavailable)
-struct CommandGroupPlacement {
+/// A group of the menu bar. The menus and their groups are those of `AppKitCommandMenus`.
+public struct CommandGroupPlacement {
     let name: Text
     let id: UUID
 
@@ -128,31 +133,33 @@ struct CommandGroupPlacement {
         self.id = id
     }
 
-    static let appInfo = CommandGroupPlacement("App Info")
-    static let appSettings = CommandGroupPlacement("App Settings")
-    static let systemServices = CommandGroupPlacement("System Services")
-    static let appVisibility = CommandGroupPlacement("App Visibility")
-    static let appTermination = CommandGroupPlacement("App Termination")
-    static let newItem = CommandGroupPlacement("New Item")
-    static let saveItem = CommandGroupPlacement("Save Item")
-    static let importExport = CommandGroupPlacement("Import/Export Item")
-    static let printItem = CommandGroupPlacement("Print Item")
-    static let undoRedo = CommandGroupPlacement("Undo/Redo")
-    static let pasteboard = CommandGroupPlacement("Pasteboard")
-    static let textEditing = CommandGroupPlacement("Text Editing")
-    static let textFormatting = CommandGroupPlacement("Text Formatting")
-    static let toolbar = CommandGroupPlacement("Toolbar")
-    static let sidebar = CommandGroupPlacement("Sidebar")
-    static let windowSize = CommandGroupPlacement("Window Size")
-    static let windowList = CommandGroupPlacement("Window List")
-    static let windowArrangement = CommandGroupPlacement("Window Arrangement")
-    static let help = CommandGroupPlacement("Help")
+    public static let appInfo = CommandGroupPlacement("App Info")
+    public static let appSettings = CommandGroupPlacement("App Settings")
+    public static let systemServices = CommandGroupPlacement("System Services")
+    public static let appVisibility = CommandGroupPlacement("App Visibility")
+    public static let appTermination = CommandGroupPlacement("App Termination")
+    public static let newItem = CommandGroupPlacement("New Item")
+    public static let saveItem = CommandGroupPlacement("Save Item")
+    public static let importExport = CommandGroupPlacement("Import/Export Item")
+    public static let printItem = CommandGroupPlacement("Print Item")
+    public static let undoRedo = CommandGroupPlacement("Undo/Redo")
+    public static let pasteboard = CommandGroupPlacement("Pasteboard")
+    public static let textEditing = CommandGroupPlacement("Text Editing")
+    public static let textFormatting = CommandGroupPlacement("Text Formatting")
+    public static let toolbar = CommandGroupPlacement("Toolbar")
+    public static let sidebar = CommandGroupPlacement("Sidebar")
+    public static let windowSize = CommandGroupPlacement("Window Size")
+    @available(iOS, unavailable)
+    public static let windowList = CommandGroupPlacement("Window List")
+    public static let windowArrangement = CommandGroupPlacement("Window Arrangement")
+    public static let help = CommandGroupPlacement("Help")
 
     @available(iOS, unavailable)
     static let appShortcuts = CommandGroupPlacement("App Shortcuts")
 
+    @available(OpenSwiftUI_v4_0, *)
     @available(iOS, unavailable)
-    static let singleWindowList: CommandGroupPlacement = CommandGroupPlacement("Singleton Window List")
+    public static let singleWindowList: CommandGroupPlacement = CommandGroupPlacement("Singleton Window List")
 }
 
 // MARK: - CommandGroupPlacementBox

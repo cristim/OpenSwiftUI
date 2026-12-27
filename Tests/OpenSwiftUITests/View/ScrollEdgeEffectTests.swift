@@ -74,4 +74,12 @@ func scrollEdgeValuesReachScrolledContentWhichStillScrolls() throws {
     #expect(values.scrollEdgeEffectStyles == [.top: .hard])
     #expect(values.scrollClippingDisabled)
 }
+
+@Test
+@MainActor
+@available(OpenSwiftUI_v7_0, *)
+func scrollPocketTagKeepsContent() {
+    let base = Color.red
+    #expect(type(of: base.scrollPocketTag_v1(style: .automatic)) == type(of: base))
+}
 #endif

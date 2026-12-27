@@ -207,10 +207,18 @@ struct ShapeLayerShadowHelper: ResolvedPaintVisitor {
     var path: Path
     var offset: CGPoint
     var shadow: ResolvedShadowStyle
+    /// The layer draws nothing but the shadow, so `path` gives its shape.
     var updateShape: Bool
 
     mutating func visitPaint<P>(_ paint: P) where P: ResolvedPaint {
-        _openSwiftUIUnimplementedFailure()
+        #if canImport(QuartzCore)
+        // Without a path the shadow follows what the layer draws: any shape, and the opacity of any paint.
+        layer.shadowPath = updateShape ? path.cgPath : nil
+        layer.shadowPathIsBounds = false
+        platform.setShadow(shadow, layer: layer)
+        #else
+        _openSwiftUIPlatformUnimplementedWarning()
+        #endif
     }
 
     @inline(__always)
@@ -326,16 +334,11 @@ private struct ShapeLayerAsyncShadowHelper: ResolvedPaintVisitor {
             ?? (paint as? AnchoredResolvedPaint<Color.Resolved>)?.paint
         let newColor = (newPaint as? Color.Resolved)
             ?? (newPaint as? AnchoredResolvedPaint<Color.Resolved>)?.paint
-        guard let oldColor, let newColor else {
+        guard oldColor != nil, newColor != nil else {
             return
         }
-        result = _updateShadowAsync(
-            layer: &layer.pointee,
-            oldShadow: old.pointee.shadow,
-            newShadow: new.pointee.shadow,
-            oldPaintOpacity: oldColor.opacity,
-            newPaintOpacity: newColor.opacity
-        )
+        // The layer applies the opacity of the paint, as in ShapeLayerShadowHelper.
+        result = layer.pointee.updateShadowStyle(oldShadow: old.pointee.shadow, newShadow: new.pointee.shadow)
     }
 }
 

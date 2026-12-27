@@ -2,6 +2,7 @@
 
 #if os(macOS) && OPENSWIFTUI_DARLING
 package import CoreGraphics
+import OpenSwiftUI_SPI
 
 extension DisplayList {
     /// Draws the display list's Core Graphics content without instantiating platform views.
@@ -102,6 +103,18 @@ private struct OffscreenDisplayListRenderer {
                 CGContextClip(context)
             }
             draw(children)
+        case let .mask(mask, options):
+            guard !options.contains(.inverse), let (image, frame) = render(mask) else {
+                draw(children)
+                return
+            }
+            // The image of the mask is upright, and an image is drawn upwards.
+            context.translateBy(x: 0, y: frame.minY + frame.maxY)
+            context.scaleBy(x: 1, y: -1)
+            CGContextClipToMask(context, frame, image)
+            context.scaleBy(x: 1, y: -1)
+            context.translateBy(x: 0, y: -frame.minY - frame.maxY)
+            draw(children)
         case let .transform(transform):
             if let affine = transform.affineTransform {
                 context.concatenate(affine)
@@ -112,6 +125,26 @@ private struct OffscreenDisplayListRenderer {
         default:
             draw(children)
         }
+    }
+
+    /// Draws a mask into an image that covers the visible part of the context.
+    private func render(_ mask: DisplayList) -> (CGImage, CGRect)? {
+        let visible = CGContextGetClipBoundingBox(context).integral
+        let width = Int((visible.width * scale).rounded(.up))
+        let height = Int((visible.height * scale).rounded(.up))
+        guard width > 0, height > 0,
+              let space = CGColorSpace(name: CGColorSpace.sRGB),
+              let bitmap = _CGBitmapContextCreate(width, height, space, CGImageAlphaInfo.premultipliedLast.rawValue)
+        else { return nil }
+        let frame = CGRect(
+            origin: visible.origin,
+            size: CGSize(width: CGFloat(width) / scale, height: CGFloat(height) / scale)
+        )
+        bitmap.translateBy(x: 0, y: CGFloat(height))
+        bitmap.scaleBy(x: scale, y: -scale)
+        bitmap.translateBy(x: -frame.minX, y: -frame.minY)
+        OffscreenDisplayListRenderer(context: bitmap, scale: scale).draw(mask)
+        return bitmap.makeImage().map { ($0, frame) }
     }
 
     private func fill(_ color: Color.Resolved, in bounds: CGRect) {
