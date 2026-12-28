@@ -48,6 +48,19 @@ jobs:
         working-directory: osui
         run: |
           rc=0
-          swift test --skip-build --filter 'ShareLinkTests|ToolbarContentTests|SearchModifiersTests|ToolbarModifierTests|ToolbarItemTests' > ../test.log 2>&1 || rc=$?
-          grep -E '(✔|✘|➜|◇) (Test|Suite)|recorded an issue|Test run with|error' ../test.log | grep -v '◇' | cut -c1-300 | head -80
+          for t in ToolbarContentTests SearchModifiersTests ShareLinkTests ToolbarModifierTests ToolbarItemTests; do
+            echo "=== $t"
+            swift test --skip-build --filter "$t" > ../$t.log 2>&1 &
+            p=$!
+            for i in $(seq 1 48); do kill -0 $p 2>/dev/null || break; sleep 5; done
+            if kill -0 $p 2>/dev/null; then
+              echo "HUNG $t"; rc=1
+              h=$(pgrep -f swiftpm-testing | head -1)
+              [ -n "$h" ] && sample $h 2 -mayDie 2>/dev/null | grep -E 'ShareLink|Sharing|Search|Toolbar|NSMenu|runModal|semaphore_wait|mach_msg' | cut -c1-200 | head -40
+              pkill -f swiftpm-testing; kill $p
+            else
+              wait $p || rc=1
+            fi
+            grep -E '(✔|✘|➜|◇) (Test|Suite)|recorded an issue|Test run with|error:|Fatal|signal' ../$t.log | cut -c1-300 | head -30
+          done
           echo "tests exit $rc"; exit $rc
