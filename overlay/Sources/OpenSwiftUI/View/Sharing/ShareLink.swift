@@ -97,6 +97,10 @@ extension ShareLink where PreviewImage == Never, PreviewIcon == Never, Label == 
 }
 
 /// The default label of a share link: a title with the share symbol.
+///
+/// QUIRK: without a title it reads "Share…". Tier 2 (black-box), macOS 26: the
+/// default link is as wide as a label with that title and `square.and.arrow.up`,
+/// and title only as wide as a button with that title.
 @available(OpenSwiftUI_v4_0, *)
 public struct DefaultShareLinkLabel: View {
     let title: Text?
@@ -154,7 +158,12 @@ final class SharingPickerPresenter: NSObject {
         #if !OPENSWIFTUI_DARLING
         picker.delegate = self
         #endif
-        picker.show(relativeTo: view.bounds, of: view, preferredEdge: .minY)
+        #if OPENSWIFTUI_DARLING
+        let below = NSRectEdge.rectEdgeMinY
+        #else
+        let below = NSRectEdge.minY
+        #endif
+        picker.show(relativeTo: view.bounds, of: view, preferredEdge: below)
     }
 }
 

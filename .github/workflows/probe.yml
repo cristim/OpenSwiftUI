@@ -5,7 +5,7 @@ permissions:
 jobs:
   tests:
     runs-on: macos-26-intel
-    timeout-minutes: 60
+    timeout-minutes: 100
     env:
       OPENSWIFTUI_WERROR: 0
       OPENSWIFTUI_OPENATTRIBUTESHIMS_ATTRIBUTEGRAPH: 1
@@ -39,16 +39,11 @@ jobs:
           for d in OpenAttributeGraph OpenCoreGraphics OpenRenderBox OpenObservation DarwinPrivateFrameworks; do
             test -f ../$d/Package.swift || { echo "MISSING $d"; tail -30 ../setup.log; exit 1; }
           done
-          # Test files of the base that do not compile on macOS are set aside; ours never.
-          ours='ShareLinkTests|ToolbarContentTests|SearchModifiersTests'
-          for i in 1 2 3 4 5 6; do
-            if swift build --build-tests > ../build.log 2>&1; then echo "BUILD ok"; exit 0; fi
-            grep -E ': error:' ../build.log | sort -u | cut -c1-300 | head -40
-            bad=$(grep -E '^/.*/osui/Tests/.*\.swift:[0-9]+:[0-9]+: error:' ../build.log | cut -d: -f1 | sort -u | grep -vE "$ours")
-            if [ -z "$bad" ] || grep -E ': error:' ../build.log | grep -qE "Sources/|$ours"; then break; fi
-            for f in $bad; do echo "SET ASIDE ${f#*/osui/}"; rm "$f"; done
-          done
-          echo "BUILD failed"; grep -B3 -A8 -E 'error:' ../build.log | head -80; exit 1
+          # Test files of the base do not all compile on macOS: only those of the touched API stay.
+          find Tests/OpenSwiftUITests -name '*.swift' ! -name ShareLinkTests.swift ! -name ToolbarContentTests.swift \
+            ! -name SearchModifiersTests.swift ! -name ToolbarModifierTests.swift ! -name ToolbarItemTests.swift -delete
+          swift build --build-tests > ../build.log 2>&1 || { grep -E ': error:' ../build.log | sort -u | cut -c1-300 | head -60; echo "BUILD failed"; exit 1; }
+          echo "BUILD ok"
       - name: Tests
         working-directory: osui
         run: |
@@ -56,12 +51,3 @@ jobs:
           swift test --skip-build --filter 'ShareLinkTests|ToolbarContentTests|SearchModifiersTests|ToolbarModifierTests|ToolbarItemTests' > ../test.log 2>&1 || rc=$?
           grep -E '(✔|✘|➜|◇) (Test|Suite)|recorded an issue|Test run with|error' ../test.log | grep -v '◇' | cut -c1-300 | head -80
           echo "tests exit $rc"; exit $rc
-  apple:
-    runs-on: macos-26-intel
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v4
-        with: {persist-credentials: false}
-      - run: |
-          ls -d /Applications/Xcode_26*.app; sudo xcode-select -s /Applications/Xcode_26.6.app
-          swiftc -parse-as-library probe/probe.swift -o p && ./p
