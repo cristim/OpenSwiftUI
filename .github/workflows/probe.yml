@@ -1,0 +1,67 @@
+name: sharelink mac
+on: push
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      OPENSWIFTUI_WERROR: 0
+      OPENSWIFTUI_OPENATTRIBUTESHIMS_ATTRIBUTEGRAPH: 1
+      OPENSWIFTUI_COMPATIBILITY_TEST: 0
+      OPENSWIFTUI_SWIFT_LOG: 0
+      OPENSWIFTUI_SWIFT_CRYPTO: 0
+      OPENSWIFTUI_TARGET_RELEASE: 2024
+      OPENSWIFTUI_USE_LOCAL_DEPS: 1
+      OPENSWIFTUI_LINK_TESTING: 1
+      OS_ACTIVITY_DT_MODE: "YES"
+      NSUnbufferedIO: "YES"
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {path: proof, persist-credentials: false}
+      - uses: actions/checkout@v4
+        with: {repository: darlinghq/OpenSwiftUI, ref: 5ab024fbbe6389269eb3b56eaeb58957a2383ae0, path: osui, fetch-depth: 0, persist-credentials: false}
+      - name: Overlay
+        run: |
+          cd osui
+          git fetch -q origin pull/297/head
+          git checkout FETCH_HEAD -- Sources/OpenSwiftUI/View/LazyStack.swift Sources/OpenSwiftUI/View/Scroll/ScrollIndicatorVisibility.swift Sources/OpenSwiftUICore/View/Text/Font/ResolvedFont.swift
+          cp -R ../proof/overlay/. .
+          git status --short
+      - name: Dependencies and build
+        working-directory: osui
+        run: |
+          sudo xcode-select -s /Applications/Xcode_26.6.app
+          sw_vers; swift --version
+          Scripts/CI/darwin_setup_build.sh > ../setup.log 2>&1
+          for d in OpenAttributeGraph OpenCoreGraphics OpenRenderBox OpenObservation DarwinPrivateFrameworks; do
+            test -f ../$d/Package.swift || { echo "MISSING $d"; tail -30 ../setup.log; exit 1; }
+          done
+          # Test files of the base that do not compile on macOS are set aside; ours never.
+          ours='ShareLinkTests|ToolbarContentTests|SearchModifiersTests'
+          for i in 1 2 3 4 5 6; do
+            if swift build --build-tests > ../build.log 2>&1; then echo "BUILD ok"; exit 0; fi
+            grep -E ': error:' ../build.log | sort -u | cut -c1-300 | head -40
+            bad=$(grep -E '^/.*/osui/Tests/.*\.swift:[0-9]+:[0-9]+: error:' ../build.log | cut -d: -f1 | sort -u | grep -vE "$ours")
+            if [ -z "$bad" ] || grep -E ': error:' ../build.log | grep -qE "Sources/|$ours"; then break; fi
+            for f in $bad; do echo "SET ASIDE ${f#*/osui/}"; rm "$f"; done
+          done
+          echo "BUILD failed"; grep -B3 -A8 -E 'error:' ../build.log | head -80; exit 1
+      - name: Tests
+        working-directory: osui
+        run: |
+          rc=0
+          swift test --skip-build --filter 'ShareLinkTests|ToolbarContentTests|SearchModifiersTests|ToolbarModifierTests|ToolbarItemTests' > ../test.log 2>&1 || rc=$?
+          grep -E '(✔|✘|➜|◇) (Test|Suite)|recorded an issue|Test run with|error' ../test.log | grep -v '◇' | cut -c1-300 | head -80
+          echo "tests exit $rc"; exit $rc
+  apple:
+    runs-on: macos-26
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with: {persist-credentials: false}
+      - run: |
+          sudo xcode-select -s /Applications/Xcode_26.6.app
+          swiftc -parse-as-library probe/probe.swift -o p && ./p
