@@ -4,6 +4,7 @@
 
 import Foundation
 @_spi(Private) import OpenSwiftUI
+import OpenSwiftUITestsSupport
 import Testing
 
 @Suite(.tags(.aigc))
