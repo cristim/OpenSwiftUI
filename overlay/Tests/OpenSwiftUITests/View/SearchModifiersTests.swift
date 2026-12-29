@@ -65,7 +65,7 @@ struct SearchModifiersTests {
         #expect(modified.modifier.isPresented.wrappedValue == true)
         #expect(modified.modifier.placement.role == .automatic)
         #expect(modified.modifier.prompt == Text("Search fonts"))
-        #expect(modified.modifier.token(.constant(SampleToken(id: "serif"))) == Text("serif"))
+        #expect(modified.modifier.token(.constant(SampleToken(id: "serif"))) == Text(verbatim: "serif"))
 
         let defaultedView = Text("Fonts").searchable(
             text: .constant(""),

@@ -67,17 +67,28 @@ struct ShareLinkTests {
 
     @Test
     func presentingMakesAPickerForTheAnchor() {
+        let presenter = SharingPickerPresenter()
+        let detached = SharingPickerAnchorView(frame: NSRect(x: 10, y: 10, width: 80, height: 20))
+        presenter.anchor = detached
+        #expect(presenter.targetView() == nil)
+
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 300, height: 100),
             styleMask: [.titled], backing: .buffered, defer: false
         )
-        let anchor = SharingPickerAnchorView(frame: NSRect(x: 10, y: 10, width: 80, height: 20))
-        window.contentView?.addSubview(anchor)
-        let presenter = SharingPickerPresenter()
-        presenter.anchor = anchor
-        presenter.present(sharingItems([url]), subject: "Subject")
-        #expect(presenter.picker != nil)
-        presenter.picker?.close()
+        window.contentView?.addSubview(detached)
+        #expect(presenter.targetView() === detached)
+
+        // Do not call show(relativeTo:of:preferredEdge:) here: on headless macOS
+        // ShareKit blocks synchronously waiting on SFShareSheetService XPC.
+        let picker = presenter.makePicker(sharingItems([url]), subject: "Subject")
+        #expect(presenter.picker === picker)
+        #if !OPENSWIFTUI_DARLING
+        #expect(picker.delegate === presenter)
+        let service = NSSharingService(title: "Test", image: NSImage(), alternateImage: nil) {}
+        presenter.sharingServicePicker(picker, didChoose: service)
+        #expect(service.subject == "Subject")
+        #endif
     }
 
     private func firstSubview<V: NSView>(of type: V.Type, in view: NSView) -> V? {

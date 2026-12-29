@@ -144,16 +144,9 @@ private struct AppKitSearchField: NSViewRepresentable {
             self.text = text
         }
 
-        // Darling declares the notification on NSObject, macOS in NSSearchFieldDelegate.
-        #if OPENSWIFTUI_DARLING
-        @objc override func controlTextDidChange(_ notification: Notification) {
-            didChange(notification)
-        }
-        #else
         @objc func controlTextDidChange(_ notification: Notification) {
             didChange(notification)
         }
-        #endif
 
         private func didChange(_ notification: Notification) {
             guard let field = notification.object as? NSSearchField, text.wrappedValue != field.stringValue else { return }

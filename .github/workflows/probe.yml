@@ -22,12 +22,10 @@ jobs:
       - uses: actions/checkout@v4
         with: {path: proof, persist-credentials: false}
       - uses: actions/checkout@v4
-        with: {repository: darlinghq/OpenSwiftUI, ref: 5ab024fbbe6389269eb3b56eaeb58957a2383ae0, path: osui, fetch-depth: 0, persist-credentials: false}
+        with: {repository: darlinghq/OpenSwiftUI, ref: ecfb36e9985a512ad5322c21d03b3fae2ca62473, path: osui, fetch-depth: 0, persist-credentials: false}
       - name: Overlay
         run: |
           cd osui
-          git fetch -q origin pull/297/head
-          git checkout FETCH_HEAD -- Sources/OpenSwiftUI/View/LazyStack.swift Sources/OpenSwiftUI/View/Scroll/ScrollIndicatorVisibility.swift Sources/OpenSwiftUICore/View/Text/Font/ResolvedFont.swift
           cp -R ../proof/overlay/. .
           git status --short
       - name: Dependencies and build

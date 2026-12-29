@@ -145,11 +145,15 @@ final class SharingPickerPresenter: NSObject {
     private(set) var picker: NSSharingServicePicker?
     private var subject: String?
 
-    func present(_ items: [Any], subject: String?) {
-        // A link collected into a menu has no view of its own.
-        guard let view = anchor?.window == nil ? NSApplication.shared.keyWindow?.contentView : anchor else {
-            return
-        }
+    override nonisolated init() {
+        super.init()
+    }
+
+    func targetView() -> NSView? {
+        anchor?.window == nil ? NSApplication.shared.keyWindow?.contentView : anchor
+    }
+
+    func makePicker(_ items: [Any], subject: String?) -> NSSharingServicePicker {
         self.subject = subject
         // Annotated, as Darling's initializer can be nil by its header.
         let picker: NSSharingServicePicker = NSSharingServicePicker(items: items)
@@ -158,6 +162,15 @@ final class SharingPickerPresenter: NSObject {
         #if !OPENSWIFTUI_DARLING
         picker.delegate = self
         #endif
+        return picker
+    }
+
+    func present(_ items: [Any], subject: String?) {
+        // A link collected into a menu has no view of its own.
+        guard let view = targetView() else {
+            return
+        }
+        let picker = makePicker(items, subject: subject)
         #if OPENSWIFTUI_DARLING
         let below = NSRectEdge.rectEdgeMinY
         #else
