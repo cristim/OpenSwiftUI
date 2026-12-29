@@ -2,6 +2,7 @@
 
 #if os(macOS)
 import AppKit
+@_spi(Private)
 @testable import OpenSwiftUI
 @_spi(ForOpenSwiftUIOnly)
 import OpenSwiftUICore
@@ -49,6 +50,11 @@ struct MenuStyleTests {
 
     /// Shows `content` in a window and hands over the view that takes the clicks on the menu.
     private func show(_ content: some View, check: (MenuAnchorView) throws -> Void) throws {
+        try host(content) { try check(#require(anchor(in: $0))) }
+    }
+
+    /// Shows `content` in a window and hands over its hosting view.
+    private func host(_ content: some View, check: (NSView) throws -> Void) throws {
         // SwiftUI gestures reach an AppKit view only with the hit testing of apps built for macOS 15 or later.
         try Semantics.v6.test {
             _ = NSApplication.shared
@@ -64,7 +70,7 @@ struct MenuStyleTests {
                 host.layoutSubtreeIfNeeded()
                 RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.05))
             }
-            try check(#require(anchor(in: host)))
+            try check(host)
         }
     }
 
@@ -206,6 +212,57 @@ struct MenuStyleTests {
             NSApplication.shared.postEvent(try event(.leftMouseUp, in: anchor, x: -50), atStart: true)
             anchor.mouseDown(with: try event(.leftMouseDown, in: anchor, x: 10))
             #expect(count == 1)
+        }
+    }
+
+    @Test
+    func aMenuButtonShowsItsLabelAndContent() throws {
+        var copies = 0
+        let button = MenuButton(label: LabelView(view: label).frame(width: 60, height: 20)) {
+            Button("Copy") { copies += 1 }
+            Button("Paste") {}.disabled(true)
+        }
+        try show(button) { anchor in
+            #expect(label.window != nil)
+            #expect(titles(anchor) == ["Copy", "Paste"])
+            let menu = anchor.entriesMenu.menu
+            #expect(menu.items.map(\.isEnabled) == [true, false])
+            #expect(copies == 0)
+            menu.performActionForItem(at: 0)
+            #expect(copies == 1)
+        }
+    }
+
+    @Test
+    func aMenuButtonInAMenuIsASubmenu() {
+        let reader = MenuReader()
+        let name = "Verbatim"
+        reader.setContent(AnyView(Group {
+            MenuButton("Edit") { Button("Copy") {} }
+            MenuButton(name) { Button("Copy") {} }.disabled(true)
+        }))
+        let submenus = reader.entries().map { entry -> String in
+            if case let .submenu(title, isEnabled, entries) = entry { "\(title) \(isEnabled) \(entries.count)" } else { "" }
+        }
+        #expect(submenus == ["Edit true 1", "Verbatim false 1"])
+    }
+
+    @Test
+    func theBorderlessPickerStyleIsNotDrawnByTheButtonStyle() throws {
+        let picker = Picker(selection: .constant(1)) {
+            Text("One").tag(1)
+        } label: {
+            LabelView(view: label).frame(width: 60, height: 20)
+        }
+        let bordered = NSView()
+        try host(picker.pickerStyle(.menu).buttonStyle(FrameStyle(marker: bordered))) { _ in
+            #expect(label.window != nil)
+            #expect(bordered.window != nil)
+        }
+        let borderless = NSView()
+        try host(picker.pickerStyle(BorderlessMenuPickerStyle()).buttonStyle(FrameStyle(marker: borderless))) { _ in
+            #expect(label.window != nil)
+            #expect(borderless.window == nil)
         }
     }
 
