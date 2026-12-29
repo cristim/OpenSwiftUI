@@ -133,6 +133,14 @@ private struct AppKitSearchField: NSViewRepresentable {
         if view.stringValue != text { view.stringValue = text }
     }
 
+    static func dismantleNSView(_ view: NSSearchField, coordinator: Coordinator) {
+        #if OPENSWIFTUI_DARLING
+        view.setDelegate(nil)
+        #else
+        view.delegate = nil
+        #endif
+    }
+
     func makeCoordinator() -> Coordinator {
         Coordinator(text: $text)
     }
@@ -145,17 +153,15 @@ private struct AppKitSearchField: NSViewRepresentable {
         }
 
         @objc func controlTextDidChange(_ notification: Notification) {
-            didChange(notification)
-        }
-
-        private func didChange(_ notification: Notification) {
             guard let field = notification.object as? NSSearchField, text.wrappedValue != field.stringValue else { return }
             text.wrappedValue = field.stringValue
         }
     }
 }
 
-extension AppKitSearchField.Coordinator: @preconcurrency NSSearchFieldDelegate {}
+#if !OPENSWIFTUI_DARLING
+extension AppKitSearchField.Coordinator: NSSearchFieldDelegate {}
+#endif
 #endif
 
 @available(OpenSwiftUI_v3_0, *)

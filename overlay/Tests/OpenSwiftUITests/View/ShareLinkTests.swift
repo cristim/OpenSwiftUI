@@ -43,10 +43,15 @@ struct ShareLinkTests {
 
         let custom = ShareLink(item: url) { Text("Custom") }
         #expect(custom.label == Text("Custom"))
+
+        let dynamicTitle: String = "Dynamic"
+        let fromString = ShareLink(dynamicTitle, item: url)
+        #expect(fromString.label.title == Text(verbatim: "Dynamic"))
     }
 
     @Test
     func itemsForThePicker() throws {
+        #expect(sharingItems([URL]()).isEmpty)
         #expect(try #require(sharingItems([url]).first as? NSURL) == url as NSURL)
         #expect(try #require(sharingItems(["words"]).first as? NSString) == "words")
         let provider = try #require(sharingItems([Note(text: "note")]).first as? NSItemProvider)
@@ -66,11 +71,12 @@ struct ShareLinkTests {
     }
 
     @Test
-    func presentingMakesAPickerForTheAnchor() {
+    func presentingMakesAPickerForTheAnchor() throws {
         let presenter = SharingPickerPresenter()
         let detached = SharingPickerAnchorView(frame: NSRect(x: 10, y: 10, width: 80, height: 20))
+        #expect(detached.hitTest(.zero) == nil)
         presenter.anchor = detached
-        #expect(presenter.targetView() == nil)
+        #expect(presenter.targetView() === NSApplication.shared.keyWindow?.contentView)
 
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: 300, height: 100),
@@ -81,7 +87,7 @@ struct ShareLinkTests {
 
         // Do not call show(relativeTo:of:preferredEdge:) here: on headless macOS
         // ShareKit blocks synchronously waiting on SFShareSheetService XPC.
-        let picker = presenter.makePicker(sharingItems([url]), subject: "Subject")
+        let picker = try #require(presenter.makePicker(sharingItems([url]), subject: "Subject"))
         #expect(presenter.picker === picker)
         #if !OPENSWIFTUI_DARLING
         #expect(picker.delegate === presenter)

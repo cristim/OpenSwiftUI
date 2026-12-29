@@ -17,7 +17,7 @@ public import OpenSwiftUICore
 ///     ShareLink("Share the page", item: URL(string: "https://example.com")!)
 ///
 @available(OpenSwiftUI_v4_0, *)
-public struct ShareLink<Data, PreviewImage, PreviewIcon, Label>: View
+public nonisolated struct ShareLink<Data, PreviewImage, PreviewIcon, Label>: View
 where Data: RandomAccessCollection, PreviewImage: Transferable, PreviewIcon: Transferable, Label: View,
     Data.Element: Transferable {
     let items: Data
@@ -36,6 +36,7 @@ where Data: RandomAccessCollection, PreviewImage: Transferable, PreviewIcon: Tra
         self.label = label
     }
 
+    @MainActor
     public var body: some View {
         let subject = subject?.resolveString(in: environment)
         Button {
@@ -43,7 +44,7 @@ where Data: RandomAccessCollection, PreviewImage: Transferable, PreviewIcon: Tra
         } label: {
             label
         }
-        .background(SharingPickerAnchor(presenter: presenter))
+        .background { SharingPickerAnchor(presenter: presenter) }
     }
 }
 
@@ -97,21 +98,19 @@ extension ShareLink where PreviewImage == Never, PreviewIcon == Never, Label == 
 }
 
 /// The default label of a share link: a title with the share symbol.
-///
-/// QUIRK: without a title it reads "Share…". Tier 2 (black-box), macOS 26: the
-/// default link is as wide as a label with that title and `square.and.arrow.up`,
-/// and title only as wide as a button with that title.
+// GUESS: without a title it uses "Share" and the `square.and.arrow.up` symbol.
 @available(OpenSwiftUI_v4_0, *)
-public struct DefaultShareLinkLabel: View {
+public nonisolated struct DefaultShareLinkLabel: View {
     let title: Text?
 
     nonisolated init(title: Text?) {
         self.title = title
     }
 
+    @MainActor
     public var body: some View {
         Label {
-            title ?? Text("Share…")
+            title ?? Text("Share")
         } icon: {
             Image(systemName: "square.and.arrow.up")
         }
@@ -153,10 +152,13 @@ final class SharingPickerPresenter: NSObject {
         anchor?.window == nil ? NSApplication.shared.keyWindow?.contentView : anchor
     }
 
-    func makePicker(_ items: [Any], subject: String?) -> NSSharingServicePicker {
+    func makePicker(_ items: [Any], subject: String?) -> NSSharingServicePicker? {
         self.subject = subject
-        // Annotated, as Darling's initializer can be nil by its header.
-        let picker: NSSharingServicePicker = NSSharingServicePicker(items: items)
+        // Darling's initializer is unannotated and may return nil.
+        let maybePicker: NSSharingServicePicker? = NSSharingServicePicker(items: items)
+        guard let picker = maybePicker else {
+            return nil
+        }
         self.picker = picker
         // Darling's NSSharingService has no subject to set.
         #if !OPENSWIFTUI_DARLING
@@ -167,10 +169,9 @@ final class SharingPickerPresenter: NSObject {
 
     func present(_ items: [Any], subject: String?) {
         // A link collected into a menu has no view of its own.
-        guard let view = targetView() else {
+        guard let view = targetView(), let picker = makePicker(items, subject: subject) else {
             return
         }
-        let picker = makePicker(items, subject: subject)
         #if OPENSWIFTUI_DARLING
         let below = NSRectEdge.rectEdgeMinY
         #else

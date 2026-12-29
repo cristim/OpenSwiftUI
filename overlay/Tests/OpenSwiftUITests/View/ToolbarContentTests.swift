@@ -42,6 +42,14 @@ struct ToolbarContentTests {
         let (list, outputs) = resolve(Items())
         #expect(list.elements.map(\.placement) == [.navigation, .confirmationAction])
         #expect(outputs.items.elements.map(\.placement) == [.navigation, .confirmationAction])
+
+        let (primList, primOutputs) = resolve(ToolbarItem(placement: .primaryAction) { Color.green })
+        #expect(primList.elements.map(\.placement) == [.primaryAction])
+        #expect(primOutputs.items.elements.map(\.placement) == [.primaryAction])
+
+        let (emptyList, emptyOutputs) = resolve(TupleToolbarContent(()))
+        #expect(emptyList.elements.isEmpty)
+        #expect(emptyOutputs.items.elements.isEmpty)
     }
 }
 #endif
