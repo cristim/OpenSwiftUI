@@ -17,6 +17,7 @@ public struct Glass: Equatable, Sendable {
     internal let variant: Variant
     internal let tintColor: Color?
     internal let isInteractive: Bool
+    internal let isFlexible: Bool
 
     /// The regular variant of Liquid Glass.
     public static var regular: Glass { Glass(variant: .regular) }
@@ -27,20 +28,33 @@ public struct Glass: Equatable, Sendable {
     /// The identity variant, representing no glass effect.
     public static var identity: Glass { Glass(variant: .identity) }
 
-    private init(variant: Variant, tintColor: Color? = nil, isInteractive: Bool = false) {
+    private init(variant: Variant, tintColor: Color? = nil, isInteractive: Bool = false, isFlexible: Bool = false) {
         self.variant = variant
         self.tintColor = tintColor
         self.isInteractive = isInteractive
+        self.isFlexible = isFlexible
     }
 
     /// Returns a copy of the glass configured with the given tint color.
     public func tint(_ color: Color?) -> Glass {
-        Glass(variant: variant, tintColor: color, isInteractive: isInteractive)
+        Glass(variant: variant, tintColor: color, isInteractive: isInteractive, isFlexible: isFlexible)
     }
 
     /// Returns a copy of the glass configured to be interactive or non-interactive.
     public func interactive(_ isEnabled: Bool = true) -> Glass {
-        Glass(variant: variant, tintColor: tintColor, isInteractive: isEnabled)
+        Glass(variant: variant, tintColor: tintColor, isInteractive: isEnabled, isFlexible: isFlexible)
+    }
+}
+
+// Apple does not document this, so it stays out of the public interface.
+@_spi(Private)
+@available(OpenSwiftUI_v7_0, *)
+@available(visionOS, unavailable)
+extension Glass {
+    // GUESS: only the name and type are known, from an app that imports it. It is taken to be an option
+    // like `interactive(_:)`, and like that one and the tint it is stored and not drawn.
+    public func flexible(_ isEnabled: Bool) -> Glass {
+        Glass(variant: variant, tintColor: tintColor, isInteractive: isInteractive, isFlexible: isEnabled)
     }
 }
 
