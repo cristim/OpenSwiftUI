@@ -213,7 +213,7 @@ struct AllowsHitTestingPlatformViewTests {
                 let before = scrollView.contentView.bounds.origin.y
                 // The Darling SDK has the C function only.
                 #if OPENSWIFTUI_DARLING
-                let wheel = try #require(CGEventCreateScrollWheelEvent2(nil, .pixel, 1, -40, 0, 0))
+                let wheel = try #require(CGEventCreateScrollWheelEvent2(nil, CGScrollEventUnit(kCGScrollEventUnitPixel), 1, -40, 0, 0))
                 #else
                 let wheel = try #require(CGEvent(
                     scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: -40, wheel2: 0, wheel3: 0
