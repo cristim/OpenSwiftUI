@@ -74,7 +74,7 @@ private struct PopoverRoot<Content: View>: View {
 }
 
 @available(OpenSwiftUI_v1_0, *)
-private struct PopoverHost<Content: View>: NSViewRepresentable {
+private struct PopoverHost<Content: View>: NSViewRepresentable, NonDrawingPlatformView {
     var isPresented: Binding<Bool>
     var anchor: PopoverAttachmentAnchor
     var edge: Edge

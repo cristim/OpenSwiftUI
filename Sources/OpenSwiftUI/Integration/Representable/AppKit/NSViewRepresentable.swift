@@ -369,6 +369,8 @@ private struct PlatformViewRepresentableAdaptor<Base>: PlatformViewRepresentable
     }
 }
 
+extension PlatformViewRepresentableAdaptor: NonDrawingPlatformView where Base: NonDrawingPlatformView {}
+
 // MARK: - NSViewRepresentableContext
 
 /// Contextual information about the state of the system that you use to create

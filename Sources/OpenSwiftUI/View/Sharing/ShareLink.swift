@@ -191,7 +191,7 @@ extension SharingPickerPresenter: @preconcurrency NSSharingServicePickerDelegate
 }
 #endif
 
-struct SharingPickerAnchor: NSViewRepresentable {
+struct SharingPickerAnchor: NSViewRepresentable, NonDrawingPlatformView {
     let presenter: SharingPickerPresenter
 
     func makeNSView(context: Context) -> SharingPickerAnchorView {

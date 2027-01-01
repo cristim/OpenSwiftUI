@@ -255,7 +255,7 @@ extension MenuControl where Label == MenuStyleConfiguration.Label {
 
 /// Takes the clicks on the label and places the menu under it.
 @available(OpenSwiftUI_v2_0, *)
-private struct MenuAnchor: NSViewRepresentable {
+private struct MenuAnchor: NSViewRepresentable, NonDrawingPlatformView {
     var content: AnyView
     var primaryAction: (() -> Void)?
     var onPresentationChanged: ((Bool) -> Void)?

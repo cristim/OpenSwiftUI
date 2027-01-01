@@ -57,7 +57,7 @@ final class ListRowMarkerView: NSView {
 }
 
 @available(OpenSwiftUI_v1_0, *)
-struct ListRowMarker: NSViewRepresentable {
+struct ListRowMarker: NSViewRepresentable, NonDrawingPlatformView {
     let value: AnyHashable
     let menu: ListContextMenu
 

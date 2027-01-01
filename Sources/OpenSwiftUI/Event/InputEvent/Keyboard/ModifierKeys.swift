@@ -23,7 +23,7 @@ extension View {
     }
 }
 
-private struct ModifierKeysObserver: NSViewRepresentable {
+private struct ModifierKeysObserver: NSViewRepresentable, NonDrawingPlatformView {
     var mask: EventModifiers
     var initial: Bool
     var action: (EventModifiers, EventModifiers) -> Void

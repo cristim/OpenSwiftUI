@@ -231,7 +231,7 @@ private struct FocusableModifier: ViewModifier {
 }
 
 @available(OpenSwiftUI_v1_0, *)
-private struct FocusResponder: NSViewRepresentable {
+private struct FocusResponder: NSViewRepresentable, NonDrawingPlatformView {
     var target: FocusTarget
     var isFocusable: Bool
     var interactions: FocusInteractions
