@@ -353,7 +353,7 @@ private final class ActivatingSearchField: NSSearchField {
         return { [weak self] in
             guard let self else { return }
             movesToNewToolbar = false
-            if let window, window.firstResponder === window, isStillPresented?() == true {
+            if let window, window.firstResponder === window, isStillPresented?() == true, !focus.isDeclined {
                 window.makeFirstResponder(self)
             }
             // Focus selects the whole text, which the next letter would replace; `searchFocused` may have
@@ -378,6 +378,8 @@ private final class ActivatingSearchField: NSSearchField {
         DispatchQueue.main.async { [weak self] in
             guard let self, focusChangePending, let window else { return }
             focusChangePending = false
+            // During a move to a new toolbar, its restore decides about the focus.
+            guard !movesToNewToolbar else { return }
             if isActive, currentEditor() == nil {
                 window.makeFirstResponder(self)
             } else if !isActive, currentEditor() != nil {

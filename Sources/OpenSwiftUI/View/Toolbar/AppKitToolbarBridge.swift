@@ -11,6 +11,9 @@ private func appKitFalse<T: FixedWidthInteger>() -> T { 0 }
 /// A view in a toolbar item that keeps its focus when the item moves to a new toolbar.
 @MainActor
 protocol ToolbarFocusKeeping: NSView {
+    /// Set from the call below until its result has run.
+    var movesToNewToolbar: Bool { get }
+
     /// Called while the view still has the focus. The result gives it back once the new toolbar is set.
     func keepFocusThroughNewToolbar() -> () -> Void
 }

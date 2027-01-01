@@ -132,6 +132,8 @@ final class AppKitFocusBinding {
         // responders. Make that change after the view graph finishes updating.
         DispatchQueue.main.async { [weak self] in
             guard let self, let view = self.view, let window = view.window else { return }
+            // A view that a toolbar moves gets its focus back from the move itself, if the request still stands.
+            guard (view as? ToolbarFocusKeeping)?.movesToNewToolbar != true else { return }
             #if OPENSWIFTUI_DARLING
             let acceptsFocus = self.takesRequestedFocusOnly || view.acceptsFirstResponder()
             #else
@@ -152,6 +154,11 @@ final class AppKitFocusBinding {
             guard let self, self.hasFocus == focused else { return }
             self.request?.update(focused)
         }
+    }
+
+    /// Whether there is a request, and it asks for the focus to be elsewhere.
+    nonisolated var isDeclined: Bool {
+        MainActor.assumeIsolated { request.map { !$0.matches() } ?? false }
     }
 
     nonisolated var hasExitAction: Bool {
