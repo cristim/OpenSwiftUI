@@ -114,9 +114,9 @@ package struct LazyLines {
     package func linesInSight(_ visible: Range<CGFloat>) -> Range<Int> {
         guard !visible.isEmpty else { return 0 ..< 0 }
         let first = firstLine { starts[$0] >= visible.lowerBound || starts[$0] + lines[$0].extent > visible.lowerBound }
-        let end = firstLine {
-            starts[$0] > visible.upperBound || starts[$0] == visible.upperBound && starts[$0] < totalExtent
-        }
+        // A sum of positions can miss the end of the content by a rounding step.
+        let upper = abs(totalExtent - visible.upperBound) < 0.01 ? totalExtent : visible.upperBound
+        let end = firstLine { starts[$0] > upper || starts[$0] == upper && starts[$0] < totalExtent }
         return first ..< max(first, end)
     }
 

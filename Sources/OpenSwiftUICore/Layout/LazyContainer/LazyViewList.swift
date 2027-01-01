@@ -116,7 +116,7 @@ private struct LazyViewListFilter<L: LazyLayout>: StatefulRule, AsyncAttribute {
     @Attribute var layout: L
     @Attribute var base: any ViewList
     /// The views made so far. They stay, so that they keep their state when they scroll away and come back.
-    var made: Set<ViewList.ID.Canonical> = []
+    var made: [ViewList.ID.Canonical] = []
 
     init(layout: Attribute<L>, base: Attribute<any ViewList>) {
         self._layout = layout
@@ -135,11 +135,10 @@ private struct LazyViewListFilter<L: LazyLayout>: StatefulRule, AsyncAttribute {
         }
         if isChanged || !hasValue {
             // Two ForEach with the same data have the same identities here; that only makes some views early.
-            let indices = made.isEmpty ? [] : list.allViewIDs.enumerated().filter { made.contains($0.element.canonicalID) }.map(\.offset)
-            state.listChanged(to: list, made: indices)
+            state.listChanged(to: list, ids: made.isEmpty ? [] : list.allViewIDs.map(\.canonicalID), made: made)
         }
         let lazy = LazyViewList(base: list, list: $base, indices: state.childrenToMake, inSight: state.inSight)
-        made = Set(lazy.viewIdentities)
+        made = lazy.viewIdentities
         state.made = lazy.indices
         value = lazy
     }

@@ -467,7 +467,7 @@ struct LazyContainerTests {
                 marker(1000)
             }
         })
-        // The other rows have estimated places at first, so only the markers are looked at.
+        // Only the markers are looked at.
         func changes(of index: Int) -> [Bool] {
             record.events.filter { $0.index == index }.map(\.appears)
         }

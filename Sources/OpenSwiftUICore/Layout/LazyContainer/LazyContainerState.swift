@@ -43,6 +43,16 @@ package final class LazyContainerState {
         wanted = lastRequest.union(made ?? [])
     }
 
+    /// Takes over a list whose views have the identities `ids`. `old` are those of the views made before, in the order of
+    /// `made`. Views stay made, and in sight, when others come before them.
+    func listChanged<ID: Hashable>(to list: any ViewList, ids: [ID], made old: [ID]) {
+        let seen = Set(zip(made ?? [], old).filter { inSight.contains($0.0) }.map(\.1))
+        let kept = Set(old)
+        let indices = ids.indices.filter { kept.contains(ids[$0]) }
+        inSight = Set(indices.filter { seen.contains(ids[$0]) })
+        listChanged(to: list, made: indices)
+    }
+
     package func placed(lines: LazyLines, childrenPerLine: Int, isReversed: Bool) {
         self.lines = lines
         self.childrenPerLine = childrenPerLine
@@ -55,14 +65,18 @@ package final class LazyContainerState {
         guard made != nil else { return false }
         let visible = isReversed ? length - visible.upperBound ..< length - visible.lowerBound : visible
         let window = children(ofLines: lines.window(visible: visible))
+        // The first line tells the ideal size across.
+        let needed = window.union(children(ofLines: 0 ..< 1))
+        let isMissing = request(needed)
+        // Lines not made yet have estimated places, by which views that are never visible would be in sight. The layout
+        // that follows their making measures them, and comes here again.
+        guard needed.isSubset(of: made ?? []) else { return isMissing }
         let previous = inSight
         // A container that is out of sight as a whole leaves its children as they were, as on macOS.
         let seen = lines.linesInSight(visible)
         if !seen.isEmpty { inSight = children(ofLines: seen) }
-        // The first line tells the ideal size across.
-        let isMissing = request(window.union(children(ofLines: 0 ..< 1)))
         // Going away and coming back changes no size, so it must not ask for another layout.
-        if inSight != previous, !isMissing { requestUpdate?() }
+        if inSight != previous { requestUpdate?() }
         return isMissing
     }
 
