@@ -391,9 +391,9 @@ struct RepresentableHitTestingTests {
         }
     }
 
-    // The gesture gets a press exactly when something is drawn above the view there.
+    // The gesture gets a press exactly when something that hit tests is above the view there.
     @Test(.disabled(if: attributeGraphVendor == .oag), .tags(.aigc))
-    func onlyWhatIsDrawnAboveThePlatformViewTakesThePressFromIt() throws {
+    func onlyWhatIsAboveThePlatformViewTakesThePressFromIt() throws {
         try Semantics.v5.test {
             @MainActor func taps(_ content: (AnyView) -> some View) throws -> Int {
                 try tapsFromTwoClicks(on: content(AnyView(HitTestCountingRepresentable(events: ViewEvents()))))
@@ -404,6 +404,8 @@ struct RepresentableHitTestingTests {
             #expect(try taps { view in ZStack { view; Color.blue.zIndex(-1) } } == 0)
             #expect(try taps { view in view.background(Color.blue) } == 0)
             #expect(try taps { view in view.overlay(Color.blue.frame(width: 20, height: 20)) } == 2)
+            #expect(try taps { view in view.overlay(Color.blue.allowsHitTesting(false)) } == 0)
+            #expect(try taps { view in view.overlay(RoundedRectangle(cornerRadius: 6).stroke(Color.gray)) } == 0)
             // Beside the click.
             #expect(try taps { view in view.overlay(Color.blue.frame(width: 10, height: 10).offset(x: -30)) } == 0)
             // Both in groups of their own.
@@ -428,14 +430,19 @@ struct RepresentableHitTestingTests {
                 }
                 try check(ZStack { field; clear }, fires: 2)
                 try check(field.overlay(clear), fires: 2)
+                // The view of the outer tree is the scroll view.
+                try check(ZStack { ScrollView { field.frame(width: 80, height: 40) }; clear }, fires: 2)
                 try check(ZStack { ZStack { field }.background(Color.blue); HStack { clear } }, fires: 2)
                 try check(ZStack { clear; field }, fires: 0)
+                try check(ZStack { field.zIndex(1); clear }, fires: 0)
                 try check(field.background(clear), fires: 0)
                 try check(field.overlay(clear.frame(width: 10, height: 10).offset(x: -30)), fires: 0)
                 try check(field.overlay(clear.hidden()), fires: 0)
                 try check(field.overlay(clear.allowsHitTesting(false)), fires: 0)
-                // Cards in cards, each around the view.
+                // A card around the view: what is hit is its background, behind the view,
+                // or its content shape, which contains the view.
                 try check(field.background(Color.blue).onTapGesture { area.count += 1 }, fires: 0)
+                try check(field.padding(10).contentShape(Rectangle()).onTapGesture { area.count += 1 }, fires: 0)
             }
         }
     }

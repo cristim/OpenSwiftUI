@@ -132,11 +132,9 @@ class AppKitGestureRecognizer: NSGestureRecognizer {
             guard let view else { return (hit, false) }
             let location = view.superview?.convert(event.locationInWindow, from: nil) ?? event.locationInWindow
             guard let target = view.hitTest(location), target.handlesMouse(upTo: view) else { return (hit, false) }
-            // Drawn views are transparent to AppKit, so what is above the one found has to be looked for.
-            // What is hit can be above it without drawing anything.
-            let isBelow = target.isCovered(at: event.locationInWindow, below: view)
-                || hit?.isAbove(target, in: view) == true
-            return (hit, !isBelow)
+            // Drawn views are transparent to AppKit, and a tap area draws nothing, so the
+            // responders say whether what is hit is above the view found.
+            return (hit, hit?.isAbove(target, in: view) != true)
         }
     }
 

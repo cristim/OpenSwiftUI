@@ -637,8 +637,8 @@ struct ViewLeafView<Content>: PrimitiveView, UnaryView where Content: PlatformVi
             )
         }
         #if os(macOS)
-        // Before unified hit testing, AppKit hit tests walk the responders, so a
-        // new one would change what they find.
+        // Before unified hit testing, AppKit hit tests walk the responders, so the
+        // one added for the view then contains no point: it only marks its place.
         if inputs.preferences.requiresViewResponders, UnifiedHitTestingFeature.isEnabled {
             outputs.preferences.viewResponders = Attribute(
                 PlatformViewResponderFilter(
@@ -650,7 +650,6 @@ struct ViewLeafView<Content>: PrimitiveView, UnaryView where Content: PlatformVi
                 )
             )
         } else if inputs.preferences.requiresViewResponders {
-            // This one contains no point, so hit tests find what they did without it.
             outputs.preferences.viewResponders = Attribute(
                 PlatformViewPlaceFilter(view: view.value, responder: ViewResponder())
             )

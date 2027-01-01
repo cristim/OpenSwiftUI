@@ -198,34 +198,6 @@ class _NSGraphicsView: NSView, RecursiveIgnoreHitTestCustomizing, AcceptsFirstMo
     }
 }
 
-// MARK: - Drawing order
-
-extension NSView {
-    /// Whether something SwiftUI draws above this view, below `ancestor`, is at the point in window coordinates.
-    func isCovered(at point: CGPoint, below ancestor: NSView) -> Bool {
-        var view = self
-        // The renderer keeps the subviews in drawing order.
-        while view !== ancestor, let superview = view.superview {
-            if superview.subviews.drop(while: { $0 !== view }).dropFirst().contains(where: { $0.draws(at: point) }) {
-                return true
-            }
-            view = superview
-        }
-        return false
-    }
-
-    private func draws(at point: CGPoint) -> Bool {
-        guard !isHidden, alphaValue >= ViewResponder.minOpacityForHitTest else { return false }
-        let isInside = bounds.contains(convert(point, from: nil))
-        // What is scrolled or clipped away draws nothing there.
-        guard isInside || !(clipsToBounds || self is NSClipView) else { return false }
-        guard subviews.isEmpty else { return subviews.contains { $0.draws(at: point) } }
-        // An empty group draws nothing.
-        guard self is PlatformGraphicsView && !(self is PlatformInheritedView) || self is any PlatformDrawable else { return false }
-        return isInside
-    }
-}
-
 // MARK: - _NSInheritedView
 
 typealias PlatformInheritedView = _NSInheritedView
