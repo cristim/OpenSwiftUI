@@ -1053,12 +1053,16 @@ extension ResolvedStyledText {
         #if OPENSWIFTUI_DARLING
         let storage = layoutProperties.lineHeight.map { storage?.withLineHeight($0) } ?? storage
         #endif
-        let layoutManagerFeatures: Text.ResolvedProperties.Features = [
+        var layoutManagerFeatures: Text.ResolvedProperties.Features = [
             .customRenderer,
             .useTextLayoutManager,
             .produceTextLayout,
             .checkInterpolationStrategy,
         ]
+        #if OPENSWIFTUI_DARLING
+        // TextLayoutManager is still empty. StringDrawing lays out and draws updating dates and timers.
+        layoutManagerFeatures.remove(.checkInterpolationStrategy)
+        #endif
         let requiresTextLayoutManager =
             layoutProperties.writingMode != .horizontalTopToBottom ||
             !features.intersection(layoutManagerFeatures).isEmpty ||
