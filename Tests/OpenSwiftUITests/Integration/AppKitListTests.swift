@@ -118,6 +118,70 @@ func hostedClickReplacesARequiredSelection() throws {
     }
 }
 
+private struct Item: Identifiable {
+    let id: Int
+}
+
+@Test(.disabled(if: attributeGraphVendor == .oag), .tags(.aigc))
+@MainActor
+@available(macOS 13.0, *)
+func hostedDataRowsKeepARequiredSelection() throws {
+    try Semantics.v6.test {
+        let selected = Selected()
+        selected.value = 10
+        let binding = Binding<Int>(get: { selected.value ?? -1 }, set: { selected.value = $0 })
+        let list = List((10..<13).map(Item.init), selection: binding) { _ in
+            Color.clear.frame(height: 22)
+        }
+        try withList(list) { window, _, viewport in
+            try click(CGPoint(x: 70, y: 75), in: viewport, window: window)
+            #expect(selected.value == 12)
+            try click(CGPoint(x: 70, y: 45), in: viewport, window: window, modifiers: .command)
+            #expect(selected.value == 11)
+            try click(CGPoint(x: 70, y: 45), in: viewport, window: window, modifiers: .command)
+            #expect(selected.value == 11)
+            // Below the last row.
+            try click(CGPoint(x: 70, y: 105), in: viewport, window: window)
+            #expect(selected.value == 11)
+        }
+    }
+}
+
+@Test(.disabled(if: attributeGraphVendor == .oag), .tags(.aigc))
+@MainActor
+func hostedDataRowsSelectOneOrNone() throws {
+    try Semantics.v6.test {
+        let selected = Selected()
+        let binding = Binding<Int?>(get: { selected.value }, set: { selected.value = $0 })
+        let list = List((10..<13).map(Item.init), selection: binding) { _ in
+            Color.clear.frame(height: 22)
+        }
+        try withList(list) { window, _, viewport in
+            try click(CGPoint(x: 70, y: 75), in: viewport, window: window)
+            #expect(selected.value == 12)
+            try click(CGPoint(x: 70, y: 75), in: viewport, window: window, modifiers: .command)
+            #expect(selected.value == nil)
+        }
+    }
+}
+
+@Test(.disabled(if: attributeGraphVendor == .oag), .tags(.aigc))
+@MainActor
+func hostedDataRowsSelectSeveral() throws {
+    try Semantics.v6.test {
+        var selected: Set<Int> = []
+        let binding = Binding<Set<Int>>(get: { selected }, set: { selected = $0 })
+        let list = List((10..<13).map(Item.init), selection: binding) { _ in
+            Color.clear.frame(height: 22)
+        }
+        try withList(list) { window, _, viewport in
+            try click(CGPoint(x: 70, y: 45), in: viewport, window: window)
+            try click(CGPoint(x: 70, y: 75), in: viewport, window: window, modifiers: .command)
+            #expect(selected == [11, 12])
+        }
+    }
+}
+
 @MainActor
 private func bitmap(of view: NSView) throws -> NSBitmapImageRep {
     let image = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
