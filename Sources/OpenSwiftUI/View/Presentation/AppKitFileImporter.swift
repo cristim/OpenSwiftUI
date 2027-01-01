@@ -61,7 +61,7 @@ struct FileImportRequest {
 }
 
 @available(OpenSwiftUI_v2_0, *)
-private struct FileImporterHost: NSViewRepresentable {
+private struct FileImporterHost: NSViewRepresentable, NonDrawingPlatformView {
     var request: FileImportRequest
 
     func makeNSView(context: Context) -> FileImporterAnchorView {

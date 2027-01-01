@@ -466,14 +466,10 @@ extension DisplayList.ViewUpdater.Platform {
                     viewInfo = _makeItemView(item: item, state: state)
                 }
                 let oldView = viewInfo.view
-                #if canImport(QuartzCore)
-                // The factory would put the platform view back in place of the placeholder.
-                if !(oldView is UnshownPlatformViewLayer) {
+                // On a CAHostingLayer the view is a placeholder, which the factory would replace with the platform view.
+                if viewSystem != .caLayer {
                     factory.updatePlatformView(&viewInfo.view)
                 }
-                #else
-                factory.updatePlatformView(&viewInfo.view)
-                #endif
                 let newView = viewInfo.view
                 if oldView !== newView {
                     definition.makePlatformView(view: newView, kind: .platformView)
@@ -1242,7 +1238,7 @@ extension DisplayList.ViewUpdater.Platform {
                 var view = factory.makePlatformView() ?? missingPlatformView()
                 #if canImport(QuartzCore)
                 if viewSystem == .caLayer, !(view is CALayer) {
-                    view = UnshownPlatformViewLayer(viewType: factory.viewType)
+                    view = unshownPlatformView(viewType: factory.viewType)
                 }
                 #endif
                 definition.makePlatformView(view: view, kind: .platformView)
@@ -1334,6 +1330,22 @@ extension DisplayList.ViewUpdater.Platform {
         _ = drawable.update(content: content, required: false)
         return view
     }
+
+    #if canImport(QuartzCore)
+    // Stands where a platform view would be: a CAHostingLayer has no view to host it in.
+    private func unshownPlatformView(viewType: any Any.Type) -> CALayer {
+        let layer = CALayer()
+        guard !(viewType is any NonDrawingPlatformView.Type) else { return layer }
+        // An outline and a light fill, so that the missing control is not taken for finished content.
+        layer.backgroundColor = Color.Resolved(red: 0.5, green: 0.5, blue: 0.5, opacity: 0.25).cgColor
+        layer.borderColor = Color.Resolved(red: 0.5, green: 0.5, blue: 0.5, opacity: 1).cgColor
+        layer.borderWidth = 1
+        if reportedPlatformViewTypes.insert(ObjectIdentifier(viewType)).inserted {
+            Log.externalWarning("CAHostingLayer cannot show platform views: \(viewType) is drawn as a box.")
+        }
+        return layer
+    }
+    #endif
 
     private func updateShapeView(
         _ viewInfo: inout DisplayList.ViewUpdater.ViewInfo,
@@ -2131,3 +2143,6 @@ extension GraphicsFilter {
         return false
     }
 }
+
+// Only touched while rendering, which holds the Update lock.
+private nonisolated(unsafe) var reportedPlatformViewTypes: Set<ObjectIdentifier> = []

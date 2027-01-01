@@ -2,16 +2,19 @@
 //  CAHostingLayerPlatformViewTests.swift
 //  OpenSwiftUITests
 
-#if canImport(QuartzCore)
+#if os(macOS)
 import CoreGraphics
+import OpenSwiftUI
 @_spi(ForUIKitOnly)
 @_spi(ForAppKitOnly)
 import OpenSwiftUICore
-import OpenSwiftUI
+import OpenSwiftUITestsSupport
 import QuartzCore
 import Testing
+import UniformTypeIdentifiers
 
 @MainActor
+@Suite(.tags(.aigc))
 struct CAHostingLayerPlatformViewTests {
     /// A CAHostingLayer has no platform view host: it draws an outlined box where the control would be.
     @Test
@@ -27,6 +30,18 @@ struct CAHostingLayerPlatformViewTests {
         let second = drawnPixels(of: layer)
         #expect(second > 500)
         #expect(second < first)
+    }
+
+    /// The platform views behind modifiers draw nothing of their own, so they get no box.
+    @Test
+    func helperPlatformViewsDrawNothing() {
+        let root = Color.clear
+            .sheet(isPresented: .constant(false)) { EmptyView() }
+            .onDrop(of: [UTType.plainText], isTargeted: nil) { _ in false }
+        let layer = CAHostingLayer(rootView: root)
+        layer.frame = CGRect(x: 0, y: 0, width: 200, height: 100)
+        layer._renderForTest(interval: 0)
+        #expect(drawnPixels(of: layer) == 0)
     }
 
     private func slider(value: Double, width: CGFloat) -> AnyView {

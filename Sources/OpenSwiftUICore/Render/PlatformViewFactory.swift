@@ -9,6 +9,11 @@
 package import Foundation
 package import OpenQuartzCoreShims
 
+// MARK: - NonDrawingPlatformView
+
+// A representable of this library that only serves a modifier and draws nothing of its own.
+package protocol NonDrawingPlatformView {}
+
 // MARK: - AnyViewFactory
 
 package protocol AnyViewFactory {

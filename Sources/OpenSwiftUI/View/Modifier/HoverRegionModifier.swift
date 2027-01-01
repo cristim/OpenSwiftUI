@@ -72,7 +72,7 @@ private struct HoverTrackingModifier: ViewModifier {
 }
 
 @available(OpenSwiftUI_v1_0, *)
-private struct HoverTracker: NSViewRepresentable {
+private struct HoverTracker: NSViewRepresentable, NonDrawingPlatformView {
     let callback: (Bool) -> Void
 
     func makeNSView(context: Context) -> TrackingView {

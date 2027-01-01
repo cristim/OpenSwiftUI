@@ -40,7 +40,7 @@ extension View {
 }
 
 @available(OpenSwiftUI_v5_0, *)
-private struct ContinuousHoverHost: NSViewRepresentable {
+private struct ContinuousHoverHost: NSViewRepresentable, NonDrawingPlatformView {
     var space: CoordinateSpace
     var action: (HoverPhase) -> Void
 

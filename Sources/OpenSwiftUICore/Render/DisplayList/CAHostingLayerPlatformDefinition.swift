@@ -84,26 +84,6 @@ final class CAHostingLayerPlatformDefinition: PlatformViewDefinition, @unchecked
     }
 }
 
-// MARK: - UnshownPlatformViewLayer
-
-// Stands where a platform view would be: a CAHostingLayer has no view to host it in.
-final class UnshownPlatformViewLayer: CALayer {
-    // Only touched while rendering, which holds the Update lock.
-    private nonisolated(unsafe) static var reportedTypes: Set<ObjectIdentifier> = []
-
-    convenience init(viewType: any Any.Type) {
-        self.init()
-        // An outline and a light fill, so that the missing control is not taken for finished content.
-        backgroundColor = Color.Resolved(red: 0.5, green: 0.5, blue: 0.5, opacity: 0.25).cgColor
-        borderColor = Color.Resolved(red: 0.5, green: 0.5, blue: 0.5, opacity: 1).cgColor
-        borderWidth = 1
-        allowsHitTesting = false
-        if Self.reportedTypes.insert(ObjectIdentifier(viewType)).inserted {
-            Log.externalWarning("\(viewType) is not shown: CAHostingLayer cannot host platform views.")
-        }
-    }
-}
-
 // MARK: - CAPlatformLayerDelegate
 
 final class CAPlatformLayerDelegate: NSObject, CALayerDelegate {

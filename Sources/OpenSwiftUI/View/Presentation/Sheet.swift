@@ -116,7 +116,7 @@ private struct SheetRoot<Content: View>: View {
 }
 
 @available(OpenSwiftUI_v1_0, *)
-nonisolated private struct SheetHost<Content: View>: NSViewRepresentable {
+nonisolated private struct SheetHost<Content: View>: NSViewRepresentable, NonDrawingPlatformView {
     var isPresented: Binding<Bool>
     var onDismiss: (() -> Void)?
     var content: () -> Content
