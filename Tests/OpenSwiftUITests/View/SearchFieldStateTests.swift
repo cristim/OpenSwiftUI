@@ -18,6 +18,9 @@ struct SearchFieldStateTests {
     private final class Search {
         var text = ""
         var isSearching = false
+        var passesIsPresented = false
+        var isPresented = false
+        var presentationWrites: [Bool] = []
         var isFocused = false
         var dismiss: DismissSearchAction?
         var setFocused: ((Bool) -> Void)?
@@ -42,9 +45,20 @@ struct SearchFieldStateTests {
         var body: some View {
             search.isFocused = isFocused
             search.setFocused = { isFocused = $0 }
-            return Reader(search: search)
-                .searchable(text: Binding(get: { search.text }, set: { search.text = $0 }))
-                .searchFocused($isFocused)
+            return searchable.searchFocused($isFocused)
+        }
+
+        @ViewBuilder
+        private var searchable: some View {
+            let text = Binding(get: { search.text }, set: { search.text = $0 })
+            if search.passesIsPresented {
+                Reader(search: search).searchable(text: text, isPresented: Binding(get: { search.isPresented }, set: {
+                    search.isPresented = $0
+                    search.presentationWrites.append($0)
+                }))
+            } else {
+                Reader(search: search).searchable(text: text)
+            }
         }
     }
 
@@ -94,6 +108,7 @@ struct SearchFieldStateTests {
 
     /// The searchable view and its field, each in a window: `refresh` hands the field the latest toolbar item.
     private func withSearchField(
+        passesIsPresented: Bool = false,
         _ body: (Search, NSSearchField, NSWindow, () throws -> Void) throws -> Void
     ) throws {
         func makeWindow(_ view: NSView) -> NSWindow {
@@ -110,6 +125,7 @@ struct SearchFieldStateTests {
         }
 
         let search = Search()
+        search.passesIsPresented = passesIsPresented
         let host = NSHostingView(rootView: Root(search: search))
         let hostWindow = makeWindow(host)
         defer { hostWindow.contentView = nil }
@@ -183,6 +199,92 @@ struct SearchFieldStateTests {
             window.makeFirstResponder(nil)
             try refresh()
             #expect(search.isFocused == false)
+            #expect(search.isSearching == false)
+        }
+    }
+
+    // As on macOS 26.7.3.
+    @Test
+    func leavingTheEmptyFieldEndsTheSearch() throws {
+        try withSearchField { search, field, window, refresh in
+            window.makeFirstResponder(field)
+            try refresh()
+            #expect(search.isSearching)
+            window.makeFirstResponder(nil)
+            try refresh()
+            #expect(search.isSearching == false)
+        }
+    }
+
+    @Test
+    func leavingTheFieldWithTextKeepsTheSearch() throws {
+        try withSearchField { search, field, window, refresh in
+            window.makeFirstResponder(field)
+            type("ab", into: field)
+            try refresh()
+            window.makeFirstResponder(nil)
+            try refresh()
+            #expect(search.isSearching)
+            #expect(search.text == "ab")
+            #expect(field.stringValue == "ab")
+        }
+    }
+
+    @Test
+    func aFocusThatReturnsAtOnceKeepsTheSearch() throws {
+        try withSearchField(passesIsPresented: true) { search, field, window, refresh in
+            window.makeFirstResponder(field)
+            try refresh()
+            window.makeFirstResponder(nil)
+            window.makeFirstResponder(field)
+            try refresh()
+            #expect(search.presentationWrites == [true])
+        }
+    }
+
+    @Test
+    func leavingTheEmptyFieldWritesTheAppsBindingOnce() throws {
+        try withSearchField(passesIsPresented: true) { search, field, window, refresh in
+            window.makeFirstResponder(field)
+            try refresh()
+            window.makeFirstResponder(nil)
+            try refresh()
+            #expect(search.presentationWrites == [true, false])
+        }
+    }
+
+    // Not measured on macOS, where the field keeps its editor after Return; Darling's ends the editing.
+    @Test
+    func returnInTheEmptyFieldKeepsTheSearch() throws {
+        try withSearchField(passesIsPresented: true) { search, field, window, refresh in
+            window.makeFirstResponder(field)
+            try refresh()
+            let key = try #require(NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
+                context: nil, characters: "\r", charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36
+            ))
+            // Taken from the queue, so that it is the application's current event.
+            NSApplication.shared.postEvent(key, atStart: true)
+            window.sendEvent(try #require(NSApplication.shared.nextEvent(
+                matching: .keyDown, until: Date(timeIntervalSinceNow: 1), inMode: .default, dequeue: true
+            )))
+            try refresh()
+            #expect(search.presentationWrites == [true])
+        }
+    }
+
+    @Test
+    func aReplacedFieldKeepsTheSearch() throws {
+        try withSearchField(passesIsPresented: true) { search, field, window, refresh in
+            window.makeFirstResponder(field)
+            try refresh()
+            let itemHost = try #require(window.contentView as? NSHostingView<AnyView>)
+            // A new identity makes a new field in place of the old one.
+            itemHost.rootView = AnyView(itemHost.rootView.id(1))
+            itemHost.layoutSubtreeIfNeeded()
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.1))
+            #expect(field.window == nil)
+            #expect(search.presentationWrites == [true])
         }
     }
 }

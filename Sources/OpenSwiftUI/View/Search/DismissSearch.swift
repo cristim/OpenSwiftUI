@@ -78,8 +78,8 @@ nonisolated struct SearchStateModifier: ViewModifier {
         search.text = text
         search.isPresented = isPresented
         box.search = search
-        // Known deviation: after a Return or a move of the focus elsewhere with an empty field, and with the
-        // app's own changes of the text, this may differ from Apple's `isSearching`.
+        // Measured on macOS 26.7.3: focus starts a search, which goes on with text after the focus has left. Not
+        // measured: text set by the app without focus, and `isPresented` unset by the app while there is text.
         return content
             .environment(\.isSearching, isPresented.wrappedValue || !text.wrappedValue.isEmpty)
             .environment(\.dismissSearch, DismissSearchAction(search: search))

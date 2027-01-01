@@ -259,13 +259,24 @@ private struct AppKitSearchField: NSViewRepresentable {
 
         // Not the field's `resignFirstResponder`: its editor is the first responder while the user types.
         @objc func controlTextDidEndEditing(_ notification: Notification) {
-            (notification.object as? ActivatingSearchField)?.focus.reportFocus(false)
+            guard let field = notification.object as? ActivatingSearchField else { return }
+            field.focus.reportFocus(false)
+            // Leaving the empty field ends the search, measured on macOS 26.7.3; with text it goes on. macOS keeps
+            // the editor after Return, so Darling's end of editing then does not count (empty field: not measured).
+            guard !field.endedByReturn else { return }
+            // Later, as editing can end during a view graph update, and the focus can come back at once.
+            DispatchQueue.main.async { [weak self, weak field] in
+                guard let self, let field, field.window != nil, field.currentEditor() == nil,
+                      text.wrappedValue.isEmpty, isPresented?.wrappedValue == true
+                else { return }
+                isPresented?.wrappedValue = false
+            }
         }
 
         @objc func submit(_ field: NSSearchField) {
             if text.wrappedValue != field.stringValue { text.wrappedValue = field.stringValue }
             // The cancel button and Escape empty the field and send the action too, as Return
-            // in an empty field does.
+            // in an empty field does. Not measured on macOS: Return or Escape in an empty field, the magnifier click.
             guard !field.stringValue.isEmpty else {
                 let event = NSApplication.shared.currentEvent
                 let isReturn = event?.type == .keyDown && ["\r", "\u{3}"].contains(event?.charactersIgnoringModifiers)
@@ -302,6 +313,13 @@ private final class ActivatingSearchField: NSSearchField {
     }
     // One request for each change: a field that only moves to another window leaves the focus alone.
     private var focusChangePending = false
+    private(set) var endedByReturn = false
+
+    // Read from the editor's notification: Darling's control does not pass the movement on to the delegate.
+    override func textDidEndEditing(_ notification: Notification) {
+        endedByReturn = notification.userInfo?["NSTextMovement"] as? Int == NSTextMovement.return.rawValue
+        super.textDidEndEditing(notification)
+    }
 
     // Deferred, as changing the first responder during a view graph update is not safe.
     private func scheduleFocusUpdate() {
