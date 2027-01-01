@@ -13,8 +13,9 @@ import OpenSwiftUICore
 
 /// The commands that print the app's content, in the File menu.
 ///
-/// The items send `runPageLayout:` and `print:` up the responder chain and are
-/// disabled when nothing there answers.
+/// The items send `runPageLayout:` and `print:` up the responder chain. Print is
+/// disabled when nothing there answers; on Darling the application always
+/// answers Page Setup.
 // Apple's documentation does not list the type, hence SPI.
 // GUESS: the versions are those of SidebarCommands.
 @_spi(Private)
@@ -34,8 +35,8 @@ public struct PrintingCommands: Commands {
                 shortcut: KeyboardShortcut("p", modifiers: [.command, .shift]),
                 action: .send(Selector(("runPageLayout:")))
             )
-            // GUESS: `print:`, which views and windows answer. A document
-            // based app may expect `printDocument:`.
+            // GUESS: `print:`. The first responder answers it, so the focused
+            // view alone is printed; a document may expect `printDocument:`.
             StandardMenuItem(
                 title: "Print\u{2026}",
                 shortcut: KeyboardShortcut("p"),

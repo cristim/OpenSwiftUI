@@ -41,6 +41,15 @@ struct PrintingCommandsTests {
         return menu
     }
 
+    // Darling's headers declare the mask as an integer, Apple's as the option set.
+    private func modifiers(_ mask: NSEvent.ModifierFlags) -> NSEvent.ModifierFlags {
+        mask
+    }
+
+    private func modifiers(_ mask: some BinaryInteger) -> NSEvent.ModifierFlags {
+        NSEvent.ModifierFlags(rawValue: UInt(mask))
+    }
+
     @Test
     func theFileMenuHasPageSetupAndPrint() throws {
         let menu = try fileMenu(PrintingApp())
@@ -48,10 +57,7 @@ struct PrintingCommandsTests {
         #expect(items.map(\.title) == ["Page Setup\u{2026}", "Print\u{2026}"])
         #expect(items.map(\.action) == [Selector(("runPageLayout:")), Selector(("print:"))])
         #expect(items.map(\.keyEquivalent) == ["p", "p"])
-        // Darling declares the mask as an unsigned integer.
-        #if !OPENSWIFTUI_DARLING
-        #expect(items.map(\.keyEquivalentModifierMask) == [[.command, .shift], .command])
-        #endif
+        #expect(items.map { modifiers($0.keyEquivalentModifierMask) } == [[.command, .shift], .command])
         #expect(items.allSatisfy { $0.target == nil })
     }
 
