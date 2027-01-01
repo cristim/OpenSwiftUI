@@ -690,6 +690,9 @@ private struct PlatformViewResponderFilter<Content>: StatefulRule where Content:
 
 // MARK: - ViewLeafView + PlatformViewFactory
 
+// The factory's viewType is ViewLeafView, so the marker of a representable has to pass through it.
+extension ViewLeafView: NonDrawingPlatformView where Content: NonDrawingPlatformView {}
+
 extension ViewLeafView: PlatformViewFactory {
     func makePlatformView() -> AnyObject? {
         platformView
