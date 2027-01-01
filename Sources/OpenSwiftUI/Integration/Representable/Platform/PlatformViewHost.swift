@@ -420,6 +420,17 @@ where Content: PlatformViewRepresentable {
     // that would never end.
     override func _intrinsicContentSizeInvalidated(forChildView view: Any) {
         super._intrinsicContentSizeInvalidated(forChildView: view)
+        invalidateLayoutTraits()
+    }
+
+    // The view of a view controller comes in only when this view gets a superview, and by then it may have been measured
+    // without it.
+    override func _layoutMetricsInvalidatedForHostedView() {
+        super._layoutMetricsInvalidatedForHostedView()
+        invalidateLayoutTraits()
+    }
+
+    private func invalidateLayoutTraits() {
         cachedLayoutTraits = nil
         guard let layoutInvalidator, !inLayoutSizeThatFits, !invalidationPending else { return }
         invalidationPending = true
