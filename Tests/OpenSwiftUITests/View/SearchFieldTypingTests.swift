@@ -90,6 +90,23 @@ struct SearchFieldTypingTests {
         }
     }
 
+    // The toolbar takes the field's editor away while it moves the field.
+    @Test
+    func anOlderTextDuringAToolbarMoveKeepsTheTypedLetters() throws {
+        try withFocusedSearchField { text, field, type, refresh in
+            type("L")
+            type("i")
+            let restore = try #require(field as? ToolbarFocusKeeping).keepFocusThroughNewToolbar()
+            field.window?.makeFirstResponder(nil)
+            text.pending = "L"
+            try refresh()
+            restore()
+            #expect(field.stringValue == "Li")
+            type("b")
+            #expect(text.current == "Lib")
+        }
+    }
+
     private func withFocusedSearchField(
         _ body: (LaggingText, NSSearchField, (String) -> Void, () throws -> Void) throws -> Void
     ) throws {

@@ -220,7 +220,8 @@ private struct AppKitSearchField: NSViewRepresentable {
         context.coordinator.onSubmit = onSubmit
         let placeholder = prompt?.resolveString(in: context.environment) ?? ""
         if view.placeholderString != placeholder { view.placeholderString = placeholder }
-        if view.currentEditor() == nil {
+        // A field that a toolbar moves has no editor either, yet keeps what was typed.
+        if view.currentEditor() == nil, !view.movesToNewToolbar {
             if view.stringValue != text { view.stringValue = text }
         } else {
             // While the user types, `text` can be older than the field, as the toolbar is refreshed
@@ -358,7 +359,13 @@ private final class ActivatingSearchField: NSSearchField {
             }
             // Focus selects the whole text, which the next letter would replace.
             if let editor = currentEditor() {
-                if let selection { editor.selectedRange = selection }
+                if let selection {
+                    // The app may have shortened the text during the move.
+                    let length = editor.string.utf16.count
+                    let location = min(selection.location, length)
+                    let selected = min(selection.length, length - location)
+                    editor.selectedRange = NSRange(location: location, length: selected)
+                }
             } else {
                 focus.reportFocus(false)
                 onLeftDuringMove?()

@@ -24,6 +24,8 @@ struct SearchFieldStateTests {
         var textWhenUnpresented: String?
         var focusStates: [Bool] = []
         var movedFocus = false
+        var setText: ((String) -> Void)?
+        var shortenedText = false
         var isFocused = false
         var dismiss: DismissSearchAction?
         var setFocused: ((Bool) -> Void)?
@@ -135,6 +137,7 @@ struct SearchFieldStateTests {
 
         var body: some View {
             if search.focusStates.last != isFocused { search.focusStates.append(isFocused) }
+            search.setText = { text = $0 }
             let presented = Binding(get: { isPresented }, set: {
                 isPresented = $0
                 search.presentationWrites.append($0)
@@ -225,6 +228,34 @@ struct SearchFieldStateTests {
             #expect(window.toolbar?.items.count == 3)
             #expect(field.currentEditor() != nil)
             #expect(search.focusStates == [false, true])
+        }
+    }
+
+    @Test
+    func aTextShortenedDuringANewToolbarKeepsTheCaretInside() throws {
+        try withToolbarSearchField { search, field, window, _, showExtraItem, wait in
+            window.makeFirstResponder(field)
+            wait()
+            type("abc", into: field)
+            wait()
+            // Posted while the new toolbar is filled: after the field was moved, before it gets the focus back.
+            let observer = NotificationCenter.default.addObserver(
+                forName: NSToolbar.willAddItemNotification, object: nil, queue: nil
+            ) { _ in
+                MainActor.assumeIsolated {
+                    guard !search.shortenedText else { return }
+                    search.shortenedText = true
+                    search.setText?("a")
+                    field.stringValue = "a"
+                }
+            }
+            defer { NotificationCenter.default.removeObserver(observer) }
+            showExtraItem()
+            wait()
+            #expect(search.shortenedText)
+            #expect(field.stringValue == "a")
+            #expect(field.currentEditor()?.selectedRange.location == 1)
+            #expect(field.currentEditor()?.selectedRange.length == 0)
         }
     }
 
