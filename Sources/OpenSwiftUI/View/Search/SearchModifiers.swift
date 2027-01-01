@@ -308,6 +308,18 @@ private final class ActivatingSearchField: NSSearchField {
     }
 }
 
+private extension NSSearchField {
+    /// Writes `value` unless an input method is composing, keeping the caret's distance from the end.
+    func showWhileEditing(_ value: String) {
+        guard stringValue != value, (currentEditor() as? NSTextView)?.hasMarkedText() != true else { return }
+        // Read as NSText, whose selectedRange is a property in Darling's headers too.
+        let fromEnd = currentEditor().map { $0.string.utf16.count - $0.selectedRange.location - $0.selectedRange.length }
+        stringValue = value
+        guard let fromEnd, let editor = currentEditor() else { return }
+        editor.selectedRange = NSRange(location: max(0, value.utf16.count - fromEnd), length: 0)
+    }
+}
+
 #if !OPENSWIFTUI_DARLING
 extension AppKitSearchField.Coordinator: NSSearchFieldDelegate {}
 #endif
