@@ -379,7 +379,12 @@ private struct ChoicePicker<Selection: Hashable>: View {
     private func labeledChoices<Content: View>(@ViewBuilder content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             if labelsVisibility != .hidden {
-                label
+                if presentation == .segmented {
+                    // As on macOS, a toolbar never shows this label.
+                    StaticIf(in: ToolbarStyleContext(), then: { EmptyView() }, else: { label })
+                } else {
+                    label
+                }
             }
             content()
                 .opacity(isEnabled ? 1 : 0.5)
