@@ -8,16 +8,36 @@ public import OpenSwiftUICore
 /// A round button with a question mark that opens help.
 @available(OpenSwiftUI_v5_0, *)
 public nonisolated struct HelpLink: View {
-    private let destination: URL
+    private enum Target {
+        case url(URL)
+        case anchor(String)
+    }
+
+    private let target: Target
 
     /// Creates a help button that opens a URL through the `openURL` environment action.
     public init(destination: URL) {
-        self.destination = destination
+        target = .url(destination)
+    }
+
+    /// Creates a help button that opens an anchor in the main bundle's help book.
+    ///
+    /// The book is the `CFBundleHelpBookName` of the bundle. Darling's `NSHelpManager` does not
+    /// open help yet, so a click only logs there.
+    public init(anchor: String) {
+        target = .anchor(anchor)
     }
 
     @MainActor
     public var body: some View {
-        AppKitHelpButton(destination: destination)
+        switch target {
+        case let .url(destination): AppKitHelpButton(destination: destination)
+        case let .anchor(anchor): Self.anchorButton(anchor, bundle: .main)
+        }
+    }
+
+    static func anchorButton(_ anchor: String, bundle: Bundle) -> PlatformHelpButton {
+        PlatformHelpButton(anchor: anchor, book: bundle.object(forInfoDictionaryKey: "CFBundleHelpBookName") as? String)
     }
 }
 

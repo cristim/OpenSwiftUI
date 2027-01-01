@@ -31,8 +31,9 @@ public struct HelpButton: View {
 
 struct PlatformHelpButton: NSViewRepresentable {
     var anchor: String
-    var book: String
-    var open: (_ anchor: String, _ book: String) -> Void = { anchor, book in
+    // nil searches every help book.
+    var book: String?
+    var open: (_ anchor: String, _ book: String?) -> Void = { anchor, book in
         NSHelpManager.shared.openHelpAnchor(anchor, inBook: book)
     }
 
