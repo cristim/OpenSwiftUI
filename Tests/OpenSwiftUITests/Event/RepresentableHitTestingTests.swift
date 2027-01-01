@@ -203,6 +203,103 @@ private struct HitTestCard<Content: View>: View {
     }
 }
 
+private final class ViewEvents {
+    var downs = 0
+    var ups = 0
+    var actions = 0
+}
+
+/// Counts what it gets, and passes it on if `passesOn`.
+private final class HitTestCountingView: NSView {
+    var events = ViewEvents()
+    var passesOn = false
+
+    override func mouseDown(with event: NSEvent) {
+        events.downs += 1
+        if passesOn { super.mouseDown(with: event) }
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        events.ups += 1
+        if passesOn { super.mouseUp(with: event) }
+    }
+}
+
+private struct HitTestCountingRepresentable: NSViewRepresentable {
+    let events: ViewEvents
+    var passesOn = false
+
+    func makeNSView(context: Context) -> HitTestCountingView {
+        let view = HitTestCountingView()
+        view.events = events
+        view.passesOn = passesOn
+        return view
+    }
+
+    func updateNSView(_ nsView: HitTestCountingView, context: Context) {}
+}
+
+private struct HitTestCountingButtonRepresentable: NSViewRepresentable {
+    let events: ViewEvents
+
+    final class Coordinator: NSObject {
+        var events: ViewEvents?
+
+        @MainActor @objc func press(_ sender: Any?) { events?.actions += 1 }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeNSView(context: Context) -> NSButton {
+        context.coordinator.events = events
+        return NSButton(title: "Go", target: context.coordinator, action: #selector(Coordinator.press(_:)))
+    }
+
+    func updateNSView(_ nsView: NSButton, context: Context) {}
+}
+
+private struct HitTestDisabledButtonRepresentable: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSButton { NSButton(title: "Go", target: nil, action: nil) }
+    func updateNSView(_ nsView: NSButton, context: Context) { nsView.isEnabled = false }
+}
+
+private struct HitTestLabelRepresentable: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSTextField { NSTextField(labelWithString: "Go") }
+    func updateNSView(_ nsView: NSTextField, context: Context) {}
+}
+
+@MainActor
+private func firstSubview<T: NSView>(_ type: T.Type, in view: NSView) -> T? {
+    view as? T ?? view.subviews.lazy.compactMap { firstSubview(type, in: $0) }.first
+}
+
+/// The number of taps a gesture on a card around `view`, or on the card's parent, gets from two clicks in the
+/// middle of the view. A view with its own tracking loop takes the release from the queue.
+@MainActor
+private func tapsFromTwoClicks(on view: some View, onParent: Bool = false, tracks: Bool = false) throws -> Int {
+    let taps = TapCounter()
+    // Drawn, so that there is a responder without unified hit testing.
+    let card = view.frame(width: 80, height: 40).background(Color.red)
+    let content = HStack(spacing: 0) {
+        if onParent {
+            HStack(spacing: 0) { card }.onTapGesture { taps.count += 1 }
+        } else {
+            card.onTapGesture { taps.count += 1 }
+        }
+    }
+    try withHitTestHost(content) { window, host in
+        for _ in 0 ..< 2 {
+            let point = CGPoint(x: 40, y: 20)
+            if tracks {
+                try sendLostClick(to: host, in: window, at: point)
+            } else {
+                try sendClick(to: host, in: window, at: point)
+            }
+        }
+    }
+    return taps.count
+}
+
 @MainActor
 struct RepresentableHitTestingTests {
     @Test(.disabled(if: attributeGraphVendor == .oag), .tags(.aigc))
@@ -258,6 +355,178 @@ struct RepresentableHitTestingTests {
                     #expect(first.count == 1)
                 }
             }
+        }
+    }
+
+    @Test(.disabled(if: attributeGraphVendor == .oag), .tags(.aigc))
+    func platformViewGetsThePressBeforeTheGestures() throws {
+        for semantics in [Semantics.v5, Semantics.v6] {
+            try semantics.test {
+                for onParent in [false, true] {
+                    let button = ViewEvents()
+                    let buttonTaps = try tapsFromTwoClicks(
+                        on: HitTestCountingButtonRepresentable(events: button), onParent: onParent, tracks: true
+                    )
+                    #expect(buttonTaps == 0)
+                    #expect(button.actions == 2)
+
+                    let keeping = ViewEvents()
+                    let kept = try tapsFromTwoClicks(on: HitTestCountingRepresentable(events: keeping), onParent: onParent)
+                    #expect(kept == 0)
+                    #expect(keeping.downs == 2)
+
+                    // The gesture takes the press that is passed on, and the release with it.
+                    let passing = ViewEvents()
+                    let passed = try tapsFromTwoClicks(
+                        on: HitTestCountingRepresentable(events: passing, passesOn: true), onParent: onParent
+                    )
+                    #expect(passed == 2)
+                    #expect(passing.downs == 2)
+                    #expect(passing.ups == 0)
+
+                    #expect(try tapsFromTwoClicks(on: HitTestPlainRepresentable(), onParent: onParent) == 2)
+                    #expect(try tapsFromTwoClicks(on: HitTestLabelRepresentable(), onParent: onParent) == 2)
+                }
+            }
+        }
+    }
+
+    // The gesture gets a press exactly when something is drawn above the view there.
+    @Test(.disabled(if: attributeGraphVendor == .oag), .tags(.aigc))
+    func onlyWhatIsDrawnAboveThePlatformViewTakesThePressFromIt() throws {
+        try Semantics.v5.test {
+            @MainActor func taps(_ content: (AnyView) -> some View) throws -> Int {
+                try tapsFromTwoClicks(on: content(AnyView(HitTestCountingRepresentable(events: ViewEvents()))))
+            }
+            #expect(try taps { view in ZStack { Color.blue; view } } == 0)
+            #expect(try taps { view in ZStack { view; Color.blue } } == 2)
+            #expect(try taps { view in ZStack { view.zIndex(1); Color.blue } } == 0)
+            #expect(try taps { view in ZStack { view; Color.blue.zIndex(-1) } } == 0)
+            #expect(try taps { view in view.background(Color.blue) } == 0)
+            #expect(try taps { view in view.overlay(Color.blue.frame(width: 20, height: 20)) } == 2)
+            // Beside the click.
+            #expect(try taps { view in view.overlay(Color.blue.frame(width: 10, height: 10).offset(x: -30)) } == 0)
+            // Both in groups of their own.
+            #expect(try taps { view in ZStack { ZStack { view }.opacity(0.9); HStack { Color.blue }.opacity(0.9) } } == 2)
+        }
+    }
+
+    @Test(.disabled(if: attributeGraphVendor == .oag), .tags(.aigc))
+    func buttonOverAPlatformViewKeepsItsClick() throws {
+        for semantics in [Semantics.v5, Semantics.v6] {
+            try semantics.test {
+                let taps = TapCounter()
+                let presses = TapCounter()
+                let content = HitTestCountingRepresentable(events: ViewEvents())
+                    .frame(width: 80, height: 40)
+                    .overlay(
+                        Button { presses.count += 1 } label: { Color.blue.frame(width: 20, height: 20) }
+                            .buttonStyle(.plain)
+                    )
+                    .background(Color.red)
+                    .onTapGesture { taps.count += 1 }
+                try withHitTestHost(content) { window, host in
+                    try sendClick(to: host, in: window, at: CGPoint(x: 40, y: 20))
+                }
+                #expect(presses.count == 1)
+                #expect(taps.count == 0)
+            }
+        }
+    }
+
+    @Test(.disabled(if: attributeGraphVendor == .oag), .tags(.aigc))
+    func whatIsScrolledAwayDoesNotCoverAPlatformView() throws {
+        try Semantics.v5.test {
+            let taps = TapCounter()
+            let events = ViewEvents()
+            let content = VStack(spacing: 0) {
+                HitTestCountingRepresentable(events: events).frame(width: 80, height: 40)
+                ScrollView {
+                    VStack(spacing: 0) {
+                        Color.blue.frame(width: 80, height: 40)
+                        Color.green.frame(width: 80, height: 200)
+                    }
+                }
+                .frame(width: 80, height: 40)
+            }
+            .background(Color.red)
+            .onTapGesture { taps.count += 1 }
+            try withHitTestHost(content) { window, host in
+                let scroll = try #require(firstSubview(NSScrollView.self, in: host))
+                // The first row goes up, over the view above the scroll view.
+                scroll.contentView.scroll(to: CGPoint(x: 0, y: 40))
+                scroll.reflectScrolledClipView(scroll.contentView)
+                RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+                try sendClick(to: host, in: window, at: CGPoint(x: 40, y: 20))
+                #expect(events.downs == 1)
+                #expect(taps.count == 0)
+            }
+        }
+    }
+
+    // A press that the gestures of a hosting view took is not given to those around it as well.
+    @Test(.disabled(if: attributeGraphVendor == .oag), .tags(.aigc))
+    func buttonInAScrollViewKeepsItsPressWithUnifiedHitTesting() throws {
+        try Semantics.v6.test {
+            let taps = TapCounter()
+            let presses = TapCounter()
+            let content = ScrollView {
+                Button { presses.count += 1 } label: { Color.red.frame(width: 120, height: 30) }
+                    .buttonStyle(.plain)
+            }
+            .onTapGesture { taps.count += 1 }
+            try withHitTestHost(content) { try sendClick(to: $1, in: $0, at: CGPoint(x: 60, y: 15)) }
+            #expect(presses.count == 1)
+            #expect(taps.count == 0)
+        }
+    }
+
+    // A gesture on the press shows that the button's press is not the gestures' at all.
+    @Test(.disabled(if: attributeGraphVendor == .oag), .tags(.aigc))
+    func pressOnAButtonDoesNotStartADragAroundIt() throws {
+        try Semantics.v5.test {
+            let drags = TapCounter()
+            let content = HitTestCountingButtonRepresentable(events: ViewEvents())
+                .frame(width: 80, height: 40)
+                .background(Color.red)
+                .gesture(DragGesture(minimumDistance: 0).onChanged { _ in drags.count += 1 })
+            try withHitTestHost(content) { try sendLostClick(to: $1, in: $0, at: CGPoint(x: 40, y: 20)) }
+            #expect(drags.count == 0)
+        }
+    }
+
+    // The view is in a hosting view of its own, and passes the press on from there. A high priority gesture outside
+    // does not stop the one inside yet: they are in two gesture graphs.
+    @Test(.disabled(if: attributeGraphVendor == .oag), .tags(.aigc), arguments: [false, true])
+    func passedOnPressReachesTheGesturesAroundAScrollView(highPriority: Bool) throws {
+        try Semantics.v5.test {
+            let inner = TapCounter()
+            let outer = TapCounter()
+            let scroll = ScrollView {
+                HitTestCountingRepresentable(events: ViewEvents(), passesOn: true)
+                    .frame(width: 80, height: 40)
+                    .background(Color.red)
+                    .onTapGesture { inner.count += 1 }
+            }
+            let tap = TapGesture().onEnded { outer.count += 1 }
+            @MainActor func click(_ content: some View) throws {
+                try withHitTestHost(content) { try sendClick(to: $1, in: $0, at: CGPoint(x: 60, y: 15)) }
+            }
+            if highPriority {
+                try click(scroll.highPriorityGesture(tap))
+            } else {
+                try click(scroll.simultaneousGesture(tap))
+            }
+            #expect(outer.count == 1)
+            #expect(inner.count == 1)
+        }
+    }
+
+    @Test(.disabled(if: attributeGraphVendor == .oag), .tags(.aigc))
+    func disabledControlsLeaveTheTapToTheCard() throws {
+        try Semantics.v5.test {
+            #expect(try tapsFromTwoClicks(on: HitTestDisabledButtonRepresentable().disabled(true)) == 2)
+            #expect(try tapsFromTwoClicks(on: Menu("Go") { Button("A") {} }.disabled(true)) == 2)
         }
     }
 
