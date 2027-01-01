@@ -509,6 +509,9 @@ extension PlatformViewHost: HitTestingLeafPlatformView {
 
     #if os(macOS)
     func hitTest(_ point: PlatformPoint, cacheKey: UInt32?) -> PlatformView? {
+        if !UnifiedHitTestingFeature.isEnabled, recursiveIgnoreHitTest {
+            return nil
+        }
         if ResponderBasedHitTesting.isEnabled {
             return defaultHitTest(point, radius: 1, cacheKey: cacheKey) {
                 super.hitTest(point)

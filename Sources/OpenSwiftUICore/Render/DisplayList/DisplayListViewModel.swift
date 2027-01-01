@@ -585,12 +585,10 @@ extension DisplayList.Item {
         switch value {
         case .empty:
             return true
-        case let .content(content):
-            if case .platformView = content.value {
-                return false
-            } else {
-                return true
-            }
+        case .content:
+            // A platform view takes the flag itself. A wrapper around it would move it whenever the flag changes, and
+            // moving a view takes the focus from it.
+            return true
         case let .effect(effect, _):
             if case .platformGroup = effect {
                 return false
