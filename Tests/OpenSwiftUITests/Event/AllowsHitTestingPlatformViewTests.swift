@@ -15,7 +15,12 @@ import Testing
 private final class MarkerView: NSView {
     var clicks = 0
 
+    // The Darling SDK imports this Objective-C selector as a method.
+    #if OPENSWIFTUI_DARLING
+    override func acceptsFirstResponder() -> Bool { true }
+    #else
     override var acceptsFirstResponder: Bool { true }
+    #endif
 
     override func mouseDown(with event: NSEvent) {
         clicks += 1
@@ -206,9 +211,14 @@ struct AllowsHitTestingPlatformViewTests {
             try withWindow(ScrollRoot(overlay: .platformView, allowsHitTesting: allowsHitTesting)) { _, host in
                 let scrollView = try #require(descendants(NSScrollView.self, of: host).first)
                 let before = scrollView.contentView.bounds.origin.y
+                // The Darling SDK has the C function only.
+                #if OPENSWIFTUI_DARLING
+                let wheel = try #require(CGEventCreateScrollWheelEvent2(nil, .pixel, 1, -40, 0, 0))
+                #else
                 let wheel = try #require(CGEvent(
                     scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: -40, wheel2: 0, wheel3: 0
                 ))
+                #endif
                 try #require(centerHit(host)).scrollWheel(with: try #require(NSEvent(cgEvent: wheel)))
                 layout(host)
                 #expect((scrollView.contentView.bounds.origin.y != before) == !allowsHitTesting)
