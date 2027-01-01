@@ -4,6 +4,7 @@
 import AppKit
 import OpenAttributeGraphShims
 @_spi(ForOpenSwiftUIOnly)
+@_spi(Private)
 @testable import OpenSwiftUI
 @_spi(ForOpenSwiftUIOnly)
 import OpenSwiftUICore

@@ -211,6 +211,8 @@ extension ForEach where ID == Data.Element.ID, Content: PickerContent, Data.Elem
     }
 }
 
+// Apple does not document these two, so they stay out of the public interface.
+@_spi(Private)
 @available(OpenSwiftUI_v6_0, *)
 extension PickerBuilder {
     /// The options of a picker, as a view.
@@ -228,6 +230,7 @@ extension PickerBuilder {
 }
 
 // Not in Picker.swift, whose initializers these go through.
+@_spi(Private)
 @available(OpenSwiftUI_v6_0, *)
 extension Picker where Label == Text {
     /// Creates a picker with a localized title from options built with `PickerBuilder`.
