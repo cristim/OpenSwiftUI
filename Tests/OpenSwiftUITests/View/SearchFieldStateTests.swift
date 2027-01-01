@@ -48,6 +48,50 @@ struct SearchFieldStateTests {
         }
     }
 
+    private final class Requests {
+        var nested: FocusRequest?
+        var outer: FocusRequest?
+    }
+
+    private struct RequestReader: ViewModifier {
+        let read: (FocusRequest?) -> Void
+        @Environment(\.searchFocusRequest) private var focusRequest
+
+        func body(content: Content) -> some View {
+            read(focusRequest)
+            return content
+        }
+    }
+
+    private struct Nested: View {
+        let requests: Requests
+        @FocusState private var isFocused: Bool
+
+        var body: some View {
+            Color.clear
+                .searchable(text: .constant(""))
+                .modifier(RequestReader { requests.nested = $0 })
+                .searchable(text: .constant(""))
+                .modifier(RequestReader { requests.outer = $0 })
+                .searchFocused($isFocused)
+        }
+    }
+
+    @Test
+    func searchFocusedBindsOnlyTheNearestSearchableView() {
+        let requests = Requests()
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 300, height: 100),
+            styleMask: [.titled], backing: .buffered, defer: false
+        )
+        let host = NSHostingView(rootView: Nested(requests: requests))
+        window.contentView = host
+        host.layoutSubtreeIfNeeded()
+        defer { window.contentView = nil }
+        #expect(requests.outer != nil)
+        #expect(requests.nested == nil)
+    }
+
     /// The searchable view and its field, each in a window: `refresh` hands the field the latest toolbar item.
     private func withSearchField(
         _ body: (Search, NSSearchField, NSWindow, () throws -> Void) throws -> Void

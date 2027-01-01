@@ -157,18 +157,22 @@ nonisolated struct SearchableTextModifier: ViewModifier {
         let isPresented = isPresented ?? $isPresentedByField
         let isActive = isPresented.wrappedValue
         // Only the content: a change to the item's environment would rebuild the field while the user types.
-        return content.modifier(SearchStateModifier(text: text, isPresented: isPresented)).toolbar {
-            // isPresented tells whether searching is active; the field is there either way.
-            // The id keeps the field's host, and so the field, when other toolbar items come and go.
-            ToolbarItem(id: "openswiftui.search", placement: .automatic, showsByDefault: true) {
-                // GUESS: a fixed width, as a toolbar item takes the ideal size of its view.
-                AppKitSearchField(
-                    text: text, prompt: prompt, onSubmit: submitAction, isPresented: isPresented, isActive: isActive,
-                    focusRequest: focusRequest
-                )
-                .frame(width: 180)
+        // `searchFocused` binds the nearest searchable view, so one nested in the content gets no request.
+        return content
+            .environment(\.searchFocusRequest, nil)
+            .modifier(SearchStateModifier(text: text, isPresented: isPresented))
+            .toolbar {
+                // isPresented tells whether searching is active; the field is there either way.
+                // The id keeps the field's host, and so the field, when other toolbar items come and go.
+                ToolbarItem(id: "openswiftui.search", placement: .automatic, showsByDefault: true) {
+                    // GUESS: a fixed width, as a toolbar item takes the ideal size of its view.
+                    AppKitSearchField(
+                        text: text, prompt: prompt, onSubmit: submitAction, isPresented: isPresented, isActive: isActive,
+                        focusRequest: focusRequest
+                    )
+                    .frame(width: 180)
+                }
             }
-        }
         #else
         content
         #endif
@@ -265,7 +269,7 @@ private struct AppKitSearchField: NSViewRepresentable {
             guard !field.stringValue.isEmpty else {
                 let event = NSApplication.shared.currentEvent
                 let isReturn = event?.type == .keyDown && ["\r", "\u{3}"].contains(event?.charactersIgnoringModifiers)
-                if !isReturn { isPresented?.wrappedValue = false }
+                if !isReturn, isPresented?.wrappedValue == true { isPresented?.wrappedValue = false }
                 return
             }
             onSubmit?()
