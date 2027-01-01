@@ -16,6 +16,29 @@ private final class Record {
     /// A number for each state that a cell got.
     var states: [Int: Set<Int>] = [:]
     var stateCount = 0
+    var objects: [Int: Set<UUID>] = [:]
+    var events: [(appears: Bool, index: Int)] = []
+    var started: [Int] = []
+    var cancelled: [Int] = []
+
+    /// The cells that left and came since the last call. Those that leave are told first; among each the order is open.
+    func takeChanges() -> Changes {
+        defer { events = [] }
+        #expect(events.drop { !$0.appears }.allSatisfy(\.appears))
+        return Changes(
+            gone: events.filter { !$0.appears }.map(\.index).sorted(),
+            came: events.filter(\.appears).map(\.index).sorted()
+        )
+    }
+
+    func run(_ index: Int) async {
+        started.append(index)
+        do {
+            try await Task.sleep(nanoseconds: 60_000_000_000)
+        } catch {
+            cancelled.append(index)
+        }
+    }
 
     /// The cells made since the last call.
     func takeMade() -> [Int] {
@@ -24,20 +47,34 @@ private final class Record {
     }
 }
 
+private struct Changes: Equatable {
+    var gone: [Int] = []
+    var came: [Int] = []
+}
+
+private final class CellObject: ObservableObject {
+    let id = UUID()
+}
+
 private struct Cell: View {
     let index: Int
     let record: Record
     var width: CGFloat? = nil
     var height: CGFloat = 40
     @State var state: Int?
+    @StateObject var object = CellObject()
 
     var body: some View {
         record.made.insert(index)
         return Color.red.frame(width: width, height: height).onAppear {
+            record.events.append((true, index))
+            record.objects[index, default: []].insert(object.id)
             guard state == nil else { return }
             record.stateCount += 1
             state = record.stateCount
             record.states[index, default: []].insert(record.stateCount)
+        }.onDisappear {
+            record.events.append((false, index))
         }
     }
 }
@@ -82,6 +119,12 @@ private final class Window {
     func scroll(x: CGFloat = 0, y: CGFloat = 0) {
         scrollView.contentView.scroll(to: CGPoint(x: x, y: y))
         scrollView.reflectScrolledClipView(scrollView.contentView)
+        settle()
+    }
+
+    func resize(height: CGFloat) {
+        window.setContentSize(CGSize(width: host.frame.width, height: height))
+        host.frame.size.height = height
         settle()
     }
 
@@ -282,6 +325,132 @@ struct LazyContainerTests {
         let expected: CGFloat = anchor == nil ? 9540 : anchor == .top ? 10000 : 9770
         #expect(window.offset.y == expected)
         #expect(record.takeMade().contains(200))
+    }
+
+    @Test
+    func rowsThatScrollAwayDisappearAndComeBack() throws {
+        let record = Record()
+        let window = try Window(ScrollView(showsIndicators: false) {
+            LazyVStack(spacing: 10) { ForEach(0 ..< 268) { Cell(index: $0, record: record) } }
+        })
+        #expect(record.takeChanges() == Changes(came: Array(0 ..< 11)))
+        _ = record.takeMade()
+        window.scroll(y: 60)
+        #expect(record.takeChanges() == Changes(gone: [0], came: [11, 12]))
+        window.scroll(y: 2000)
+        #expect(record.takeChanges() == Changes(gone: Array(1 ..< 13), came: Array(40 ..< 51)))
+        _ = record.takeMade()
+        window.scroll()
+        #expect(record.takeChanges() == Changes(gone: Array(40 ..< 51), came: Array(0 ..< 11)))
+        #expect(record.takeMade() == [])
+        #expect(record.states.values.allSatisfy { $0.count == 1 })
+        #expect(record.objects.values.allSatisfy { $0.count == 1 })
+        window.resize(height: 300)
+        #expect(record.takeChanges() == Changes(gone: Array(7 ..< 11)))
+        window.resize(height: 500)
+        #expect(record.takeChanges() == Changes(came: Array(7 ..< 11)))
+    }
+
+    @Test
+    func rowsThatAreAwayDoNotDisappearAgain() throws {
+        final class Content: ObservableObject {
+            @Published var ids = Array(0 ..< 268)
+            @Published var isShown = true
+        }
+        struct Rows: View {
+            @ObservedObject var content: Content
+            let record: Record
+            var body: some View {
+                ScrollView(showsIndicators: false) {
+                    if content.isShown {
+                        LazyVStack(spacing: 10) { ForEach(content.ids, id: \.self) { Cell(index: $0, record: record) } }
+                    }
+                }
+            }
+        }
+        let record = Record(), content = Content()
+        let window = try Window(Rows(content: content, record: record))
+        window.scroll(y: 2000)
+        record.events = []
+        content.ids.removeFirst(10)
+        window.settle()
+        #expect(record.takeChanges() == Changes(gone: Array(40 ..< 50), came: Array(51 ..< 61)))
+        content.isShown = false
+        window.settle()
+        #expect(record.takeChanges() == Changes(gone: Array(50 ..< 61)))
+    }
+
+    @Test
+    func gridCellsThatScrollAwayDisappear() throws {
+        let record = Record()
+        let window = try Window(ScrollView(showsIndicators: false) {
+            LazyVGrid(columns: columns(3), spacing: 10) { ForEach(0 ..< 268) { Cell(index: $0, record: record) } }
+        })
+        record.events = []
+        window.scroll(y: 2000)
+        #expect(record.takeChanges() == Changes(gone: Array(0 ..< 33), came: Array(120 ..< 153)))
+    }
+
+    @Test
+    func horizontalCellsThatScrollAwayDisappear() throws {
+        let record = Record()
+        let window = try Window(ScrollView(.horizontal, showsIndicators: false) {
+            LazyHStack(spacing: 10) { ForEach(0 ..< 268) { Cell(index: $0, record: record, width: 40) } }
+        })
+        record.events = []
+        window.scroll(x: 2000)
+        #expect(record.takeChanges() == Changes(gone: Array(0 ..< 9), came: Array(40 ..< 49)))
+    }
+
+    @Test
+    func taskOfRowThatScrollsAwayIsCancelledAndStartedAgain() async throws {
+        let record = Record()
+        let window = try Window(ScrollView(showsIndicators: false) {
+            LazyVStack(spacing: 10) {
+                ForEach(0 ..< 268) { index in Color.red.frame(height: 40).task { await record.run(index) } }
+            }
+        })
+        try await settleScrollViews()
+        #expect(record.started.sorted() == Array(0 ..< 11))
+        window.scroll(y: 2000)
+        try await settleScrollViews()
+        #expect(record.cancelled.sorted() == Array(0 ..< 11))
+        record.started = []
+        window.scroll()
+        try await settleScrollViews()
+        #expect(record.started.sorted() == Array(0 ..< 11))
+    }
+
+    /// A change of what is in sight takes no layout of its own, or such rows would never come to rest.
+    @Test
+    func rowsThatGrowOnAppearingComeToRest() throws {
+        struct Growing: View {
+            let index: Int
+            let record: Record
+            @State var isGrown = false
+            var body: some View {
+                Color.red.frame(height: isGrown ? 80 : 40)
+                    .onAppear {
+                        isGrown = true
+                        record.events.append((true, index))
+                    }
+                    .onDisappear {
+                        isGrown = false
+                        record.events.append((false, index))
+                    }
+            }
+        }
+        let record = Record()
+        let window = try Window(ScrollView(showsIndicators: false) {
+            LazyVStack(spacing: 10) { ForEach(0 ..< 268) { Growing(index: $0, record: record) } }
+        })
+        for offset: CGFloat in [0, 100, 2000, 0] {
+            window.scroll(y: offset)
+            window.settle()
+            record.events = []
+            window.settle()
+            #expect(record.events.isEmpty)
+        }
     }
 
     @Test

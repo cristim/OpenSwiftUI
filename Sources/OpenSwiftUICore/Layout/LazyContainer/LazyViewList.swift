@@ -10,11 +10,14 @@ package struct LazyViewList: ViewList {
     private let sublists: [Sublist]
     /// The indices in the base list of the views of this one, in order.
     package let indices: [Int]
+    /// Whether each sublist has no view in sight.
+    package let isAway: [Bool]
 
     /// Views that the base list only makes together with others bring these along.
-    package init(base: any ViewList, list: Attribute<any ViewList>?, indices wanted: some Sequence<Int>) {
+    package init(base: any ViewList, list: Attribute<any ViewList>?, indices wanted: some Sequence<Int>, inSight: Set<Int>?) {
         var sublists: [Sublist] = []
         var indices: [Int] = []
+        var isAway: [Bool] = []
         for index in Set(wanted).sorted() where index > (indices.last ?? -1) {
             var start = index
             base.applySublists(from: &start, list: list) { sublist in
@@ -23,12 +26,14 @@ package struct LazyViewList: ViewList {
                 sublist.start = 0
                 sublists.append(sublist)
                 indices.append(contentsOf: first ..< first + sublist.count)
+                isAway.append(inSight.map { inSight in !(first ..< first + sublist.count).contains(where: inSight.contains) } ?? false)
                 return false
             }
         }
         self.base = base
         self.sublists = sublists
         self.indices = indices
+        self.isAway = isAway
     }
 
     package var viewIdentities: [ID.Canonical] {
@@ -133,7 +138,7 @@ private struct LazyViewListFilter<L: LazyLayout>: StatefulRule, AsyncAttribute {
             let indices = made.isEmpty ? [] : list.allViewIDs.enumerated().filter { made.contains($0.element.canonicalID) }.map(\.offset)
             state.listChanged(to: list, made: indices)
         }
-        let lazy = LazyViewList(base: list, list: $base, indices: state.childrenToMake)
+        let lazy = LazyViewList(base: list, list: $base, indices: state.childrenToMake, inSight: state.inSight)
         made = Set(lazy.viewIdentities)
         state.made = lazy.indices
         value = lazy

@@ -198,13 +198,17 @@ struct DynamicLayoutViewAdaptor: DynamicContainerAdaptor {
         _ body: (DynamicViewListItem) -> Void
     ) {
         var index = 0
+        var position = 0
+        let lazy = items as? LazyViewList
         items.applySublists(from: &index, list: $items) { sublist in
             body(.init(
                 id: sublist.id,
                 elements: sublist.elements,
                 traits: sublist.traits,
-                list: sublist.list
+                list: sublist.list,
+                isAway: lazy?.isAway[position] ?? false
             ))
+            position += 1
             return true
         }
     }
