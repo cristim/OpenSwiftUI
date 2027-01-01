@@ -29,12 +29,12 @@ struct ModifiersGestureTests {
     }
 
     @Test
-    func releasingTheKeyBeforeTheEndFails() {
+    func releasingTheKeyAfterThePressDoesNotFail() {
         withFixture { fixture in
             fixture.send(.began, modifiers: .command)
             #expect(fixture.phase.isActive)
             fixture.send(.ended, modifiers: [])
-            #expect(fixture.phase.isFailed)
+            #expect(fixture.phase.isTerminal && !fixture.phase.isFailed)
         }
     }
 
@@ -108,7 +108,8 @@ struct ModifiersGestureTests {
         case plain, command, shift, double
     }
 
-    // The plain tap waits behind the double tap, and so for the modified taps to stay failed.
+    // The plain tap waits behind the double tap, and so for the modified taps to stay failed. With `onEnded` inside
+    // `modifiers`, macOS also runs the closures of refused taps for the plain and the Shift click; this library does not.
     @Test(arguments: Order.allCases, Click.allCases)
     func aClickBehindADoubleTapReachesItsAction(order: Order, click: Click) throws {
         try Semantics.v6.test {
@@ -147,11 +148,13 @@ struct ModifiersGestureTests {
         // The flags of the press, the drag and the release.
         ([NSEvent.ModifierFlags.command, .command, .command], Click.command),
         ([[], [], []], .plain),
-        ([.command, [], []], .plain),
-        // Pressed again before the release: the modified drag stays failed.
-        ([.command, [], .command], .plain),
+        // Released after the press, or pressed again: the drag goes on.
+        ([.command, [], []], .command),
+        ([.command, [], .command], .command),
+        // Pressed only after the press: the modified drag stays failed.
+        ([[], .command, .command], .plain),
     ])
-    func aModifiedDragNeedsTheKeyUntilTheEnd(order: Order, drag: ([NSEvent.ModifierFlags], Click)) throws {
+    func aModifiedDragNeedsTheKeyAtThePress(order: Order, drag: ([NSEvent.ModifierFlags], Click)) throws {
         let (flags, result) = drag
         try Semantics.v6.test {
             var log: [Click] = []
@@ -173,6 +176,54 @@ struct ModifiersGestureTests {
                 host.reset()
             }
             #expect(log == [result, result])
+        }
+    }
+
+    @Test(arguments: Order.allCases, [
+        // The flags of the press and of the release.
+        ([NSEvent.ModifierFlags.command, []], 2),
+        ([[], .command], 0),
+    ])
+    func aModifiedTapNeedsTheKeyAtThePress(order: Order, tap: ([NSEvent.ModifierFlags], Int)) throws {
+        let (flags, count) = tap
+        try Semantics.v6.test {
+            var ended = 0
+            let gesture = switch order {
+            case .modifiersThenEnded: AnyGesture(TapGesture().modifiers(.command).onEnded { ended += 1 })
+            case .endedThenModifiers: AnyGesture(TapGesture().onEnded { ended += 1 }.modifiers(.command))
+            }
+            let host = try Host(Color.red.gesture(gesture))
+            defer { host.close() }
+            for _ in 0 ..< 2 {
+                try host.send(.leftMouseDown, flags[0])
+                try host.send(.leftMouseUp, flags[1])
+                host.wait(0.1)
+                host.reset()
+            }
+            #expect(ended == count)
+        }
+    }
+
+    @Test(arguments: [false, true])
+    func aSecondButtonEndsTheModifiedGestureUntilTheNextClick(drags: Bool) throws {
+        try Semantics.v6.test {
+            var ended = 0
+            let gesture = drags
+                ? AnyGesture(DragGesture(minimumDistance: 0).modifiers(.command).onEnded { _ in ended += 1 }.map { _ in })
+                : AnyGesture(TapGesture().modifiers(.command).onEnded { ended += 1 })
+            let host = try Host(Color.red.gesture(gesture))
+            defer { host.close() }
+            try host.send(.leftMouseDown, .command)
+            try host.send(.rightMouseDown, .command)
+            try host.send(.rightMouseUp, .command)
+            try host.send(.leftMouseUp, .command)
+            host.wait(0.1)
+            #expect(ended == 0)
+            host.reset()
+            try host.send(.leftMouseDown, .command)
+            try host.send(.leftMouseUp, .command)
+            host.wait(0.1)
+            #expect(ended == 1)
         }
     }
 
@@ -213,6 +264,8 @@ private struct Host<Content: View> {
             switch type {
             case .leftMouseDown: recognizer.mouseDown(with: event)
             case .leftMouseDragged: recognizer.mouseDragged(with: event)
+            case .rightMouseDown: recognizer.rightMouseDown(with: event)
+            case .rightMouseUp: recognizer.rightMouseUp(with: event)
             default: recognizer.mouseUp(with: event)
             }
         }

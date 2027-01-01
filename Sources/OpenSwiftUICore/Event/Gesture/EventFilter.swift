@@ -86,8 +86,7 @@ private struct EventFilterEvents<BodyValue>: ResettableGestureRule {
             modifier.predicate(event.value)
         }
         let failed = filtered.count != events.count
-        // A failed sequence passes no more events to the body. A body that has already begun is not reset.
-        value = FilteredEvents(events: failed ? [:] : filtered, failed: failed)
+        value = FilteredEvents(events: filtered, failed: failed)
     }
 }
 
