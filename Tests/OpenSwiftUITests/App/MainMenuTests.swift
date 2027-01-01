@@ -168,7 +168,7 @@ struct MainMenuTests {
             action: action
         )
         #expect(item.keyEquivalent == "c")
-        #expect(item.keyEquivalentModifierMask == [.command, .shift, .control, .option])
+        #expect(item.shortcutModifiers == [.command, .shift, .control, .option])
         #expect(item.action == action)
         #expect(item.target === target)
     }

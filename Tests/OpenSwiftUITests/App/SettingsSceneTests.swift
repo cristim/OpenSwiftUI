@@ -76,7 +76,7 @@ struct SettingsSceneTests {
         let appMenu = try menu(0, of: SettingsApp())
         #expect(appMenu.items.map(\.title) == ["About Fonts", "", "Settings\u{2026}", "", "Hide Fonts", "", "Quit Fonts"])
         #expect(appMenu.items[2].keyEquivalent == ",")
-        #expect(appMenu.items[2].keyEquivalentModifierMask == .command)
+        #expect(appMenu.items[2].shortcutModifiers == .command)
         #expect(appMenu.items[6].action == #selector(NSApplication.terminate(_:)))
         #expect(appMenu.items[6].keyEquivalent == "q")
     }
