@@ -233,6 +233,18 @@ public class CAHostingLayer<Content>: CALayer where Content: View {
         return !allDispatchedIDs.isEmpty
     }
 
+    /// Gives up the presses of all mouse buttons: gestures and their state start over, and no `onEnded` or action
+    /// runs for a press.
+    /// Called from inside an action, the teardown is queued, so a press sent in the same action is lost too.
+    // OpenSwiftUI's own: SwiftUI is not known to have it. Teardown, not a `.failed` event: failing an inner gesture
+    // lets an outer one that waits for it succeed.
+    public func cancelMousePresses() {
+        guard eventContext.forgetMousePresses() else { return }
+        Update.ensure {
+            eventBindingManager.reset()
+        }
+    }
+
     package func didBind(to newBinding: EventBinding, id: EventID) {
         _openSwiftUIEmptyStub()
     }
