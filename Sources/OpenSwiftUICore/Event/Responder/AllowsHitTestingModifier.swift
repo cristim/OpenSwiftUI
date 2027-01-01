@@ -25,9 +25,9 @@ public struct _AllowsHitTestingModifier: ViewModifier, Equatable, MultiViewModif
         body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
-        // The responders cover SwiftUI's own events. With unified hit testing the platform views answer the platform's
-        // hit test themselves, so the display list has to tell them too.
-        if inputs.preferences.requiresDisplayList, UnifiedHitTestingFeature.isEnabled {
+        // The responders cover SwiftUI's own events. Platform views answer the platform's hit test themselves, so the
+        // display list has to tell them too.
+        if inputs.preferences.requiresDisplayList {
             let identity = DisplayList.Identity()
             inputs.pushIdentity(identity)
             outputs.displayList = Attribute(

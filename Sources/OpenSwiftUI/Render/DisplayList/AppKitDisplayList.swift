@@ -104,10 +104,11 @@ final class NSViewPlatformViewDefinition: PlatformViewDefinition, @unchecked Sen
             if let customizing = view as? RecursiveIgnoreHitTestCustomizing {
                 customizing.recursiveIgnoreHitTest = state
             }
-        } else {
-            let view = unsafeBitCast(view, to: NSView.self)
-            view.ignoreHitTest = state
+        } else if view is HitTestingLeafPlatformView, let host = view as? RecursiveIgnoreHitTestCustomizing {
+            // `ignoreHitTest` would spare the views inside the host.
+            host.recursiveIgnoreHitTest = state
         }
+        // The views that only draw ignore hit testing from `initView` on, and this must not turn that off.
     }
 
     override static func setAllowsWindowActivationEvents(_ value: Bool?, for view: AnyObject) {

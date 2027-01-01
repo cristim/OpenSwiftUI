@@ -45,6 +45,16 @@ private enum Overlay: CaseIterable {
     case group
 }
 
+private enum Mode: CaseIterable {
+    case old
+    case unified
+
+    var semantics: Semantics { self == .old ? .v5 : .v6 }
+}
+
+/// Without unified hit testing AppKit's hit test never answers a view that only draws, so only a platform view is tried.
+private let overlayCases: [(Mode, Overlay)] = Overlay.allCases.map { (.unified, $0) } + [(.old, .platformView)]
+
 private struct ScrollRoot: View {
     var overlay: Overlay
     var allowsHitTesting: Bool
@@ -178,9 +188,9 @@ private func clickRecognizer(of host: NSView, in window: NSWindow) throws {
 
 @MainActor
 struct AllowsHitTestingPlatformViewTests {
-    @Test(.disabled(if: attributeGraphVendor == .oag), .tags(.aigc), arguments: Overlay.allCases)
-    private func overlayLetsTheScrollViewBeHitOnlyWhileDisabled(overlay: Overlay) throws {
-        try Semantics.v6.test {
+    @Test(.disabled(if: attributeGraphVendor == .oag), .tags(.aigc), arguments: overlayCases)
+    private func overlayLetsTheScrollViewBeHitOnlyWhileDisabled(mode: Mode, overlay: Overlay) throws {
+        try mode.semantics.test {
             try withWindow(ScrollRoot(overlay: overlay, allowsHitTesting: true)) { _, host in
                 let content = try #require(marker("content", in: host))
                 let overlayView = marker("overlay", in: host)
@@ -205,9 +215,9 @@ struct AllowsHitTestingPlatformViewTests {
         }
     }
 
-    @Test(.disabled(if: attributeGraphVendor == .oag), .tags(.aigc), arguments: [false, true])
-    func wheelScrollsOnlyBelowADisabledOverlay(allowsHitTesting: Bool) throws {
-        try Semantics.v6.test {
+    @Test(.disabled(if: attributeGraphVendor == .oag), .tags(.aigc), arguments: Mode.allCases, [false, true])
+    private func wheelScrollsOnlyBelowADisabledOverlay(mode: Mode, allowsHitTesting: Bool) throws {
+        try mode.semantics.test {
             try withWindow(ScrollRoot(overlay: .platformView, allowsHitTesting: allowsHitTesting)) { _, host in
                 let scrollView = try #require(descendants(NSScrollView.self, of: host).first)
                 let before = scrollView.contentView.bounds.origin.y
@@ -241,9 +251,9 @@ struct AllowsHitTestingPlatformViewTests {
         }
     }
 
-    @Test(.disabled(if: attributeGraphVendor == .oag), .tags(.aigc))
-    func toggleKeepsTheFocus() throws {
-        try Semantics.v6.test {
+    @Test(.disabled(if: attributeGraphVendor == .oag), .tags(.aigc), arguments: Mode.allCases)
+    private func toggleKeepsTheFocus(mode: Mode) throws {
+        try mode.semantics.test {
             try withWindow(ButtonRoot(allowsHitTesting: true)) { window, host in
                 let view = try #require(marker("overlay", in: host))
                 #expect(window.makeFirstResponder(view))
@@ -268,9 +278,10 @@ struct AllowsHitTestingPlatformViewTests {
         }
     }
 
-    @Test(.disabled(if: attributeGraphVendor == .oag), .tags(.aigc), arguments: [(false, 1), (true, 0)])
-    func clickReachesTheViewBelow(allowsHitTesting: Bool, expected: Int) throws {
-        try Semantics.v6.test {
+    @Test(.disabled(if: attributeGraphVendor == .oag), .tags(.aigc), arguments: Mode.allCases, [(false, 1), (true, 0)])
+    private func clickReachesTheViewBelow(mode: Mode, row: (allowsHitTesting: Bool, clicks: Int)) throws {
+        try mode.semantics.test {
+            let (allowsHitTesting, expected) = row
             try withWindow(ButtonRoot(allowsHitTesting: allowsHitTesting)) { window, host in
                 let button = try #require(marker("button", in: host))
                 let event = try #require(NSEvent.mouseEvent(
