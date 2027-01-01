@@ -306,10 +306,15 @@ extension CAHostingLayer: ViewRendererHost {
                 guard (currentTimestamp + delay) < (nextTimerTime ?? .infinity) else { return }
                 updateTimer?.invalidate()
                 nextTimerTime = currentTimestamp + delay
+                let scheduled = currentTimestamp
+                let startTime = CACurrentMediaTime()
                 let timer = Timer(timeInterval: delay, repeats: false) { [weak self] _ in
                     guard let self else { return }
                     updateTimer = nil
                     nextTimerTime = nil
+                    // At least the delay, so the update that was asked for is due. Deferred updates may be further on.
+                    let elapsed = max(CACurrentMediaTime() - startTime, delay)
+                    currentTimestamp = max(currentTimestamp, scheduled + elapsed)
                     setNeedsLayout()
                 }
                 RunLoop.main.add(timer, forMode: .common)
