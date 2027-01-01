@@ -32,3 +32,14 @@ extension View {
         safeAreaInset(edge: edge, alignment: alignment, spacing: spacing, content: content)
     }
 }
+
+// Apple does not document this, so it stays out of the public interface: an app's own `bottomBar` keeps winning.
+@_spi(Private)
+@available(OpenSwiftUI_v7_0, *)
+extension View {
+    // GUESS, also the availability: `bottomBar` is not documented. Only its name and type are known, from an app that imports it.
+    // We take it to be `safeAreaBar` at the bottom edge.
+    nonisolated public func bottomBar(@ViewBuilder content: () -> some View) -> some View {
+        safeAreaBar(edge: .bottom, content: content)
+    }
+}
