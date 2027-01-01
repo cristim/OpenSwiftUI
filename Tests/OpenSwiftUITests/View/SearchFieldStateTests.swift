@@ -23,6 +23,7 @@ struct SearchFieldStateTests {
         var presentationWrites: [Bool] = []
         var textWhenUnpresented: String?
         var focusStates: [Bool] = []
+        var movedFocus = false
         var isFocused = false
         var dismiss: DismissSearchAction?
         var setFocused: ((Bool) -> Void)?
@@ -224,6 +225,29 @@ struct SearchFieldStateTests {
             #expect(window.toolbar?.items.count == 3)
             #expect(other.currentEditor() != nil)
             #expect(field.currentEditor() == nil)
+        }
+    }
+
+    @Test
+    func anEmptyFieldLeftDuringANewToolbarEndsTheSearch() throws {
+        try withToolbarSearchField { search, field, window, other, showExtraItem, wait in
+            window.makeFirstResponder(field)
+            wait()
+            // Posted while the new toolbar is filled: after the field was moved, before it gets the focus back.
+            let observer = NotificationCenter.default.addObserver(
+                forName: NSToolbar.willAddItemNotification, object: nil, queue: nil
+            ) { _ in
+                MainActor.assumeIsolated {
+                    guard !search.movedFocus else { return }
+                    search.movedFocus = window.makeFirstResponder(other)
+                }
+            }
+            defer { NotificationCenter.default.removeObserver(observer) }
+            showExtraItem()
+            wait()
+            #expect(search.movedFocus)
+            #expect(other.currentEditor() != nil)
+            #expect(search.presentationWrites == [true, false])
         }
     }
 
