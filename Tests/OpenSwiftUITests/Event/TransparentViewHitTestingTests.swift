@@ -134,6 +134,13 @@ struct TransparentViewHitTestingTests {
         }
     }
 
+    @Test(.disabled(if: attributeGraphVendor == .oag), .tags(.aigc))
+    func clearShapeFillTakesNoHit() throws {
+        try Semantics.v6.test {
+            #expect(try reachesScrollView(under: Rectangle().fill(Color.clear)))
+        }
+    }
+
     // Without unified hit testing AppKit's hit test answers no view that only draws, at any opacity.
     @Test(
         .disabled(if: attributeGraphVendor == .oag), .tags(.aigc),
@@ -145,7 +152,8 @@ struct TransparentViewHitTestingTests {
                 Text("cover")
                 Color.green
             }
-            #expect(try reachesScrollView(under: Color.green.opacity(opacity)) == reaches)
+            // Color.opacity would give a color with less alpha, and the view would stay opaque.
+            #expect(try reachesScrollView(under: AnyView(Color.green).opacity(opacity)) == reaches)
             #expect(try reachesScrollView(under: stack.opacity(opacity)) == reaches)
             // A clipped group has a container, which carries the opacity.
             #expect(try reachesScrollView(under: stack.clipShape(Circle()).opacity(opacity)) == reaches)

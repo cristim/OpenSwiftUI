@@ -172,10 +172,11 @@ class _NSGraphicsView: NSView, RecursiveIgnoreHitTestCustomizing, AcceptsFirstMo
         }
         if UnifiedHitTestingFeature.isEnabled {
             guard !recursiveIgnoreHitTest,
+                  let hit = super.hitTest(point),
                   opacityInHost > ViewResponder.maxOpacityYieldingHits else {
                 return nil
             }
-            return super.hitTest(point)
+            return hit
         } else {
             guard !ignoreHitTest, frame.contains(point) else {
                 return nil

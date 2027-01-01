@@ -756,8 +756,8 @@ extension DisplayList.Item {
                 if color.opacity == 0 {
                     value = .empty
                 }
-            case let .shape(path, _, _):
-                if path.isEmpty {
+            case let .shape(path, paint, _):
+                if path.isEmpty || paint.isClear {
                     value = .empty
                 }
             case let .shadow(path, shadow):
