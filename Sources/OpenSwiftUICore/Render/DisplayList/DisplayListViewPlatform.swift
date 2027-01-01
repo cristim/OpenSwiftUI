@@ -466,7 +466,14 @@ extension DisplayList.ViewUpdater.Platform {
                     viewInfo = _makeItemView(item: item, state: state)
                 }
                 let oldView = viewInfo.view
+                #if canImport(QuartzCore)
+                // The factory would put the platform view back in place of the placeholder.
+                if !(oldView is UnshownPlatformViewLayer) {
+                    factory.updatePlatformView(&viewInfo.view)
+                }
+                #else
                 factory.updatePlatformView(&viewInfo.view)
+                #endif
                 let newView = viewInfo.view
                 if oldView !== newView {
                     definition.makePlatformView(view: newView, kind: .platformView)
@@ -1232,7 +1239,12 @@ extension DisplayList.ViewUpdater.Platform {
                     kind: .shadow
                 )
             case let .platformView(factory):
-                let view = factory.makePlatformView() ?? missingPlatformView()
+                var view = factory.makePlatformView() ?? missingPlatformView()
+                #if canImport(QuartzCore)
+                if viewSystem == .caLayer, !(view is CALayer) {
+                    view = UnshownPlatformViewLayer(viewType: factory.viewType)
+                }
+                #endif
                 definition.makePlatformView(view: view, kind: .platformView)
                 return DisplayList.ViewUpdater.ViewInfo(
                     view: view,
