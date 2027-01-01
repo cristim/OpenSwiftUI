@@ -119,9 +119,11 @@ where C: RandomAccessCollection, C: RangeReplaceableCollection, T: View, C.Eleme
         self.token = token
     }
 
-    // Pass-through stub until native AppKit search UI hosts the field.
+    // Only the text field is shown: the tokens are neither drawn nor editable yet.
     func body(content: Content) -> some View {
-        content
+        content.modifier(
+            SearchableTextModifier(text: text, isPresented: isPresented, placement: placement, prompt: prompt)
+        )
     }
 }
 

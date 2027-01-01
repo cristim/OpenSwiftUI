@@ -96,17 +96,8 @@ struct SearchModifiersTests {
         let item = try #require(items.first)
         #expect(items.count == 1)
 
-        let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 300, height: 100),
-            styleMask: [.titled], backing: .buffered, defer: false
-        )
-        let itemHost = NSHostingView(rootView: item.element.view)
-        window.contentView = itemHost
-        itemHost.layoutSubtreeIfNeeded()
-        func searchField(in view: NSView) -> NSSearchField? {
-            (view as? NSSearchField) ?? view.subviews.lazy.compactMap { searchField(in: $0) }.first
-        }
-        let field = try #require(searchField(in: itemHost))
+        let (window, _, field) = try hostedSearchField(item.element.view)
+        defer { window.contentView = nil }
         #expect(field.placeholderString == "Find")
         #expect(field.stringValue == "old")
 
@@ -115,6 +106,72 @@ struct SearchModifiersTests {
             Notification(name: NSControl.textDidChangeNotification, object: field)
         )
         #expect(box.text == "new")
+    }
+
+    @Test(.disabled(if: attributeGraphVendor == .oag))
+    func searchableEditableTokensShowsASearchFieldInTheToolbar() throws {
+        final class Box {
+            var text = "old"
+            var tokens = [SampleToken(id: "serif")]
+        }
+        let box = Box()
+        let tokens = Binding(get: { box.tokens }, set: { box.tokens = $0 })
+        // A new text binding each time, so that the update sees the changed value.
+        func makeView() -> some View {
+            Color.red.searchable(
+                text: Binding(get: { box.text }, set: { box.text = $0 }),
+                editableTokens: tokens,
+                isPresented: .constant(false),
+                prompt: Text("Find")
+            ) { token in
+                Text(token.wrappedValue.id)
+            }
+        }
+        let host = NSHostingView(rootView: makeView())
+        func toolbarItems() -> [ToolbarPreferenceKey.Item] {
+            Update.ensure {
+                host.viewGraph.addPreference(ToolbarPreferenceKey.self)
+                host.updateGraph()
+                return host.viewGraph.preferenceValues()[ToolbarPreferenceKey.self].value
+            }
+        }
+        let items = toolbarItems()
+        #expect(items.count == 1)
+
+        let item = try #require(items.first)
+        let (window, itemHost, field) = try hostedSearchField(item.element.view)
+        defer { window.contentView = nil }
+        #expect(field.placeholderString == "Find")
+        #expect(field.stringValue == "old")
+
+        field.stringValue = "typed"
+        (field.delegate as? any NSSearchFieldDelegate)?.controlTextDidChange?(
+            Notification(name: NSControl.textDidChangeNotification, object: field)
+        )
+        #expect(box.text == "typed")
+
+        box.text = "set by the app"
+        host.rootView = makeView()
+        itemHost.rootView = try #require(toolbarItems().first).element.view
+        itemHost.layoutSubtreeIfNeeded()
+        #expect(field.stringValue == "set by the app")
+        #expect(box.tokens.map(\.id) == ["serif"])
+    }
+
+    private func hostedSearchField<Content: View>(
+        _ view: Content
+    ) throws -> (NSWindow, NSHostingView<Content>, NSSearchField) {
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 300, height: 100),
+            styleMask: [.titled], backing: .buffered, defer: false
+        )
+        let itemHost = NSHostingView(rootView: view)
+        window.contentView = itemHost
+        itemHost.layoutSubtreeIfNeeded()
+        func searchField(in view: NSView) -> NSSearchField? {
+            (view as? NSSearchField) ?? view.subviews.lazy.compactMap { searchField(in: $0) }.first
+        }
+        return (window, itemHost, try #require(searchField(in: itemHost)))
     }
     #endif
 }
