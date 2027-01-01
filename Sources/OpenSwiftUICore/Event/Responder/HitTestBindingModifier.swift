@@ -84,6 +84,10 @@ extension ViewResponder {
     /// The minimum opacity required to participate in hit testing.
     package static let minOpacityForHitTest: Double = 0.001
 
+    /// A view with this opacity or less leaves hits to whatever can take them below it, and still takes them when
+    /// nothing can. macOS 26 did so with a cover or a control at 0.5, and not with a cover at 0.6.
+    package static let maxOpacityYieldingHits: Double = 0.5
+
     /// Selects a hit-testing target near a global point.
     ///
     /// - Parameters:
@@ -187,7 +191,7 @@ extension ViewResponder {
         for index in globalPoints.indices {
             if !mask[index], result.mask[index] {
                 weight += weights[index]
-                coveredMask[index] = opacity > 0.5
+                coveredMask[index] = opacity > Self.maxOpacityYieldingHits
             } else {
                 childMask[index] = true
             }
