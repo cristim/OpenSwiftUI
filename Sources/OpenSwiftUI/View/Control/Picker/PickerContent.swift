@@ -210,3 +210,32 @@ extension ForEach where ID == Data.Element.ID, Content: PickerContent, Data.Elem
         self.init(data, idGenerator: .keyPath(\.id), content: content)
     }
 }
+
+@available(OpenSwiftUI_v6_0, *)
+extension PickerBuilder {
+    /// The options of a picker, as a view.
+    public struct Content<Options: PickerContent>: View {
+        private let options: Options
+
+        nonisolated init(_ options: Options) {
+            self.options = options
+        }
+
+        public var body: some View {
+            options._identifiedView
+        }
+    }
+}
+
+// Not in Picker.swift, whose initializers these go through.
+@available(OpenSwiftUI_v6_0, *)
+extension Picker where Label == Text {
+    /// Creates a picker with a localized title from options built with `PickerBuilder`.
+    nonisolated public init<C: PickerContent>(
+        _ titleKey: LocalizedStringKey,
+        selection: Binding<SelectionValue>,
+        @PickerBuilder<SelectionValue> content: () -> C
+    ) where Content == PickerBuilder<SelectionValue>.Content<C> {
+        self.init(selection: selection, content: { PickerBuilder<SelectionValue>.Content(content()) }) { Text(titleKey) }
+    }
+}

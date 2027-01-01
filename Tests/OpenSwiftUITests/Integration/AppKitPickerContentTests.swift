@@ -203,6 +203,38 @@ struct AppKitPickerContentTests {
         }
     }
 
+    private func titledPicker() -> some View {
+        Picker("Choice", selection: .constant(1)) {
+            PickerOption(value: 1) { option(1) }
+            ForEach([Item(id: 2)]) { item in
+                PickerOption(value: item.id) { option(item.id) }
+            }
+        }
+    }
+
+    @Test
+    func aTitledPickerListsItsBuiltOptions() {
+        for fixture in [
+            Fixture(AnyView(titledPicker().pickerStyle(.inline))),
+            Fixture(AnyView(titledPicker().pickerStyle(.radioGroup))),
+            Fixture(AnyView(titledPicker().pickerStyle(.segmented))),
+        ] {
+            defer { fixture.window.close() }
+            #expect(fixture.ids == [1, 2])
+        }
+    }
+
+    @Test
+    func aTitledPickerShowsTheSelectedOptionInItsButton() {
+        for fixture in [
+            Fixture(AnyView(titledPicker().pickerStyle(.menu))),
+            Fixture(AnyView(titledPicker().pickerStyle(.wheel))),
+        ] {
+            defer { fixture.window.close() }
+            #expect(fixture.ids == [1])
+        }
+    }
+
     @Test
     func aPickerOfTaggedViewsStillShowsItsOptions() {
         let fixture = Fixture(
