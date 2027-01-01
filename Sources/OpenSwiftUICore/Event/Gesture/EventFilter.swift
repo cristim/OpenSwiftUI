@@ -24,7 +24,8 @@ package struct EventFilter<Value>: GestureModifier {
     ) -> _GestureOutputs<Value> {
         let filteredEvents = Attribute(EventFilterEvents(
             modifier: modifier.value,
-            events: inputs.events
+            events: inputs.events,
+            resetSeed: inputs.resetSeed
         ))
         var newInputs = inputs
         newInputs.events = filteredEvents[offset: { .of(&$0.events) }]
@@ -64,20 +65,29 @@ private struct FilteredEvents {
 
 // MARK: - EventFilterEvents
 
-private struct EventFilterEvents<BodyValue>: Rule {
+private struct EventFilterEvents<BodyValue>: ResettableGestureRule {
     @Attribute var modifier: EventFilter<BodyValue>
     @Attribute var events: [EventID: any EventType]
+    @Attribute var resetSeed: UInt32
+    var lastResetSeed: UInt32 = .zero
 
     typealias Value = FilteredEvents
 
-    var value: FilteredEvents {
+    // A failure is terminal: it lasts until the gesture is reset, also through updates without events.
+    var phaseValue: GesturePhase<Void> {
+        value.failed ? .failed : .possible(nil)
+    }
+
+    mutating func updateValue() {
+        guard resetIfNeeded() else {
+            return
+        }
         let filtered = events.optimisticFilter { event in
             modifier.predicate(event.value)
         }
-        return FilteredEvents(
-            events: filtered,
-            failed: filtered.count != events.count
-        )
+        let failed = filtered.count != events.count
+        // The body gets nothing from a failed sequence, or its callbacks could still run.
+        value = FilteredEvents(events: failed ? [:] : filtered, failed: failed)
     }
 }
 
