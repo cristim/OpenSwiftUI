@@ -104,10 +104,10 @@ final class NSViewPlatformViewDefinition: PlatformViewDefinition, @unchecked Sen
             if let customizing = view as? RecursiveIgnoreHitTestCustomizing {
                 customizing.recursiveIgnoreHitTest = state
             }
-        } else if view is HitTestingLeafPlatformView || view is _NSInheritedView,
-                  let container = view as? RecursiveIgnoreHitTestCustomizing {
-            // `ignoreHitTest` would spare the views inside a host or a group.
-            container.recursiveIgnoreHitTest = state
+        } else if view is HitTestingLeafPlatformView || view is _NSInheritedView || view is _NSShapeHitTestingView,
+                  let target = view as? RecursiveIgnoreHitTestCustomizing {
+            // `ignoreHitTest` would spare the views inside a host or a group, and a shape does not read it.
+            target.recursiveIgnoreHitTest = state
         }
         // The views that only draw ignore hit testing from `initView` on, and this must not turn that off.
     }
@@ -279,7 +279,7 @@ private class _NSShapeHitTestingView: _NSGraphicsView {
         guard !ResponderBasedHitTesting.isEnabled else {
             return super.hitTest(point)
         }
-        if UnifiedHitTestingFeature.isEnabled, super.hitTest(point) == nil {
+        if UnifiedHitTestingFeature.isEnabled ? super.hitTest(point) == nil : recursiveIgnoreHitTest {
             return nil
         }
         let point = convert(point, from: superview)

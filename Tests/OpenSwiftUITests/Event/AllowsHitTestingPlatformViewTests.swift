@@ -201,6 +201,35 @@ private struct EmptyPlaceRoot: View {
     }
 }
 
+/// A filled shape, which unlike a color AppKit's hit test answers, over a platform view.
+private struct ShapeRoot: View {
+    var grouped: Bool
+    var allowsHitTesting: Bool
+
+    var body: some View {
+        MarkerRepresentable(name: "below")
+            .frame(width: 120, height: 80)
+            .overlay {
+                if grouped {
+                    triangle.geometryGroup()
+                } else {
+                    triangle
+                }
+            }
+    }
+
+    var triangle: some View {
+        Path { path in
+            path.move(to: CGPoint(x: 0, y: 80))
+            path.addLine(to: CGPoint(x: 60, y: 0))
+            path.addLine(to: CGPoint(x: 120, y: 80))
+            path.closeSubpath()
+        }
+        .fill(Color.red)
+        .allowsHitTesting(allowsHitTesting)
+    }
+}
+
 @MainActor
 private func descendants<V: NSView>(_ type: V.Type, of view: NSView) -> [V] {
     view.subviews.flatMap { subview in
@@ -310,6 +339,20 @@ struct AllowsHitTestingPlatformViewTests {
             try withWindow(EmptyPlaceRoot()) { _, host in
                 let below = try #require(marker("below", in: host))
                 #expect(centerHit(host) === below)
+            }
+        }
+    }
+
+    @Test(.disabled(if: attributeGraphVendor == .oag), .tags(.aigc), arguments: Mode.allCases, [false, true])
+    private func shapeCoversThePlatformViewOnlyWhileAllowed(mode: Mode, grouped: Bool) throws {
+        try mode.semantics.test {
+            try withWindow(ShapeRoot(grouped: grouped, allowsHitTesting: true)) { _, host in
+                let below = try #require(marker("below", in: host))
+                for allows in [true, false, true, false] {
+                    host.rootView = ShapeRoot(grouped: grouped, allowsHitTesting: allows)
+                    layout(host)
+                    #expect((centerHit(host) === below) == !allows)
+                }
             }
         }
     }
