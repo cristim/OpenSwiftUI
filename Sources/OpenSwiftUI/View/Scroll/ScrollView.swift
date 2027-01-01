@@ -85,17 +85,38 @@ public nonisolated struct ScrollView<Content: View>: View {
 private struct ScrollBackgroundContainer<Content: View>: View {
     @Environment(\.scrollContentBackgroundVisibility) private var visibility
     @Environment(\.scrollContentBackgroundStyle) private var backgroundStyle
+    @Environment(\.isHostedByCALayer) private var isHostedByCALayer
     var content: Content
     var axes: Axis.Set
     var showsIndicators: Bool
 
     var body: some View {
-        AppKitScrollView(content: content, axes: axes, showsIndicators: showsIndicators)
+        viewport
             .background(alignment: .center) {
                 if visibility != .hidden, let backgroundStyle {
                     Rectangle().fill(backgroundStyle)
                 }
             }
+    }
+
+    @ViewBuilder
+    private var viewport: some View {
+        if isHostedByCALayer {
+            // Takes the proposed size and shows the start of the content. It does not scroll.
+            VStack { content }
+                .fixedSize(horizontal: axes.contains(.horizontal), vertical: axes.contains(.vertical))
+                .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: start)
+                .clipped()
+        } else {
+            AppKitScrollView(content: content, axes: axes, showsIndicators: showsIndicators)
+        }
+    }
+
+    private var start: Alignment {
+        Alignment(
+            horizontal: axes.contains(.horizontal) ? .leading : .center,
+            vertical: axes.contains(.vertical) ? .top : .center
+        )
     }
 }
 

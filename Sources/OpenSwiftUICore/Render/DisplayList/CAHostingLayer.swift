@@ -10,6 +10,20 @@
 public import Foundation
 @_spiOnly public import QuartzCore
 
+// MARK: - EnvironmentValues + isHostedByCALayer
+
+private struct IsHostedByCALayerKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    /// A CAHostingLayer has no platform view hosts, so a view that needs one has to draw itself instead.
+    package var isHostedByCALayer: Bool {
+        get { self[IsHostedByCALayerKey.self] }
+        set { self[IsHostedByCALayerKey.self] = newValue }
+    }
+}
+
 // MARK: - CAHostingLayer
 
 @_spi(ForUIKitOnly)
@@ -272,6 +286,7 @@ extension CAHostingLayer: ViewRendererHost {
     package func updateEnvironment() {
         var environment = environment
         environment.displayScale = contentsScale
+        environment.isHostedByCALayer = true
         environmentOverride.map {
             environment.plist.override(with: $0.plist)
         }
