@@ -125,18 +125,21 @@ private struct ListKeyResponder: NSViewRepresentable {
     func makeNSView(context: Context) -> ListKeyView { ListKeyView() }
 
     func updateNSView(_ view: ListKeyView, context: Context) {
+        view.keyPressHandlers = context.environment.keyPressHandlers
         didMake(view)
         view.focus = focus
         view.configure(delete: delete, move: move, activate: activate, exit: exit)
     }
 
     static func dismantleNSView(_ view: ListKeyView, coordinator: ()) {
+        view.keyPressHandlers = []
         view.loseFocus()
         view.configure(delete: nil, move: nil, activate: nil, exit: nil)
     }
 }
 
 final class ListKeyView: NSView {
+    var keyPressHandlers: [KeyPress.Handler] = []
     private var delete: (() -> Bool)?
     private var move: ((Int, Bool) -> Bool)?
     private var activate: (() -> Bool)?
@@ -226,6 +229,7 @@ final class ListKeyView: NSView {
 
     override func keyDown(with event: NSEvent) {
         updateRows()
+        if keyPressHandlers.handle(event) { return }
         if event.modifierFlags.intersection([.command, .control, .option]).isEmpty {
             let handled: Bool? = switch event.charactersIgnoringModifiers {
             case "\u{8}", "\u{7f}", "\u{f728}": delete?()
@@ -240,6 +244,13 @@ final class ListKeyView: NSView {
             if handled == true { return }
         }
         super.keyDown(with: event)
+    }
+
+    override func keyUp(with event: NSEvent) {
+        updateRows()
+        if !keyPressHandlers.handle(event) {
+            super.keyUp(with: event)
+        }
     }
 }
 #endif
