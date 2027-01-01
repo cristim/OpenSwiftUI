@@ -23,6 +23,9 @@ package protocol DynamicContainerItem {
     var list: Attribute<any ViewList>? { get }
 
     var viewID: ViewList.ID? { get }
+
+    /// Whether the item is kept but out of sight.
+    var isAway: Bool { get }
 }
 
 extension DynamicContainerItem {
@@ -37,4 +40,6 @@ extension DynamicContainerItem {
     package var list: Attribute<any ViewList>? { nil }
 
     package var viewID: ViewList.ID? { nil }
+
+    package var isAway: Bool { false }
 }
