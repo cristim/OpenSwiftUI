@@ -63,7 +63,7 @@ struct SearchFieldStateTests {
                     if !$0 { search.textWhenUnpresented = search.text }
                 }))
             } else {
-                Reader(search: search).searchable(text: text)
+                Reader(search: search).searchable(text: text, prompt: "Find")
             }
         }
     }
@@ -89,9 +89,9 @@ struct SearchFieldStateTests {
 
         var body: some View {
             Color.clear
-                .searchable(text: .constant(""))
+                .searchable(text: .constant(""), prompt: "Find")
                 .modifier(RequestReader { requests.nested = $0 })
-                .searchable(text: .constant(""))
+                .searchable(text: .constant(""), prompt: "Find")
                 .modifier(RequestReader { requests.outer = $0 })
                 .searchFocused($isFocused)
         }
@@ -119,10 +119,10 @@ struct SearchFieldStateTests {
         var body: some View {
             Color.clear.toolbar {
                 if isSearching {
-                    ToolbarItem(id: "while-searching") { Color.red.frame(width: 20, height: 20) }
+                    ToolbarItem(id: "while-searching", showsByDefault: true) { Color.red.frame(width: 20, height: 20) }
                 }
                 if showsExtraItem {
-                    ToolbarItem(id: "extra") { Color.blue.frame(width: 20, height: 20) }
+                    ToolbarItem(id: "extra", showsByDefault: true) { Color.blue.frame(width: 20, height: 20) }
                 }
             }
         }

@@ -141,7 +141,7 @@ struct SearchStateTests {
     @Test
     func searchableContentSeesTheSearch() throws {
         let search = Search(text: "serif")
-        host(Reader(search: search).searchable(text: search.textBinding))
+        host(Reader(search: search).searchable(text: search.textBinding, prompt: "Find"))
         #expect(search.isSearching == true)
         try #require(search.dismiss)()
         #expect(search.text == "")
