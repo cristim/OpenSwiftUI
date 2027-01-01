@@ -134,6 +134,9 @@ nonisolated struct SearchableTextModifier: ViewModifier {
     let placement: SearchFieldPlacement
     let prompt: Text?
     @Environment(\.searchSubmitAction) private var submitAction
+    @Environment(\.searchFocusRequest) private var focusRequest
+    /// Stands in for `isPresented` where the app passes none.
+    @State private var isPresentedByField = false
 
     init(
         text: Binding<String>,
@@ -151,7 +154,8 @@ nonisolated struct SearchableTextModifier: ViewModifier {
     func body(content: Content) -> some View {
         #if os(macOS)
         // Read here, so that a change by the app updates the field.
-        let isActive = isPresented?.wrappedValue ?? false
+        let isPresented = isPresented ?? $isPresentedByField
+        let isActive = isPresented.wrappedValue
         // Only the content: a change to the item's environment would rebuild the field while the user types.
         return content.modifier(SearchStateModifier(text: text, isPresented: isPresented)).toolbar {
             // isPresented tells whether searching is active; the field is there either way.
@@ -159,7 +163,8 @@ nonisolated struct SearchableTextModifier: ViewModifier {
             ToolbarItem(id: "openswiftui.search", placement: .automatic, showsByDefault: true) {
                 // GUESS: a fixed width, as a toolbar item takes the ideal size of its view.
                 AppKitSearchField(
-                    text: text, prompt: prompt, onSubmit: submitAction, isPresented: isPresented, isActive: isActive
+                    text: text, prompt: prompt, onSubmit: submitAction, isPresented: isPresented, isActive: isActive,
+                    focusRequest: focusRequest
                 )
                 .frame(width: 180)
             }
@@ -175,8 +180,9 @@ private struct AppKitSearchField: NSViewRepresentable {
     @Binding var text: String
     let prompt: Text?
     let onSubmit: (() -> Void)?
-    let isPresented: Binding<Bool>?
+    let isPresented: Binding<Bool>
     let isActive: Bool
+    let focusRequest: FocusRequest?
 
     func makeNSView(context: Context) -> ActivatingSearchField {
         let view = ActivatingSearchField()
@@ -199,8 +205,9 @@ private struct AppKitSearchField: NSViewRepresentable {
     func updateNSView(_ view: ActivatingSearchField, context: Context) {
         let presented = isPresented
         context.coordinator.isPresented = presented
-        view.onClick = { presented?.wrappedValue = true }
+        view.onClick = { if !presented.wrappedValue { presented.wrappedValue = true } }
         view.isActive = isActive
+        view.focus.configure(focusRequest)
         context.coordinator.text = $text
         context.coordinator.onSubmit = onSubmit
         let placeholder = prompt?.resolveString(in: context.environment) ?? ""
@@ -220,6 +227,7 @@ private struct AppKitSearchField: NSViewRepresentable {
     static func dismantleNSView(_ view: ActivatingSearchField, coordinator: Coordinator) {
         view.target = nil
         view.onClick = nil
+        view.focus.configure(nil)
         #if OPENSWIFTUI_DARLING
         view.setDelegate(nil)
         #else
@@ -243,6 +251,11 @@ private struct AppKitSearchField: NSViewRepresentable {
         @objc func controlTextDidChange(_ notification: Notification) {
             guard let field = notification.object as? NSSearchField, text.wrappedValue != field.stringValue else { return }
             text.wrappedValue = field.stringValue
+        }
+
+        // Not the field's `resignFirstResponder`: its editor is the first responder while the user types.
+        @objc func controlTextDidEndEditing(_ notification: Notification) {
+            (notification.object as? ActivatingSearchField)?.focus.reportFocus(false)
         }
 
         @objc func submit(_ field: NSSearchField) {
@@ -275,6 +288,7 @@ private extension NSSearchField {
 /// Takes the focus when search is presented and gives it up when search is dismissed.
 private final class ActivatingSearchField: NSSearchField {
     var onClick: (() -> Void)?
+    lazy var focus = AppKitFocusBinding(view: self)
     var isActive = false {
         didSet {
             guard isActive != oldValue else { return }
@@ -301,6 +315,20 @@ private final class ActivatingSearchField: NSSearchField {
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         if focusChangePending { scheduleFocusUpdate() }
+        focus.scheduleUpdate()
+    }
+
+    // Focus by keyboard or `searchFocused` presents the search as a click does. Reported later, as the focus can
+    // move during a view graph update.
+    override func becomeFirstResponder() -> Bool {
+        guard super.becomeFirstResponder() else { return false }
+        focus.reportFocus(true)
+        DispatchQueue.main.async { [weak self] in
+            // `isActive` means that the focus came from `isPresented` itself, which the app may have unset since.
+            guard let self, !isActive, currentEditor() != nil else { return }
+            onClick?()
+        }
+        return true
     }
 
     override func mouseDown(with event: NSEvent) {

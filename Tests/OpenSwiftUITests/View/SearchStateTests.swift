@@ -68,6 +68,42 @@ struct SearchStateTests {
         #expect(search.isSearching == expected)
     }
 
+    private struct DismissOnly: View {
+        let passes: Passes
+        @Environment(\.dismissSearch) private var dismissSearch
+
+        var body: some View {
+            passes.count += 1
+            return Color.clear
+        }
+    }
+
+    private final class Passes {
+        var count = 0
+    }
+
+    // A new action on each letter would republish the toolbar items of the content.
+    @Test
+    func typingLeavesTheActionAsItWas() {
+        let search = Search(text: "a")
+        let passes = Passes()
+        func makeView() -> some View {
+            DismissOnly(passes: passes).modifier(search.modifier)
+        }
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 300, height: 100),
+            styleMask: [.titled], backing: .buffered, defer: false
+        )
+        let host = NSHostingView(rootView: makeView())
+        window.contentView = host
+        host.layoutSubtreeIfNeeded()
+        let first = passes.count
+        search.text = "ab"
+        host.rootView = makeView()
+        host.layoutSubtreeIfNeeded()
+        #expect(passes.count == first)
+    }
+
     @Test
     func dismissingEmptiesTheFieldAndEndsThePresentation() throws {
         let search = Search(text: "serif", isPresented: true)
