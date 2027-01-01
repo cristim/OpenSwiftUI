@@ -1,5 +1,6 @@
 public import Foundation
 import OpenAttributeGraphShims
+import OpenSwiftUICore
 
 // FIXME
 struct AccessibilityNodeList {
@@ -54,10 +55,15 @@ public struct AccessibilityNodeProxy: Identifiable {
     public let isOpaque: Bool
     public let metadata: [String: String]?
 
-    // The serialized format is undocumented and nothing here produces such data.
+    /// A stub that always returns `nil`, because the data format is unknown.
     public static func deserialize(_ data: Data) -> AccessibilityNodeProxy? {
-        nil
+        _ = logDeserializeStub
+        return nil
     }
+
+    private static let logDeserializeStub: Void = Log.externalWarning(
+        "AccessibilityNodeProxy.deserialize(_:) is a stub and returns nil"
+    )
 
     static func makeProxyForIdentifiedView(
         with list: AccessibilityNodeList?,
