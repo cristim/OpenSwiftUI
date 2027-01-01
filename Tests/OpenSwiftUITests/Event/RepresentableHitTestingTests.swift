@@ -411,6 +411,35 @@ struct RepresentableHitTestingTests {
         }
     }
 
+    // A tap area that draws nothing takes the press when it is above the view,
+    // not when it is around, behind or beside it.
+    @Test(.disabled(if: attributeGraphVendor == .oag), .tags(.aigc))
+    func clearTapAreaTakesThePressOnlyFromAbove() throws {
+        for semantics in [Semantics.v5, Semantics.v6] {
+            try semantics.test {
+                let area = TapCounter()
+                let clear = Color.clear.contentShape(Rectangle()).onTapGesture { area.count += 1 }
+                let field = HitTestCountingRepresentable(events: ViewEvents())
+                @MainActor func check(_ view: some View, fires: Int, line: Int = #line) throws {
+                    area.count = 0
+                    // Taps of the card around, which none of these may fire.
+                    #expect(try tapsFromTwoClicks(on: view) == 0, "line \(line)")
+                    #expect(area.count == fires, "line \(line)")
+                }
+                try check(ZStack { field; clear }, fires: 2)
+                try check(field.overlay(clear), fires: 2)
+                try check(ZStack { ZStack { field }.background(Color.blue); HStack { clear } }, fires: 2)
+                try check(ZStack { clear; field }, fires: 0)
+                try check(field.background(clear), fires: 0)
+                try check(field.overlay(clear.frame(width: 10, height: 10).offset(x: -30)), fires: 0)
+                try check(field.overlay(clear.hidden()), fires: 0)
+                try check(field.overlay(clear.allowsHitTesting(false)), fires: 0)
+                // Cards in cards, each around the view.
+                try check(field.background(Color.blue).onTapGesture { area.count += 1 }, fires: 0)
+            }
+        }
+    }
+
     @Test(.disabled(if: attributeGraphVendor == .oag), .tags(.aigc))
     func buttonOverAPlatformViewKeepsItsClick() throws {
         for semantics in [Semantics.v5, Semantics.v6] {

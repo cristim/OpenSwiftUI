@@ -649,6 +649,11 @@ struct ViewLeafView<Content>: PrimitiveView, UnaryView where Content: PlatformVi
                     responder: PlatformViewResponder()
                 )
             )
+        } else if inputs.preferences.requiresViewResponders {
+            // This one contains no point, so hit tests find what they did without it.
+            outputs.preferences.viewResponders = Attribute(
+                PlatformViewPlaceFilter(view: view.value, responder: ViewResponder())
+            )
         }
         #endif
         return outputs
@@ -681,6 +686,20 @@ private struct PlatformViewResponderFilter<Content>: StatefulRule where Content:
             transform: $transform.changedValue(),
             parent: responder
         )
+        if !hasValue {
+            value = [responder]
+        }
+    }
+}
+
+private struct PlatformViewPlaceFilter<Content>: StatefulRule where Content: PlatformViewRepresentable {
+    @Attribute var view: ViewLeafView<Content>
+    let responder: ViewResponder
+
+    typealias Value = [ViewResponder]
+
+    mutating func updateValue() {
+        view.platformView.placeResponder = responder
         if !hasValue {
             value = [responder]
         }

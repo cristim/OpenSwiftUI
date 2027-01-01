@@ -133,7 +133,10 @@ class AppKitGestureRecognizer: NSGestureRecognizer {
             let location = view.superview?.convert(event.locationInWindow, from: nil) ?? event.locationInWindow
             guard let target = view.hitTest(location), target.handlesMouse(upTo: view) else { return (hit, false) }
             // Drawn views are transparent to AppKit, so what is above the one found has to be looked for.
-            return (hit, !target.isCovered(at: event.locationInWindow, below: view))
+            // What is hit can be above it without drawing anything.
+            let isBelow = target.isCovered(at: event.locationInWindow, below: view)
+                || hit?.isAbove(target, in: view) == true
+            return (hit, !isBelow)
         }
     }
 
@@ -283,6 +286,34 @@ extension AppKitGestureRecognizer: EventBindingSource {
 
     func didUpdate(gestureCategory: GestureCategory, in eventBridge: EventBindingBridge) {
         self.gestureCategory = gestureCategory
+    }
+}
+
+// MARK: - ResponderNode + platform views
+
+extension ResponderNode {
+    /// Whether this responder is in front of the platform view of `target`, and not one around it.
+    fileprivate func isAbove(_ target: NSView, in host: NSView) -> Bool {
+        // The outermost representable below `host` is the one with a responder in the same tree.
+        let views = Swift.sequence(first: target, next: \.superview).prefix { $0 !== host }
+        guard let place = views.compactMap({ ($0 as? any AnyPlatformViewHost)?.placeResponder }).last else {
+            return false
+        }
+        // For a responder around the view both branches below are the same child.
+        let path = Array(place.sequence)
+        var branch = self
+        while let parent = branch.nextResponder {
+            if let index = path.firstIndex(where: { $0 === parent }) {
+                // Children are in drawing order.
+                let children = (parent as? ViewResponder)?.children ?? []
+                guard let own = children.firstIndex(where: { $0 === branch }),
+                      let other = children.firstIndex(where: { $0 === path[index - 1] })
+                else { return false }
+                return own > other
+            }
+            branch = parent
+        }
+        return false
     }
 }
 

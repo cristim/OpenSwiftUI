@@ -14,6 +14,8 @@ import OpenAttributeGraphShims
 protocol AnyPlatformViewHost: AnyObject {
     var responder: PlatformViewResponder? { get }
 
+    var placeResponder: ViewResponder? { get }
+
     /// The environment of the representable as it is now.
     var environment: EnvironmentValues { get }
 }

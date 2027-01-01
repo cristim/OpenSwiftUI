@@ -48,6 +48,9 @@ where Content: PlatformViewRepresentable {
 
     weak var responder: PlatformViewResponder?
 
+    /// Where the view stands among the responders when it has no `responder`.
+    weak var placeResponder: ViewResponder?
+
     let safeAreaHelper: PlatformView.SafeAreaHelper = .init()
 
     #if os(iOS) || os(visionOS)
