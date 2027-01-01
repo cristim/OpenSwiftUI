@@ -20,7 +20,7 @@ import OpenSwiftUICore
 @available(visionOS, unavailable)
 @preconcurrency
 @MainActor
-public class NSHostingMenu<Content>: NSMenu where Content: View {
+open class NSHostingMenu<Content>: NSMenu where Content: View {
     public var rootView: Content {
         didSet {
             setContent()
@@ -43,8 +43,22 @@ public class NSHostingMenu<Content>: NSMenu where Content: View {
     }
 
     @available(*, unavailable)
-    public required init(coder: NSCoder) {
+    public dynamic required init(coder: NSCoder) {
         preconditionFailure("init(coder:) has not been implemented")
+    }
+
+    // NSMenu's copy takes the Swift properties without retaining them. The
+    // items are copies of these, since new content would start its state again.
+    // A pull-down button shows a copy and performs on the original.
+    @objc(copyWithZone:)
+    open override func copy(with zone: NSZone? = nil) -> Any {
+        let copy = NSHostingMenu(rootView: rootView)
+        copy.title = title
+        copy.removeAllItems()
+        for item in items {
+            copy.addItem(item.copy() as! NSMenuItem)
+        }
+        return copy
     }
 
     private func setContent() {

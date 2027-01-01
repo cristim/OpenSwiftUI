@@ -111,6 +111,62 @@ struct NSHostingMenuTests {
     }
 
     @Test
+    func aDisabledButtonAndADividerAreShownAsSuch() {
+        _ = NSApplication.shared
+        let menu = NSHostingMenu(rootView: Group {
+            Button("On") {}
+            Divider()
+            Button("Off") {}
+                .disabled(true)
+        })
+        open(menu)
+        #expect(menu.items.map(\.isSeparatorItem) == [false, true, false])
+        #expect(menu.items.first?.isEnabled == true)
+        #expect(menu.items.last?.isEnabled == false)
+    }
+
+    @Test
+    func aNewRootViewOfTheSameTypeKeepsTheState() {
+        _ = NSApplication.shared
+        let menu = NSHostingMenu(rootView: CountButton())
+        menu.performActionForItem(at: 0)
+        menu.rootView = CountButton()
+        #expect(menu.items.map(\.title) == ["Count 1"])
+    }
+
+    @Test
+    func droppingACopyLeavesTheOriginalWorking() {
+        _ = NSApplication.shared
+        let menu = NSHostingMenu(rootView: CountButton())
+        menu.performActionForItem(at: 0)
+        open(menu)
+        weak var droppedCopy: NSMenu?
+        autoreleasepool {
+            let copy = menu.copy() as? NSMenu
+            #expect(copy !== menu)
+            #expect(copy?.items.map(\.title) == ["Count 1"])
+            droppedCopy = copy
+        }
+        #expect(droppedCopy == nil)
+        open(menu)
+        menu.performActionForItem(at: 0)
+        open(menu)
+        #expect(menu.items.map(\.title) == ["Count 2"])
+    }
+
+    @Test
+    func theMenuIsReleased() {
+        _ = NSApplication.shared
+        weak var released: NSMenu?
+        autoreleasepool {
+            let menu = NSHostingMenu(rootView: Button("Once") {})
+            open(menu)
+            released = menu
+        }
+        #expect(released == nil)
+    }
+
+    @Test
     func aNewRootViewReplacesTheItems() {
         _ = NSApplication.shared
         let menu = NSHostingMenu(rootView: Button("Old") {})
