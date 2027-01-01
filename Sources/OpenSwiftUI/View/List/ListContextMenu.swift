@@ -17,8 +17,7 @@ final class ListContextMenu {
     }
 
     private var rows: [WeakRow] = []
-    // NSMenu does not retain the targets of its items or its delegate.
-    private var shown: AppKitEntriesMenu?
+    private let presented = PresentedContextMenu()
 
     nonisolated init() {}
 
@@ -43,17 +42,8 @@ final class ListContextMenu {
     ) -> NSMenu? {
         let clicked = value(at: event.locationInWindow, in: viewport.window)?.base as? Value
         let view = content(contextMenuItems(clicked: clicked, selection: selection))
-        // AppKit asks again before it shows the menu; the clicked set stays.
-        let menu = AppKitEntriesMenu { reader in
-            reader.setContent(view, environment: environment)
-        }
-        menu.menuNeedsUpdate(menu.menu)
-        guard !menu.menu.items.isEmpty else {
-            return nil
-        }
-        shown?.detach()
-        shown = menu
-        return menu.menu
+        // The clicked set stays for as long as the menu does.
+        return presented.menu(content: view, environment: environment)
     }
 }
 

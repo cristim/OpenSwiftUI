@@ -53,7 +53,7 @@ private struct AppKitTextEditor: NSViewRepresentable {
         textView.isEditable = enabled
         if textView.string != text { textView.string = text }
         textView.focus.configure(
-            context.environment.focusRequest,
+            context.environment.observedFocusRequest,
             relinquish: !enabled,
             exitAction: enabled ? context.environment.appKitExitAction : nil
         )

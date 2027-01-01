@@ -32,7 +32,8 @@ extension EnvironmentValues {
     /// The request a focus target serves: its own, which also reports to the observers.
     var observedFocusRequest: FocusRequest? {
         let request = focusRequest
-        let observers = focusObservers
+        // An observer of the same `FocusState` would overwrite the value that the request sets.
+        let observers = focusObservers.filter { $0.location != request?.location }
         guard let first = observers.first else { return request }
         return FocusRequest(
             location: request?.location ?? first.location,
@@ -104,9 +105,12 @@ final class AppKitFocusBinding {
     private var exitAction: (() -> Void)?
     /// Takes a `FocusState` request although the view does not accept first responder.
     var takesRequestedFocusOnly = false
+    /// Whether a view inside this one has the focus, which this view then leaves there.
+    private let holdsFocusWithin: (@MainActor () -> Bool)?
 
-    nonisolated init(view: NSView) {
+    nonisolated init(view: NSView, holdsFocusWithin: (@MainActor () -> Bool)? = nil) {
         self.view = view
+        self.holdsFocusWithin = holdsFocusWithin
     }
 
     func configure(_ request: FocusRequest?, relinquish: Bool = false, exitAction: (() -> Void)? = nil) {
@@ -134,18 +138,31 @@ final class AppKitFocusBinding {
             guard let self, let view = self.view, let window = view.window else { return }
             // A view that a toolbar moves gets its focus back from the move itself, if the request still stands.
             guard (view as? ToolbarFocusKeeping)?.movesToNewToolbar != true else { return }
-            #if OPENSWIFTUI_DARLING
-            let acceptsFocus = self.takesRequestedFocusOnly || view.acceptsFirstResponder()
-            #else
-            let acceptsFocus = self.takesRequestedFocusOnly || view.acceptsFirstResponder
-            #endif
-            if acceptsFocus, self.request?.matches() == true {
-                if !self.hasFocus {
-                    window.makeFirstResponder(view)
-                }
+            if self.wantsFocus(view) {
+                self.takeFocus(rechecks: true)
             } else if dismiss, self.hasFocus {
                 window.makeFirstResponder(nil)
             }
+        }
+    }
+
+    private func wantsFocus(_ view: NSView) -> Bool {
+        #if OPENSWIFTUI_DARLING
+        let acceptsFocus = takesRequestedFocusOnly || view.acceptsFirstResponder()
+        #else
+        let acceptsFocus = takesRequestedFocusOnly || view.acceptsFirstResponder
+        #endif
+        return acceptsFocus && request?.matches() == true
+    }
+
+    private func takeFocus(rechecks: Bool) {
+        guard let view, let window = view.window, wantsFocus(view), !hasFocus else { return }
+        if holdsFocusWithin?() != true {
+            window.makeFirstResponder(view)
+        } else if rechecks {
+            // A view inside that loses its request in this update gives up the focus in a block
+            // that is already queued, so look once more after it.
+            DispatchQueue.main.async { [weak self] in self?.takeFocus(rechecks: false) }
         }
     }
 
@@ -245,6 +262,7 @@ private struct FocusResponder: NSViewRepresentable {
         // change invalidates the responder even when its view value is reused.
         let enabled = context.environment.isEnabled
         target.view = view
+        view.keyPressHandlers = context.environment.keyPressHandlers
         view.configure(
             isFocusable: isFocusable && enabled,
             interactions: interactions,
@@ -256,6 +274,7 @@ private struct FocusResponder: NSViewRepresentable {
     }
 
     static func dismantleNSView(_ view: ResponderView, coordinator: ()) {
+        view.keyPressHandlers = []
         view.configure(
             isFocusable: false,
             interactions: [],
@@ -272,6 +291,7 @@ private struct FocusResponder: NSViewRepresentable {
         private var deleteAction: (() -> Void)?
         private var disablesFocusEffect = false
         private lazy var focus = AppKitFocusBinding(view: self)
+        var keyPressHandlers: [KeyPress.Handler] = []
 
         // The Darling SDK imports this Objective-C selector as a method.
         #if OPENSWIFTUI_DARLING
@@ -326,6 +346,7 @@ private struct FocusResponder: NSViewRepresentable {
         }
 
         override func keyDown(with event: NSEvent) {
+            if keyPressHandlers.handle(event) { return }
             let modifiers = event.modifierFlags.intersection([.command, .control, .option])
             let key = event.charactersIgnoringModifiers
             if modifiers.isEmpty, !event.modifierFlags.contains(.shift), key == "\u{1b}", focus.hasExitAction {
@@ -337,6 +358,12 @@ private struct FocusResponder: NSViewRepresentable {
                 return
             }
             super.keyDown(with: event)
+        }
+
+        override func keyUp(with event: NSEvent) {
+            if !keyPressHandlers.handle(event) {
+                super.keyUp(with: event)
+            }
         }
 
         override func doCommand(by selector: Selector) {

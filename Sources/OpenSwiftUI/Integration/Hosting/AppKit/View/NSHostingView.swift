@@ -234,6 +234,8 @@ open class NSHostingView<Content>: NSView, NSUserInterfaceValidations, XcodeView
 
     private var geometryChangeObserver: Any?
 
+    private let contextMenu = PresentedContextMenu()
+
     private lazy var eventBindingSource = BindingSource(hostingView: self)
 
     private lazy var eventBridge = AppKitEventBindingBridge(
@@ -1036,13 +1038,25 @@ open class NSHostingView<Content>: NSView, NSUserInterfaceValidations, XcodeView
         foreignSubviews.remove(subview)
     }
 
+    // A click that no view inside takes comes up to here.
+    @preconcurrency
+    @MainActor
+    override dynamic open func menu(for event: NSEvent) -> NSMenu? {
+        contextMenu.menu(for: event, in: self) ?? super.menu(for: event)
+    }
+
     // The gesture recognizer sees a press before this does. A press that SwiftUI content took must
     // not go on up: the window's frame view would start a window drag with it.
     override dynamic open func mouseDown(with nsEvent: NSEvent) {
         #if OPENSWIFTUI_DARLING
-        // Cocotron does not ask for the context menu on a Control click; the superviews do.
+        // Cocotron does not ask for the context menu on a Control click; this and the superviews do.
         if nsEvent.modifierFlags.contains(.control) {
-            return super.mouseDown(with: nsEvent)
+            if let menu = menu(for: nsEvent) {
+                NSMenu.popUpContextMenu(menu, with: nsEvent, for: self)
+            } else {
+                super.mouseDown(with: nsEvent)
+            }
+            return
         }
         #endif
         guard eventBridge.recognizer.takenMouseDown !== nsEvent else {

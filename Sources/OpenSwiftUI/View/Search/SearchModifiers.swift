@@ -310,18 +310,6 @@ private struct AppKitSearchField: NSViewRepresentable {
     }
 }
 
-private extension NSSearchField {
-    /// Writes `value` unless an input method is composing, keeping the caret's distance from the end.
-    func showWhileEditing(_ value: String) {
-        guard stringValue != value, (currentEditor() as? NSTextView)?.hasMarkedText() != true else { return }
-        // Read as NSText, whose selectedRange is a property in Darling's headers too.
-        let fromEnd = currentEditor().map { $0.string.utf16.count - $0.selectedRange.location - $0.selectedRange.length }
-        stringValue = value
-        guard let fromEnd, let editor = currentEditor() else { return }
-        editor.selectedRange = NSRange(location: max(0, value.utf16.count - fromEnd), length: 0)
-    }
-}
-
 /// Takes the focus when search is presented and gives it up when search is dismissed.
 private final class ActivatingSearchField: NSSearchField {
     var onClick: (() -> Void)?
@@ -416,6 +404,18 @@ private final class ActivatingSearchField: NSSearchField {
     override func mouseDown(with event: NSEvent) {
         onClick?()
         super.mouseDown(with: event)
+    }
+}
+
+private extension NSSearchField {
+    /// Writes `value` unless an input method is composing, keeping the caret's distance from the end.
+    func showWhileEditing(_ value: String) {
+        guard stringValue != value, (currentEditor() as? NSTextView)?.hasMarkedText() != true else { return }
+        // Read as NSText, whose selectedRange is a property in Darling's headers too.
+        let fromEnd = currentEditor().map { $0.string.utf16.count - $0.selectedRange.location - $0.selectedRange.length }
+        stringValue = value
+        guard let fromEnd, let editor = currentEditor() else { return }
+        editor.selectedRange = NSRange(location: max(0, value.utf16.count - fromEnd), length: 0)
     }
 }
 

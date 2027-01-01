@@ -220,6 +220,22 @@ extension Material: ShapeStyle {
     }
 }
 
+// Apple does not document these names, so they stay out of the public interface.
+// GUESS: only their names and types are known, from an app that imports them.
+@_spi(Private)
+@available(OpenSwiftUI_v7_0, *)
+@available(visionOS, unavailable)
+extension Material {
+    public struct _GlassVariant: Sendable {
+        public static var regular: _GlassVariant { _GlassVariant() }
+    }
+
+    // GUESS: the regular glass draws what `glassEffect(.regular)` draws here.
+    public static func _glass(_ variant: _GlassVariant) -> Material {
+        .regular
+    }
+}
+
 extension Material.ResolvedMaterial {
     /// The color the material is drawn with. The blur of the content behind is not drawn: the thickness of a
     /// material only sets how opaque this color is.

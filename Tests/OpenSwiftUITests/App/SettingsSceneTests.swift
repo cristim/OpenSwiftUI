@@ -66,7 +66,7 @@ struct SettingsSceneTests {
         graph.instantiate()
         let menus = AppKitCommandMenus(graph: graph, appName: "Fonts")
         menus.update()
-        #expect(menus.menus.map(\.item.title) == ["Fonts", "File", "Edit", "Window"])
+        #expect(menus.menus.map(\.item.title) == ["Fonts", "File", "Edit", "Window", "Help"])
         #expect(!menus.hasCommands)
         return try #require(menus.menus[index].item.submenu)
     }

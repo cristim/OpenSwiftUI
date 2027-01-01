@@ -103,7 +103,15 @@ struct MainMenuTests {
     @Test
     func commandMenusFollowTheAppMenuInOrder() {
         let fixture = Fixture()
-        #expect(fixture.titles == ["Fonts", "File", "Edit", "Tools", "Debug", "Window"])
+        #expect(fixture.titles == ["Fonts", "File", "Edit", "Tools", "Debug", "Window", "Help"])
+    }
+
+    @Test
+    func helpMenuHasTheAppHelpItemWithoutAnyCommandForIt() throws {
+        let fixture = Fixture()
+        let menu = try #require(fixture.mainMenu.items.last?.submenu)
+        #expect(menu.items.map(\.title) == ["Fonts Help"])
+        #expect(menu.items.first?.action == #selector(NSApplication.showHelp(_:)))
     }
 
     @Test
@@ -129,7 +137,7 @@ struct MainMenuTests {
         try #require(Self.name).wrappedValue = "Gadgets"
         fixture.update()
         #expect(fixture.mainMenu.items[3] === item)
-        #expect(fixture.titles == ["Fonts", "File", "Edit", "Gadgets", "Debug", "Window"])
+        #expect(fixture.titles == ["Fonts", "File", "Edit", "Gadgets", "Debug", "Window", "Help"])
         #expect(try fixture.openFirstMenu().items[1].title == "Count 1")
     }
 
@@ -138,7 +146,7 @@ struct MainMenuTests {
         let fixture = Fixture()
         try #require(Self.showsTools).wrappedValue = false
         fixture.update()
-        #expect(fixture.titles == ["Fonts", "File", "Edit", "Debug", "Window"])
+        #expect(fixture.titles == ["Fonts", "File", "Edit", "Debug", "Window", "Help"])
     }
 
     @Test
