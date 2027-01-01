@@ -151,7 +151,10 @@ final class AppKitFocusBinding {
 
     nonisolated func reportFocus(_ focused: Bool) {
         DispatchQueue.main.async { [weak self] in
-            guard let self, self.hasFocus == focused else { return }
+            guard let self else { return }
+            // A moving view has the focus it took only once the move gives it back; the move reports a loss.
+            let isMoving = (self.view as? ToolbarFocusKeeping)?.movesToNewToolbar == true
+            guard self.hasFocus == focused || (focused && isMoving) else { return }
             self.request?.update(focused)
         }
     }

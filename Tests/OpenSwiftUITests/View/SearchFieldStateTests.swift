@@ -213,6 +213,22 @@ struct SearchFieldStateTests {
     }
 
     @Test
+    func aToolbarRefreshAlreadyQueuedKeepsANewFocus() throws {
+        try withToolbarSearchField { search, field, window, _, showExtraItem, wait in
+            let host = try #require(window.contentView?.subviews.first as? NSHostingView<SearchingWindow>)
+            showExtraItem()
+            host.layoutSubtreeIfNeeded()
+            // Queues the refresh now, ahead of the report that the focus queues.
+            host.sceneBridgingOptions = [.toolbars]
+            window.makeFirstResponder(field)
+            wait()
+            #expect(window.toolbar?.items.count == 3)
+            #expect(field.currentEditor() != nil)
+            #expect(search.focusStates == [false, true])
+        }
+    }
+
+    @Test
     func aNewToolbarLeavesTheFocusWhereItWent() throws {
         try withToolbarSearchField { _, field, window, other, showExtraItem, wait in
             window.makeFirstResponder(field)

@@ -356,8 +356,7 @@ private final class ActivatingSearchField: NSSearchField {
             if let window, window.firstResponder === window, isStillPresented?() == true, !focus.isDeclined {
                 window.makeFirstResponder(self)
             }
-            // Focus selects the whole text, which the next letter would replace; `searchFocused` may have
-            // given it back already.
+            // Focus selects the whole text, which the next letter would replace.
             if let editor = currentEditor() {
                 if let selection { editor.selectedRange = selection }
             } else {
