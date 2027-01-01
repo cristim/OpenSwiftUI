@@ -52,9 +52,9 @@ private enum Mode: CaseIterable {
     var semantics: Semantics { self == .old ? .v5 : .v6 }
 }
 
-/// Without unified hit testing AppKit's hit test answers no view that only draws, and the container of a geometry group
-/// answers nil without asking its subviews, even while hit testing is allowed. So only a platform view alone is tried.
-private let overlayCases: [(Mode, Overlay)] = Overlay.allCases.map { (.unified, $0) } + [(.old, .platformView)]
+/// Without unified hit testing AppKit's hit test answers no view that only draws, so no color is tried there.
+private let overlayCases: [(Mode, Overlay)] = Overlay.allCases.map { (.unified, $0) }
+    + [(.old, .platformView), (.old, .group)]
 
 private struct ScrollRoot: View {
     var overlay: Overlay
@@ -125,6 +125,108 @@ private struct SwiftUIButtonRoot: View {
         .overlay {
             MarkerRepresentable(name: "overlay").allowsHitTesting(allowsHitTesting)
         }
+    }
+}
+
+/// What puts a container view of the display list around a platform view.
+private enum Container: CaseIterable {
+    case geometryGroup
+    case compositingGroup
+    case clipped
+    case mask
+    case blur
+    case nested
+    case offset
+    case scrollView
+
+    /// Where the platform view is, in the window.
+    var point: CGPoint { CGPoint(x: self == .offset ? 100 : 60, y: 55) }
+}
+
+/// The container is below the top of the window, so that it is not at the origin of its superview.
+private struct ContainerRoot: View {
+    var container: Container
+    var allowsHitTesting: Bool
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Color.red.frame(width: 120, height: 30)
+            content
+                .frame(width: 120, height: 50)
+                .allowsHitTesting(allowsHitTesting)
+        }
+    }
+
+    @ViewBuilder
+    var content: some View {
+        let view = MarkerRepresentable(name: "contained")
+        switch container {
+        case .geometryGroup:
+            view.geometryGroup()
+        case .compositingGroup:
+            view.compositingGroup()
+        case .clipped:
+            view.clipped()
+        case .mask:
+            view.mask { Color.black }
+        case .blur:
+            view.blur(radius: 1)
+        case .nested:
+            view.clipped().geometryGroup().compositingGroup()
+        case .offset:
+            view.frame(width: 20, height: 20)
+                .offset(x: 40)
+                .frame(width: 120, height: 50)
+                .geometryGroup()
+        case .scrollView:
+            ScrollView {
+                view.frame(width: 120, height: 400)
+            }
+            .geometryGroup()
+        }
+    }
+}
+
+/// A group that covers a platform view, and has its own one in a corner only.
+private struct EmptyPlaceRoot: View {
+    var body: some View {
+        MarkerRepresentable(name: "below")
+            .frame(width: 120, height: 80)
+            .overlay {
+                MarkerRepresentable(name: "corner")
+                    .frame(width: 20, height: 20)
+                    .frame(width: 120, height: 80, alignment: .topLeading)
+                    .geometryGroup()
+            }
+    }
+}
+
+/// A filled shape, which unlike a color AppKit's hit test answers, over a platform view.
+private struct ShapeRoot: View {
+    var grouped: Bool
+    var allowsHitTesting: Bool
+
+    var body: some View {
+        MarkerRepresentable(name: "below")
+            .frame(width: 120, height: 80)
+            .overlay {
+                if grouped {
+                    triangle.geometryGroup()
+                } else {
+                    triangle
+                }
+            }
+    }
+
+    var triangle: some View {
+        Path { path in
+            path.move(to: CGPoint(x: 0, y: 80))
+            path.addLine(to: CGPoint(x: 60, y: 0))
+            path.addLine(to: CGPoint(x: 120, y: 80))
+            path.closeSubpath()
+        }
+        .fill(Color.red)
+        .allowsHitTesting(allowsHitTesting)
     }
 }
 
@@ -211,6 +313,45 @@ struct AllowsHitTestingPlatformViewTests {
                     #expect(marker("content", in: host) === content)
                     #expect(marker("overlay", in: host) === overlayView)
                     #expect(overlayView?.superview === overlaySuperview)
+                }
+            }
+        }
+    }
+
+    @Test(.disabled(if: attributeGraphVendor == .oag), .tags(.aigc), arguments: Mode.allCases, Container.allCases)
+    private func containedViewIsHitOnlyWhileAllowed(mode: Mode, container: Container) throws {
+        try mode.semantics.test {
+            try withWindow(ContainerRoot(container: container, allowsHitTesting: true)) { _, host in
+                let view = try #require(marker("contained", in: host))
+                for allows in [true, false, true, false] {
+                    host.rootView = ContainerRoot(container: container, allowsHitTesting: allows)
+                    layout(host)
+                    let hit = host.hitTest(host.convert(container.point, to: host.superview))
+                    #expect((hit === view) == allows)
+                }
+            }
+        }
+    }
+
+    @Test(.disabled(if: attributeGraphVendor == .oag), .tags(.aigc), arguments: Mode.allCases)
+    private func emptyPlaceOfAGroupIsNotHit(mode: Mode) throws {
+        try mode.semantics.test {
+            try withWindow(EmptyPlaceRoot()) { _, host in
+                let below = try #require(marker("below", in: host))
+                #expect(centerHit(host) === below)
+            }
+        }
+    }
+
+    @Test(.disabled(if: attributeGraphVendor == .oag), .tags(.aigc), arguments: Mode.allCases, [false, true])
+    private func shapeCoversThePlatformViewOnlyWhileAllowed(mode: Mode, grouped: Bool) throws {
+        try mode.semantics.test {
+            try withWindow(ShapeRoot(grouped: grouped, allowsHitTesting: true)) { _, host in
+                let below = try #require(marker("below", in: host))
+                for allows in [true, false, true, false] {
+                    host.rootView = ShapeRoot(grouped: grouped, allowsHitTesting: allows)
+                    layout(host)
+                    #expect((centerHit(host) === below) == !allows)
                 }
             }
         }

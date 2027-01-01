@@ -104,9 +104,10 @@ final class NSViewPlatformViewDefinition: PlatformViewDefinition, @unchecked Sen
             if let customizing = view as? RecursiveIgnoreHitTestCustomizing {
                 customizing.recursiveIgnoreHitTest = state
             }
-        } else if view is HitTestingLeafPlatformView, let host = view as? RecursiveIgnoreHitTestCustomizing {
-            // `ignoreHitTest` would spare the views inside the host.
-            host.recursiveIgnoreHitTest = state
+        } else if view is HitTestingLeafPlatformView || view is _NSInheritedView || view is _NSShapeHitTestingView,
+                  let target = view as? RecursiveIgnoreHitTestCustomizing {
+            // `ignoreHitTest` would spare the views inside a host or a group, and a shape does not read it.
+            target.recursiveIgnoreHitTest = state
         }
         // The views that only draw ignore hit testing from `initView` on, and this must not turn that off.
     }
@@ -224,8 +225,7 @@ class _NSInheritedView: _NSGraphicsView, HitTestsAsOpaqueCustomizing {
     }
 
     override func hitTest(_ point: NSPoint) -> NSView? {
-        guard !ResponderBasedHitTesting.isEnabled,
-              UnifiedHitTestingFeature.isEnabled else {
+        guard !ResponderBasedHitTesting.isEnabled else {
             return super.hitTest(point)
         }
         guard !isHiddenOrHasHiddenAncestor, !recursiveIgnoreHitTest else {
@@ -237,7 +237,8 @@ class _NSInheritedView: _NSGraphicsView, HitTestsAsOpaqueCustomizing {
                 return result
             }
         }
-        guard hitTestsAsOpaque, frame.contains(point) else {
+        let answersItself = UnifiedHitTestingFeature.isEnabled ? hitTestsAsOpaque : !ignoreHitTest
+        guard answersItself, frame.contains(point) else {
             return nil
         }
         return self
@@ -287,7 +288,7 @@ private class _NSShapeHitTestingView: _NSGraphicsView {
         guard !ResponderBasedHitTesting.isEnabled else {
             return super.hitTest(point)
         }
-        if UnifiedHitTestingFeature.isEnabled, super.hitTest(point) == nil {
+        if UnifiedHitTestingFeature.isEnabled ? super.hitTest(point) == nil : recursiveIgnoreHitTest {
             return nil
         }
         let point = convert(point, from: superview)
