@@ -4,6 +4,7 @@
 //
 //  Status: Complete
 
+import Foundation
 package import OpenAttributeGraphShims
 
 // MARK: - _AllowsHitTestingModifier
@@ -24,6 +25,22 @@ public struct _AllowsHitTestingModifier: ViewModifier, Equatable, MultiViewModif
         body: @escaping (_Graph, _ViewInputs) -> _ViewOutputs
     ) -> _ViewOutputs {
         var outputs = body(_Graph(), inputs)
+        // The responders cover SwiftUI's own events. With unified hit testing the platform views answer the platform's
+        // hit test themselves, so the display list has to tell them too.
+        if inputs.preferences.requiresDisplayList, UnifiedHitTestingFeature.isEnabled {
+            let identity = DisplayList.Identity()
+            inputs.pushIdentity(identity)
+            outputs.displayList = Attribute(
+                AllowsHitTestingDisplayList(
+                    identity: identity,
+                    modifier: modifier.value,
+                    position: inputs.animatedPosition(),
+                    size: inputs.animatedSize(),
+                    containerPosition: inputs.containerPosition,
+                    content: .init(outputs.displayList)
+                )
+            )
+        }
         guard inputs.preferences.requiresViewResponders else {
             return outputs
         }
@@ -110,5 +127,33 @@ private struct AllowsHitTestingResponderFilter: StatefulRule {
         if !hasValue {
             value = [responder]
         }
+    }
+}
+
+// MARK: - AllowsHitTestingDisplayList
+
+private struct AllowsHitTestingDisplayList: Rule, AsyncAttribute {
+    let identity: DisplayList.Identity
+    @Attribute var modifier: _AllowsHitTestingModifier
+    @Attribute var position: ViewOrigin
+    @Attribute var size: ViewSize
+    @Attribute var containerPosition: ViewOrigin
+    @OptionalAttribute var content: DisplayList?
+
+    var value: DisplayList {
+        var content = content ?? .init()
+        guard !modifier.allowsHitTesting, !content.isEmpty else {
+            return content
+        }
+        let version = DisplayList.Version(forUpdate: ())
+        let origin = CGPoint(position - containerPosition)
+        // The content is placed in the container, so it moves into the frame of the new item.
+        content.translate(by: CGSize(width: -origin.x, height: -origin.y), version: version)
+        return DisplayList(DisplayList.Item(
+            .effect(.properties(.ignoresEvents), content),
+            frame: CGRect(origin: origin, size: size.value),
+            identity: identity,
+            version: version
+        ))
     }
 }
