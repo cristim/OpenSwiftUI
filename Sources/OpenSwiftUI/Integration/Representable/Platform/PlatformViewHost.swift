@@ -521,7 +521,9 @@ extension PlatformViewHost: HitTestingLeafPlatformView {
             let result = super.hitTest(point)
             return result === self ? nil : result
         } else {
-            return super.hitTest(point)
+            // A view that declines the hit stays declined: the host is not a target itself.
+            let result = super.hitTest(point)
+            return result === self ? nil : result
         }
     }
     #endif
