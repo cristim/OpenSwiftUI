@@ -173,16 +173,25 @@ class _NSGraphicsView: NSView, RecursiveIgnoreHitTestCustomizing, AcceptsFirstMo
         }
         if UnifiedHitTestingFeature.isEnabled {
             guard !recursiveIgnoreHitTest,
-                  alphaValue >= ViewResponder.minOpacityForHitTest else {
+                  let hit = super.hitTest(point),
+                  opacityInHost > ViewResponder.maxOpacityYieldingHits else {
                 return nil
             }
-            return super.hitTest(point)
+            return hit
         } else {
             guard !ignoreHitTest, frame.contains(point) else {
                 return nil
             }
             return self
         }
+    }
+
+    /// The opacity this view is seen with, through its containers. A faint view that only draws can answer no hit
+    /// test: the hosting view then gets the hit if nothing below does, and its responders find the faint view.
+    private var opacityInHost: Double {
+        sequence(first: self as NSView, next: \.superview)
+            .prefix { !($0 is any HostingViewProtocol) }
+            .reduce(1) { $0 * Double($1.alphaValue) }
     }
 
     override func _nextResponder(for event: NSEvent?) -> NSResponder? {
