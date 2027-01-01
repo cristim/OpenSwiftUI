@@ -54,6 +54,8 @@ open class NSHostingMenu<Content>: NSMenu where Content: View {
     open override func copy(with zone: NSZone? = nil) -> Any {
         let copy = NSHostingMenu(rootView: rootView)
         copy.title = title
+        copy.identifier = identifier
+        copy.appearance = appearance
         copy.removeAllItems()
         for item in items {
             copy.addItem(item.copy() as! NSMenuItem)

@@ -141,8 +141,11 @@ struct NSHostingMenuTests {
         menu.performActionForItem(at: 0)
         open(menu)
         weak var droppedCopy: NSMenu?
+        menu.identifier = NSUserInterfaceItemIdentifier("count")
+        menu.appearance = NSAppearance(named: .darkAqua)
         autoreleasepool {
             let copy = menu.copy() as? NSMenu
+            #expect(copy?.identifier == menu.identifier && copy?.appearance === menu.appearance)
             #expect(copy !== menu)
             #expect(copy?.items.map(\.title) == ["Count 1"])
             droppedCopy = copy
