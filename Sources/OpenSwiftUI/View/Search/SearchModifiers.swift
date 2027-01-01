@@ -150,11 +150,17 @@ nonisolated struct SearchableTextModifier: ViewModifier {
     @MainActor
     func body(content: Content) -> some View {
         #if os(macOS)
-        content.toolbar {
+        // Read here, so that a change by the app updates the field.
+        let isActive = isPresented?.wrappedValue ?? false
+        return content.toolbar {
             // isPresented tells whether searching is active; the field is there either way.
-            ToolbarItem(placement: .automatic) {
+            // The id keeps the field's host, and so the field, when other toolbar items come and go.
+            ToolbarItem(id: "openswiftui.search", placement: .automatic, showsByDefault: true) {
                 // GUESS: a fixed width, as a toolbar item takes the ideal size of its view.
-                AppKitSearchField(text: text, prompt: prompt, onSubmit: submitAction).frame(width: 180)
+                AppKitSearchField(
+                    text: text, prompt: prompt, onSubmit: submitAction, isPresented: isPresented, isActive: isActive
+                )
+                .frame(width: 180)
             }
         }
         #else
@@ -168,9 +174,11 @@ private struct AppKitSearchField: NSViewRepresentable {
     @Binding var text: String
     let prompt: Text?
     let onSubmit: (() -> Void)?
+    let isPresented: Binding<Bool>?
+    let isActive: Bool
 
-    func makeNSView(context: Context) -> NSSearchField {
-        let view = NSSearchField()
+    func makeNSView(context: Context) -> ActivatingSearchField {
+        let view = ActivatingSearchField()
         // Darling declares the delegate as a pair of methods, macOS as a property.
         #if OPENSWIFTUI_DARLING
         view.setDelegate(context.coordinator)
@@ -187,7 +195,11 @@ private struct AppKitSearchField: NSViewRepresentable {
         return view
     }
 
-    func updateNSView(_ view: NSSearchField, context: Context) {
+    func updateNSView(_ view: ActivatingSearchField, context: Context) {
+        let presented = isPresented
+        context.coordinator.isPresented = presented
+        view.onClick = { presented?.wrappedValue = true }
+        view.isActive = isActive
         context.coordinator.text = $text
         context.coordinator.onSubmit = onSubmit
         let placeholder = prompt?.resolveString(in: context.environment) ?? ""
@@ -204,8 +216,9 @@ private struct AppKitSearchField: NSViewRepresentable {
         }
     }
 
-    static func dismantleNSView(_ view: NSSearchField, coordinator: Coordinator) {
+    static func dismantleNSView(_ view: ActivatingSearchField, coordinator: Coordinator) {
         view.target = nil
+        view.onClick = nil
         #if OPENSWIFTUI_DARLING
         view.setDelegate(nil)
         #else
@@ -220,6 +233,7 @@ private struct AppKitSearchField: NSViewRepresentable {
     final class Coordinator: PlatformViewCoordinator {
         var text: Binding<String>
         var onSubmit: (() -> Void)?
+        var isPresented: Binding<Bool>?
 
         init(text: Binding<String>) {
             self.text = text
@@ -232,8 +246,14 @@ private struct AppKitSearchField: NSViewRepresentable {
 
         @objc func submit(_ field: NSSearchField) {
             if text.wrappedValue != field.stringValue { text.wrappedValue = field.stringValue }
-            // The cancel button empties the field and sends the action too.
-            guard !field.stringValue.isEmpty else { return }
+            // The cancel button and Escape empty the field and send the action too, as Return
+            // in an empty field does.
+            guard !field.stringValue.isEmpty else {
+                let event = NSApplication.shared.currentEvent
+                let isReturn = event?.type == .keyDown && ["\r", "\u{3}"].contains(event?.charactersIgnoringModifiers)
+                if !isReturn { isPresented?.wrappedValue = false }
+                return
+            }
             onSubmit?()
         }
     }
@@ -248,6 +268,43 @@ private extension NSSearchField {
         stringValue = value
         guard let fromEnd, let editor = currentEditor() else { return }
         editor.selectedRange = NSRange(location: max(0, value.utf16.count - fromEnd), length: 0)
+    }
+}
+
+/// Takes the focus when search is presented and gives it up when search is dismissed.
+private final class ActivatingSearchField: NSSearchField {
+    var onClick: (() -> Void)?
+    var isActive = false {
+        didSet {
+            guard isActive != oldValue else { return }
+            focusChangePending = true
+            scheduleFocusUpdate()
+        }
+    }
+    // One request for each change: a field that only moves to another window leaves the focus alone.
+    private var focusChangePending = false
+
+    // Deferred, as changing the first responder during a view graph update is not safe.
+    private func scheduleFocusUpdate() {
+        DispatchQueue.main.async { [weak self] in
+            guard let self, focusChangePending, let window else { return }
+            focusChangePending = false
+            if isActive, currentEditor() == nil {
+                window.makeFirstResponder(self)
+            } else if !isActive, currentEditor() != nil {
+                window.makeFirstResponder(nil)
+            }
+        }
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if focusChangePending { scheduleFocusUpdate() }
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        onClick?()
+        super.mouseDown(with: event)
     }
 }
 

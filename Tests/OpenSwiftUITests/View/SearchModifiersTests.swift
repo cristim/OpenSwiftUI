@@ -209,6 +209,63 @@ struct SearchModifiersTests {
         #expect(box.submitted == ["serif"])
     }
 
+    @Test(.disabled(if: attributeGraphVendor == .oag))
+    func isPresentedMovesTheFocusAndFollowsTheUser() throws {
+        var isPresented = true
+        var searches = 0
+        func makeView() -> some View {
+            Color.red
+                .searchable(
+                    text: .constant(""),
+                    isPresented: Binding(get: { isPresented }, set: { isPresented = $0 }),
+                    prompt: "Find"
+                )
+                .onSubmit(of: .search) { searches += 1 }
+        }
+        func wait() {
+            RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.1))
+        }
+        let (window, itemHost, field) = try hostedSearchField(try toolbarView(of: makeView()))
+        defer { window.contentView = nil }
+        wait()
+        #expect(field.currentEditor() != nil)
+
+        isPresented = false
+        itemHost.rootView = try toolbarView(of: makeView())
+        itemHost.layoutSubtreeIfNeeded()
+        wait()
+        #expect(field.currentEditor() == nil)
+
+        // The mouse up is queued first, as mouse down tracks the mouse until it gets one.
+        func mouse(_ type: NSEvent.EventType) throws -> NSEvent {
+            try #require(NSEvent.mouseEvent(
+                with: type,
+                location: field.convert(NSPoint(x: field.bounds.midX, y: field.bounds.midY), to: nil),
+                modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil,
+                eventNumber: 0, clickCount: 1, pressure: 0
+            ))
+        }
+        NSApplication.shared.postEvent(try mouse(.leftMouseUp), atStart: true)
+        field.mouseDown(with: try mouse(.leftMouseDown))
+        #expect(isPresented)
+
+        // Presented already: a move does not take the focus back from where the user put it.
+        itemHost.rootView = try toolbarView(of: makeView())
+        itemHost.layoutSubtreeIfNeeded()
+        wait()
+        window.makeFirstResponder(nil)
+        window.contentView = nil
+        window.contentView = itemHost
+        wait()
+        #expect(field.currentEditor() == nil)
+
+        // The cancel button leaves the field empty and sends the action.
+        isPresented = true
+        _ = field.sendAction(field.action, to: field.target)
+        #expect(!isPresented)
+        #expect(searches == 0)
+    }
+
     private func toolbarView(of view: some View) throws -> AnyView {
         let host = NSHostingView(rootView: view)
         let items = Update.ensure {
@@ -216,7 +273,10 @@ struct SearchModifiersTests {
             host.updateGraph()
             return host.viewGraph.preferenceValues()[ToolbarPreferenceKey.self].value
         }
-        return AnyView(try #require(items.first).element.view)
+        let item = try #require(items.first)
+        // With an id, the field stays the same one when other toolbar items change.
+        #expect(item.element.id != nil)
+        return AnyView(item.element.view)
     }
 
     private func hostedSearchField<Content: View>(
