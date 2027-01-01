@@ -51,9 +51,10 @@ public struct _ModifiersGesture<Content>: PrimitiveGesture, PubliclyPrimitiveGes
     package var internalBody: some Gesture<Content.Value> {
         let required = requiredModifiers
         var filtered = content.eventFilter(forType: MouseEvent.self) { event in
-            event.modifiers.isSuperset(of: required)
+            // Only a press is refused: a sequence hands a running press over without one, and macOS lets that pass.
+            event.phase != .began || event.modifiers.isSuperset(of: required)
         }
-        // The press, or the event with which a sequence hands a running press over.
+        // Once accepted, later presses of the same gesture pass too.
         filtered.modifier.judgesFirstMouseEventOnly = true
         return filtered
     }

@@ -95,16 +95,16 @@ struct ModifiersGestureTests {
         }
     }
 
-    // The drag takes over a running press, and is judged by the first event it gets.
+    // The drag takes over a running press without seeing it begin, so the keys are not judged.
     @Test(arguments: [
         // The flags of the long press, of the drag and of the release.
-        ([NSEvent.ModifierFlags.command, .command, .command], 2),
-        ([[], .command, .command], 2),
-        ([.command, .command, []], 2),
-        ([.command, [], []], 0),
-        ([.command, [], .command], 0),
+        [NSEvent.ModifierFlags.command, .command, .command],
+        [[], .command, .command],
+        [.command, .command, []],
+        [.command, [], []],
+        [[], [], []],
     ])
-    func aModifiedDragAfterALongPressNeedsTheKeyAtTheHandover(flags: [NSEvent.ModifierFlags], count: Int) throws {
+    func aModifiedDragAfterALongPressTakesTheRunningPress(flags: [NSEvent.ModifierFlags]) throws {
         try Semantics.v6.test {
             var ended = 0
             let gesture = LongPressGesture(minimumDuration: 0.1)
@@ -120,7 +120,7 @@ struct ModifiersGestureTests {
                 host.wait(0.1)
                 host.reset()
             }
-            #expect(ended == count)
+            #expect(ended == 2)
         }
     }
 
