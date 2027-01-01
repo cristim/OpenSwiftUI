@@ -55,6 +55,8 @@ public class CAHostingLayer<Content>: CALayer where Content: View {
 
     private var canAdvanceTimeAutomatically: Bool = true
 
+    private var lastUpdateTime = CACurrentMediaTime()
+
     private var allowFrameChanges: Bool = true
 
     private var nextTimerTime: Time?
@@ -146,16 +148,16 @@ public class CAHostingLayer<Content>: CALayer where Content: View {
         super.layoutSublayers()
         guard canAdvanceTimeAutomatically else { return }
         Update.locked {
-            let startTime = CACurrentMediaTime()
+            // The time moves with the clock, whatever asked for this layout.
+            let time = CACurrentMediaTime()
+            currentTimestamp.seconds += time - lastUpdateTime
+            lastUpdateTime = time
             isUpdating = true
             render(interval: 0, updateDisplayList: true, targetTimestamp: nil)
             isUpdating = false
             if needsDeferredUpdate {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.0 / 60.0) { [weak self] in
-                    guard let self else { return }
-                    let elapsed = CACurrentMediaTime() - startTime
-                    currentTimestamp.seconds += elapsed
-                    setNeedsLayout()
+                    self?.setNeedsLayout()
                 }
                 needsDeferredUpdate = false
             }
