@@ -11,6 +11,7 @@ import OpenAttributeGraphShims
 import OpenSwiftUICore
 import OpenSwiftUITestsSupport
 import Testing
+import UniformTypeIdentifiers
 
 /// A wrapper whose view answers no hit test, alone or with a plain view inside.
 private final class DecliningView: NSView {
@@ -187,6 +188,45 @@ struct DecliningRepresentableHitTestingTests {
                     #expect(counts.cover == (cover.declines ? 0 : 1))
                 }
             }
+        }
+    }
+
+    // The drop and hover helpers are views that decline every hit.
+    @Test(.disabled(if: attributeGraphVendor == .oag), .tags(.aigc), arguments: Mode.allCases)
+    private func cardWithADropTargetKeepsItsTap(mode: Mode) throws {
+        try mode.semantics.test {
+            let counts = Counts()
+            // The tap around the drop target, and inside it, where the helper lies over the gesture.
+            let around = Color.blue
+                .onDrop(of: [UTType.fileURL], isTargeted: nil) { _ in false }
+                .onTapGesture { counts.below += 1 }
+            let inside = Color.blue
+                .onTapGesture { counts.cover += 1 }
+                .onDrop(of: [UTType.fileURL], isTargeted: nil) { _ in false }
+            try withWindow(around) { window, host in
+                try clickRecognizer(of: host, in: window)
+            }
+            try withWindow(inside) { window, host in
+                try clickRecognizer(of: host, in: window)
+            }
+            #expect(counts.below == 1)
+            #expect(counts.cover == 1)
+        }
+    }
+
+    @Test(.disabled(if: attributeGraphVendor == .oag), .tags(.aigc), arguments: Mode.allCases)
+    private func cardWithHoverKeepsItsButton(mode: Mode) throws {
+        try mode.semantics.test {
+            let counts = Counts()
+            let card = Button(action: { counts.below += 1 }) {
+                Color.blue
+            }
+            .buttonStyle(.plain)
+            .onHover { _ in }
+            try withWindow(card) { window, host in
+                try clickRecognizer(of: host, in: window)
+            }
+            #expect(counts.below == 1)
         }
     }
 
