@@ -32,7 +32,8 @@ extension EnvironmentValues {
     /// The request a focus target serves: its own, which also reports to the observers.
     var observedFocusRequest: FocusRequest? {
         let request = focusRequest
-        let observers = focusObservers
+        // An observer of the same `FocusState` would overwrite the value that the request sets.
+        let observers = focusObservers.filter { $0.location != request?.location }
         guard let first = observers.first else { return request }
         return FocusRequest(
             location: request?.location ?? first.location,
@@ -104,9 +105,12 @@ final class AppKitFocusBinding {
     private var exitAction: (() -> Void)?
     /// Takes a `FocusState` request although the view does not accept first responder.
     var takesRequestedFocusOnly = false
+    /// Whether a view inside this one has the focus, which this view then leaves there.
+    private let holdsFocusWithin: (@MainActor () -> Bool)?
 
-    nonisolated init(view: NSView) {
+    nonisolated init(view: NSView, holdsFocusWithin: (@MainActor () -> Bool)? = nil) {
         self.view = view
+        self.holdsFocusWithin = holdsFocusWithin
     }
 
     func configure(_ request: FocusRequest?, relinquish: Bool = false, exitAction: (() -> Void)? = nil) {
@@ -132,18 +136,31 @@ final class AppKitFocusBinding {
         // responders. Make that change after the view graph finishes updating.
         DispatchQueue.main.async { [weak self] in
             guard let self, let view = self.view, let window = view.window else { return }
-            #if OPENSWIFTUI_DARLING
-            let acceptsFocus = self.takesRequestedFocusOnly || view.acceptsFirstResponder()
-            #else
-            let acceptsFocus = self.takesRequestedFocusOnly || view.acceptsFirstResponder
-            #endif
-            if acceptsFocus, self.request?.matches() == true {
-                if !self.hasFocus {
-                    window.makeFirstResponder(view)
-                }
+            if self.wantsFocus(view) {
+                self.takeFocus(rechecks: true)
             } else if dismiss, self.hasFocus {
                 window.makeFirstResponder(nil)
             }
+        }
+    }
+
+    private func wantsFocus(_ view: NSView) -> Bool {
+        #if OPENSWIFTUI_DARLING
+        let acceptsFocus = takesRequestedFocusOnly || view.acceptsFirstResponder()
+        #else
+        let acceptsFocus = takesRequestedFocusOnly || view.acceptsFirstResponder
+        #endif
+        return acceptsFocus && request?.matches() == true
+    }
+
+    private func takeFocus(rechecks: Bool) {
+        guard let view, let window = view.window, wantsFocus(view), !hasFocus else { return }
+        if holdsFocusWithin?() != true {
+            window.makeFirstResponder(view)
+        } else if rechecks {
+            // A view inside that loses its request in this update gives up the focus in a block
+            // that is already queued, so look once more after it.
+            DispatchQueue.main.async { [weak self] in self?.takeFocus(rechecks: false) }
         }
     }
 

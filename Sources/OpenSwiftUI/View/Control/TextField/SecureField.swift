@@ -86,7 +86,7 @@ private struct AppKitSecureField: NSViewRepresentable {
         if view.placeholderString != placeholder { view.placeholderString = placeholder }
         if view.stringValue != text { view.stringValue = text }
         view.focus.configure(
-            context.environment.focusRequest,
+            context.environment.observedFocusRequest,
             exitAction: context.environment.isEnabled ? context.environment.appKitExitAction : nil
         )
     }

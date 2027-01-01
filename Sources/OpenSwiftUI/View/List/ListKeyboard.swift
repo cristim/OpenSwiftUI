@@ -36,6 +36,7 @@ struct ListKeyboard<Value: Hashable>: ViewModifier {
     @Environment(\.appKitDeleteAction) var deleteCommand
     @Environment(\.appKitExitAction) var exitCommand
     @Environment(\.isEnabled) var isEnabled
+    @Environment(\.focusRequest) var focusRequest
     /// The selectable rows, in display order.
     let rows: [(value: Value, content: _VariadicView.Children.Element)]
     let selection: ListSelection<Value>
@@ -46,18 +47,28 @@ struct ListKeyboard<Value: Hashable>: ViewModifier {
     let primaryAction: ((Set<Value>) -> Void)?
 
     func body(content: Content) -> some View {
-        content.background {
-            if selection.isSelectable {
-                ListKeyResponder(
-                    didMake: { state.responder = $0 },
-                    focus: { isFocused.wrappedValue = $0 },
-                    delete: isEnabled ? { delete(from: selection) } : nil,
-                    move: isEnabled ? { move(selection, by: $0, extending: $1) } : nil,
-                    activate: isEnabled ? { activate(selection) } : nil,
-                    exit: isEnabled ? exitCommand : nil
-                )
+        // `focused` on the list is the list's to claim. What is in a row only reports to it.
+        let claims = selection.isSelectable && isEnabled
+        return content
+            .environment(\.focusRequest, claims ? nil : focusRequest)
+            .transformEnvironment(\.focusObservers) { observers in
+                // GUESS: that focus in a row counts as focus of the list.
+                if claims, let focusRequest {
+                    observers.append(focusRequest)
+                }
             }
-        }
+            .background {
+                if selection.isSelectable {
+                    ListKeyResponder(
+                        didMake: { state.responder = $0 },
+                        focus: { isFocused.wrappedValue = $0 },
+                        delete: isEnabled ? { delete(from: selection) } : nil,
+                        move: isEnabled ? { move(selection, by: $0, extending: $1) } : nil,
+                        activate: isEnabled ? { activate(selection) } : nil,
+                        exit: isEnabled ? exitCommand : nil
+                    )
+                }
+            }
     }
 
     /// Returns false when there is nothing to do, so that the key is passed on.
@@ -128,11 +139,13 @@ private struct ListKeyResponder: NSViewRepresentable {
         didMake(view)
         view.focus = focus
         view.configure(delete: delete, move: move, activate: activate, exit: exit)
+        view.focusBinding.configure(context.environment.observedFocusRequest)
     }
 
     static func dismantleNSView(_ view: ListKeyView, coordinator: ()) {
         view.loseFocus()
         view.configure(delete: nil, move: nil, activate: nil, exit: nil)
+        view.focusBinding.configure(nil)
     }
 }
 
@@ -143,6 +156,19 @@ final class ListKeyView: NSView {
     private var exit: (() -> Void)?
     var focus: ((Bool) -> Void)?
     private var isFocused = false
+
+    /// What `focused` on the list reads and sets.
+    lazy var focusBinding = AppKitFocusBinding(view: self) { [weak self] in self?.holdsRowFocus == true }
+
+    private var holdsRowFocus: Bool {
+        // The geometry alone would count views around a long list: its document is not clipped here.
+        guard let view = window?.firstResponder as? NSView, view !== self,
+              let scrollView = enclosingScrollView, view.isDescendant(of: scrollView)
+        else { return false }
+        // A field editor can be wider than its field: its clip view is what shows.
+        let shown = view.superview as? NSClipView ?? view
+        return bounds.contains(convert(shown.bounds, from: shown))
+    }
 
     deinit { NotificationCenter.default.removeObserver(self) }
 
@@ -156,6 +182,7 @@ final class ListKeyView: NSView {
             }
         }
         focusMayChange()
+        focusBinding.scheduleUpdate()
     }
 
     /// The list may go on with another view, which starts without the focus.
@@ -167,11 +194,13 @@ final class ListKeyView: NSView {
 
     override func becomeFirstResponder() -> Bool {
         focusMayChange()
+        focusBinding.reportFocus(true)
         return super.becomeFirstResponder()
     }
 
     override func resignFirstResponder() -> Bool {
         focusMayChange()
+        focusBinding.reportFocus(false)
         return super.resignFirstResponder()
     }
 
