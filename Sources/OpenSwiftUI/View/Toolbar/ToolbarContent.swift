@@ -171,7 +171,16 @@ extension ToolbarItem: ToolbarContent, PrimitiveToolbarContent {
         guard showsByDefault else {
             return []
         }
-        return [ToolbarElement(id: id as? String, placement: placement, view: AnyView(content))]
+        let view = _VariadicView.Tree(FirstViewRoot()) { content }
+        return [ToolbarElement(id: id as? String, placement: placement, view: AnyView(view))]
+    }
+}
+
+// As on macOS, an item shows only the first view of its content. An EmptyView
+// or a false `if` is no view.
+private struct FirstViewRoot: _VariadicView.UnaryViewRoot {
+    func body(children: _VariadicView.Children) -> some View {
+        children.first
     }
 }
 
