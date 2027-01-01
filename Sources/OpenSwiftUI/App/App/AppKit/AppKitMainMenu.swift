@@ -224,6 +224,7 @@ final class AppKitCommandMenus {
             item("Minimize", "performMiniaturize:", "m")
             item("Zoom", "performZoom:")
         })
+        initialize(.help, item("\(appName) Help", "showHelp:"))
     }
 
     func show(in mainMenu: NSMenu) {

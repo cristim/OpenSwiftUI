@@ -97,7 +97,7 @@ struct SidebarCommandsTests {
     func theViewMenuComesBeforeTheCommandMenus() throws {
         let menus = commandMenus(SidebarApp())
         let mainMenu = mainMenu(menus)
-        #expect(mainMenu.items.dropFirst().map(\.title) == ["File", "Edit", "View", "Tools", "Window"])
+        #expect(mainMenu.items.dropFirst().map(\.title) == ["File", "Edit", "View", "Tools", "Window", "Help"])
         let viewMenu = try #require(mainMenu.items[3].submenu)
         let item = try #require(viewMenu.items.first)
         #expect(viewMenu.items.count == 1)
@@ -151,7 +151,7 @@ struct SidebarCommandsTests {
 
     @Test
     func commandsRemovedRemovesTheViewMenu() {
-        #expect(commandMenus(RemovedApp()).menus.map(\.item.title) == ["Fonts", "File", "Edit", "Window"])
+        #expect(commandMenus(RemovedApp()).menus.map(\.item.title) == ["Fonts", "File", "Edit", "Window", "Help"])
     }
 }
 #endif

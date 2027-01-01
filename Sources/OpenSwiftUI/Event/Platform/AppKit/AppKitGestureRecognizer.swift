@@ -147,6 +147,14 @@ class AppKitGestureRecognizer: NSGestureRecognizer {
         let hit = hitResponder(for: event)
         heldMouseDown = hit.isPlatformView ? event : nil
         platformViewOwnsMouse = hit.isPlatformView
+        #if OPENSWIFTUI_DARLING
+        // A Control click that shows a menu is not a press for the gestures.
+        // The menu may be one of a view around this host, as around a scroll view.
+        if event.modifierFlags.contains(.control), let view,
+           sequence(first: view, next: \.superview).contains(where: { $0.menu(for: event) != nil }) {
+            platformViewOwnsMouse = true
+        }
+        #endif
         guard !platformViewOwnsMouse else { return }
         takePress(event, hit.responder)
     }

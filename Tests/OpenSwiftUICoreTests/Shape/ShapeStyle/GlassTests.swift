@@ -4,6 +4,7 @@
 //  OpenSwiftUICoreTests
 
 import Foundation
+@_spi(Private)
 @testable import OpenSwiftUICore
 import OpenSwiftUITestsSupport
 import Testing
@@ -95,6 +96,16 @@ struct GlassTests {
         #expect(identityModified.content == .green)
         #expect(identityModified.modifier.style.glass == .identity)
         #expect(identityModified.modifier.style.material == nil)
+    }
+
+    // GUESS, like the names themselves: stored like `interactive`, and drawn as the regular material.
+    @Test
+    func flexibleGlassAndTheRegularGlassVariant() {
+        let flexible = Glass.regular.flexible(true)
+        #expect(flexible != .regular)
+        #expect(flexible.tint(.blue).interactive().isFlexible)
+        #expect(flexible.flexible(false) == .regular)
+        #expect(Material._glass(.regular).id == .regular)
     }
 
     @Test

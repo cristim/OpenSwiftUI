@@ -158,7 +158,7 @@ extension AppWindowsControllerSuites.SettingsLaunchTests {
         // Before the suspension, during which other tests open windows.
         let opened = application.windows.filter { !existing.contains(ObjectIdentifier($0)) }
         await drainMainQueue()
-        #expect(application.mainMenu?.items.dropFirst().map(\.title) == ["File", "Edit", "Window"])
+        #expect(application.mainMenu?.items.dropFirst().map(\.title) == ["File", "Edit", "Window", "Help"])
         opened.forEach { $0.close() }
         withExtendedLifetime(delegate) {}
     }
@@ -173,11 +173,11 @@ extension AppWindowsControllerSuites.SettingsLaunchTests {
         graph.instantiate()
         let delegate = launch(graph)
         let mainMenu = try #require(application.mainMenu)
-        #expect(mainMenu.items.dropFirst().map(\.title) == ["File", "Edit", "Tools", "Debug", "Window"])
+        #expect(mainMenu.items.dropFirst().map(\.title) == ["File", "Edit", "Tools", "Debug", "Window", "Help"])
         try #require(CommandApp.showsTools).wrappedValue = false
         Update.ensure { graph.flushTransactions() }
         await drainMainQueue()
-        #expect(mainMenu.items.dropFirst().map(\.title) == ["File", "Edit", "Debug", "Window"])
+        #expect(mainMenu.items.dropFirst().map(\.title) == ["File", "Edit", "Debug", "Window", "Help"])
         withExtendedLifetime(delegate) {}
     }
 
