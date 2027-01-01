@@ -6,6 +6,9 @@
 //  Status: Complete
 //  ID: C97FB0E5EC0789E5A42E597830BFC1D5 (SwiftUI)
 
+#if os(macOS)
+import AppKit
+#endif
 public import Foundation
 import OpenAttributeGraphShims
 public import OpenSwiftUICore
@@ -252,6 +255,52 @@ extension KeyPress {
         var action: (KeyPress) -> Result
     }
 }
+
+#if os(macOS)
+extension KeyPress {
+    init?(_ event: NSEvent) {
+        // GUESS: Shift stays applied, as AppKit leaves it here. What SwiftUI reports with Shift held is not known.
+        guard let characters = event.charactersIgnoringModifiers, var character = characters.first else {
+            return nil
+        }
+        // The Delete key and Shift-Tab send other characters than the ones `KeyEquivalent` names.
+        switch character {
+        case "\u{7f}": character = KeyEquivalent.delete.character
+        case "\u{19}": character = KeyEquivalent.tab.character
+        default: break
+        }
+        let phase: Phases = event.type == .keyUp ? .up : event.isARepeat ? .repeat : .down
+        self.init(
+            phase: phase,
+            key: KeyEquivalent(character),
+            characters: characters,
+            modifiers: EventModifiers(event.modifierFlags)
+        )
+    }
+}
+
+extension KeyPress.Handler {
+    func matches(_ press: KeyPress) -> Bool {
+        guard phases.contains(press.phase) else { return false }
+        return switch subject {
+        case let .keys(keys): keys.contains(press.key)
+        // GUESS: every scalar of the press has to be in the set.
+        case let .characters(set): press.characters.unicodeScalars.allSatisfy(set.contains)
+        case .all: true
+        }
+    }
+}
+
+extension [KeyPress.Handler] {
+    /// Gives a key event of the focused view to the matching handlers, the innermost first.
+    /// True when one of them handled it.
+    func handle(_ event: NSEvent) -> Bool {
+        guard !isEmpty, let press = KeyPress(event) else { return false }
+        // The environment lists the outermost handler first.
+        return reversed().contains { $0.matches(press) && $0.action(press) == .handled }
+    }
+}
+#endif
 
 extension EnvironmentValues {
     var keyPressHandlers: [KeyPress.Handler] {

@@ -235,6 +235,7 @@ private struct FocusResponder: NSViewRepresentable {
         // change invalidates the responder even when its view value is reused.
         let enabled = context.environment.isEnabled
         target.view = view
+        view.keyPressHandlers = context.environment.keyPressHandlers
         view.configure(
             isFocusable: isFocusable && enabled,
             interactions: interactions,
@@ -246,6 +247,7 @@ private struct FocusResponder: NSViewRepresentable {
     }
 
     static func dismantleNSView(_ view: ResponderView, coordinator: ()) {
+        view.keyPressHandlers = []
         view.configure(
             isFocusable: false,
             interactions: [],
@@ -262,6 +264,7 @@ private struct FocusResponder: NSViewRepresentable {
         private var deleteAction: (() -> Void)?
         private var disablesFocusEffect = false
         private lazy var focus = AppKitFocusBinding(view: self)
+        var keyPressHandlers: [KeyPress.Handler] = []
 
         // The Darling SDK imports this Objective-C selector as a method.
         #if OPENSWIFTUI_DARLING
@@ -316,6 +319,7 @@ private struct FocusResponder: NSViewRepresentable {
         }
 
         override func keyDown(with event: NSEvent) {
+            if keyPressHandlers.handle(event) { return }
             let modifiers = event.modifierFlags.intersection([.command, .control, .option])
             let key = event.charactersIgnoringModifiers
             if modifiers.isEmpty, !event.modifierFlags.contains(.shift), key == "\u{1b}", focus.hasExitAction {
@@ -327,6 +331,12 @@ private struct FocusResponder: NSViewRepresentable {
                 return
             }
             super.keyDown(with: event)
+        }
+
+        override func keyUp(with event: NSEvent) {
+            if !keyPressHandlers.handle(event) {
+                super.keyUp(with: event)
+            }
         }
 
         override func doCommand(by selector: Selector) {
