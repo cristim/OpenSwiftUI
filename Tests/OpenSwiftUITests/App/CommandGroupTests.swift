@@ -46,7 +46,7 @@ struct CommandGroupTests {
             ],
             ["Tool"],
             ["Minimize", "Zoom"],
-            ["Guide"],
+            ["Fonts Help", "Guide"],
         ])
     }
 }
