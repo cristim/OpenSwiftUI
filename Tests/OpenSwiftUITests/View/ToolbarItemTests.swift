@@ -100,6 +100,28 @@ struct ToolbarItemTests {
         #expect(try fixture.view(at: 1) !== host)
     }
 
+    // As on macOS. A radio group keeps its label there.
+    @Test
+    func aToolbarNeverShowsTheLabelOfASegmentedPicker() {
+        _ = NSApplication.shared
+        func size(_ label: some View, _ style: some PickerStyle, inToolbar: Bool = true) -> CGSize {
+            let picker = Picker(selection: .constant(0)) {
+                Text("a").tag(0)
+                Text("b").tag(1)
+            } label: {
+                label
+            }
+            .pickerStyle(style)
+            let view = inToolbar ? AnyView(picker.styleContext(.toolbar)) : AnyView(picker)
+            return NSHostingView(rootView: view.fixedSize()).idealSize()
+        }
+        let bare = size(EmptyView(), .segmented)
+        #expect(size(Text("A longer label"), .segmented) == bare)
+        #expect(size(Text(""), .segmented) == bare)
+        #expect(size(Text("A longer label"), .segmented, inToolbar: false).height > bare.height)
+        #expect(size(Text("A longer label"), .radioGroup).height > size(EmptyView(), .radioGroup).height)
+    }
+
     @Test
     func anItemNotShownByDefaultIsLeftOut() {
         let hidden = ToolbarItem(id: "hidden", showsByDefault: false) { Color.red }
