@@ -62,6 +62,29 @@ struct CAHostingLayerScrollViewTests {
         #expect(taps == 1)
     }
 
+    /// The container is the whole layer.
+    @Test
+    func containerRelativeFrameFollowsTheLayer() {
+        let layer = CAHostingLayer(rootView: Color.red.containerRelativeFrame([.horizontal, .vertical]))
+        for size in [CGSize(width: 200, height: 100), CGSize(width: 150, height: 80)] {
+            layer.frame = CGRect(origin: .zero, size: size)
+            layer._renderForTest(interval: 0)
+            let context = CGContext(
+                data: nil,
+                width: 200,
+                height: 100,
+                bitsPerComponent: 8,
+                bytesPerRow: 200 * 4,
+                space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            )!
+            layer.render(in: context)
+            let bytes = context.data!.assumingMemoryBound(to: UInt8.self)
+            let drawn = (0 ..< 200 * 100).count { bytes[$0 * 4 + 3] != 0 }
+            #expect(drawn == Int(size.width * size.height))
+        }
+    }
+
     /// A list is a scroll view with its rows in it.
     @Test
     func listDrawsItsRows() {

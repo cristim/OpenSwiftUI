@@ -133,7 +133,7 @@ public class CAHostingLayer<Content>: CALayer where Content: View {
             let oldValue = super.bounds
             super.bounds = newValue
             if oldValue.size != newValue.size {
-                invalidateProperties(.size, mayDeferUpdate: false)
+                invalidateProperties([.size, .containerSize], mayDeferUpdate: false)
             }
         }
     }
@@ -338,7 +338,7 @@ extension CAHostingLayer: ViewRendererHost {
     }
 
     package func updateContainerSize() {
-        _openSwiftUIEmptyStub()
+        viewGraph.setContainerSize(.fixed(bounds.size))
     }
 
     package func updateFocusStore() {
