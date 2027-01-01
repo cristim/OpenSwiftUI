@@ -45,6 +45,22 @@ struct SearchFieldTypingTests {
         }
     }
 
+    // Two late refreshes, each with an older text. Writing them would empty the field
+    // and fill it again, which can leave the letter selected for the next one to replace.
+    @Test
+    func olderTextsAfterTheFirstLetterKeepIt() throws {
+        try withFocusedSearchField { text, field, type, refresh in
+            type("L")
+            text.pending = ""
+            try refresh()
+            text.pending = "L"
+            try refresh()
+            type("i")
+            #expect(field.stringValue == "Li")
+            #expect(text.current == "Li")
+        }
+    }
+
     @Test
     func textChangedByTheAppReplacesTheTypedText() throws {
         try withFocusedSearchField { text, field, type, refresh in
