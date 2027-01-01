@@ -4,7 +4,8 @@
 
 #if os(macOS)
 import AppKit
-import OpenSwiftUI
+@_spi(Private) import OpenSwiftUI
+@_spi(Private) import OpenSwiftUICore
 import Testing
 
 private struct Probe: NSViewRepresentable {
