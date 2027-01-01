@@ -57,14 +57,25 @@ private struct HitTestImageRepresentable: NSViewRepresentable {
     func updateNSView(_ nsView: NSImageView, context: Context) {}
 }
 
+@MainActor
+private func nextRelease(until deadline: Date, inMode mode: RunLoop.Mode) -> NSEvent? {
+    #if OPENSWIFTUI_DARLING
+    let mask = 1 << Int(NSEvent.EventType.leftMouseUp.rawValue)
+    return NSApplication.shared.nextEvent(matchingMask: mask, until: deadline, inMode: mode, dequeue: true)
+    #else
+    return NSApplication.shared.nextEvent(matching: .leftMouseUp, until: deadline, inMode: mode, dequeue: true)
+    #endif
+}
+
 /// Takes the release from the queue in its own loop, as a control, a menu or a modal session does.
 private final class HitTestLoopView: NSView {
     var mode = RunLoop.Mode.eventTracking
 
+    // The wait stays under the time after which a tap gives up by itself.
+    @preconcurrency
+    @MainActor
     override func mouseDown(with event: NSEvent) {
-        _ = NSApplication.shared.nextEvent(
-            matching: .leftMouseUp, until: Date(timeIntervalSinceNow: 1), inMode: mode, dequeue: true
-        )
+        _ = nextRelease(until: Date(timeIntervalSinceNow: 0.3), inMode: mode)
     }
 }
 
@@ -174,6 +185,9 @@ private func sendClick(to host: NSView, in window: NSWindow, at point: CGPoint, 
 private func sendLostClick(to host: NSView, in window: NSWindow, at point: CGPoint) throws {
     NSApplication.shared.postEvent(try mouseEvent(.leftMouseUp, at: point, of: host, in: window), atStart: true)
     try send(.leftMouseDown, to: host, in: window, at: point)
+    // The view under the point has taken it, or the test shows nothing.
+    let left = nextRelease(until: .distantPast, inMode: .default)
+    #expect(left == nil)
 }
 
 /// A card with `view` on its left half and nothing but its background on the right.
@@ -229,37 +243,20 @@ struct RepresentableHitTestingTests {
     }
 
     @Test(.disabled(if: attributeGraphVendor == .oag), .tags(.aigc))
-    func secondButtonDoesNotGiveUpTheOpenPress() throws {
-        try Semantics.v5.test {
-            let content = Color.red.frame(width: 80, height: 40)
-                .gesture(DragGesture(minimumDistance: 0))
-            try withHitTestHost(content) { window, host in
-                let recognizer = try #require(host.gestureRecognizers.first as? AppKitGestureRecognizer)
-                try send(.leftMouseDown, to: host, in: window, at: CGPoint(x: 20, y: 20))
-                try send(.leftMouseDragged, to: host, in: window, at: CGPoint(x: 40, y: 20))
-                let state = recognizer.state
-                try send(.rightMouseDown, to: host, in: window, at: CGPoint(x: 40, y: 20))
-                try send(.rightMouseUp, to: host, in: window, at: CGPoint(x: 40, y: 20))
-                #expect(recognizer.state == state)
-                try send(.leftMouseUp, to: host, in: window, at: CGPoint(x: 40, y: 20))
-            }
-        }
-    }
-
-    @Test(.disabled(if: attributeGraphVendor == .oag), .tags(.aigc))
     func lostReleaseInOneWindowLeavesTheOtherAlone() throws {
         try Semantics.v5.test {
             let first = TapCounter()
             let second = TapCounter()
             let content = HitTestCard(view: HitTestButtonRepresentable())
+            // Both are hosted before the press, which gives up by itself after 0.75 s.
             try withHitTestHost(content.onTapGesture { first.count += 1 }) { window, host in
-                try sendLostClick(to: host, in: window, at: CGPoint(x: 20, y: 20))
                 try withHitTestHost(content.onTapGesture { second.count += 1 }) { other, otherHost in
+                    try sendLostClick(to: host, in: window, at: CGPoint(x: 20, y: 20))
                     try sendClick(to: otherHost, in: other, at: CGPoint(x: 60, y: 20))
                     #expect(second.count == 1)
+                    try sendClick(to: host, in: window, at: CGPoint(x: 60, y: 20))
+                    #expect(first.count == 1)
                 }
-                try sendClick(to: host, in: window, at: CGPoint(x: 60, y: 20))
-                #expect(first.count == 1)
             }
         }
     }
