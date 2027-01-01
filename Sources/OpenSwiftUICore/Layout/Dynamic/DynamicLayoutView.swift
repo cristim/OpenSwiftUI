@@ -100,7 +100,7 @@ extension Layout {
                 geometries: geometries,
                 transform: inputs.transform,
                 environment: inputs.environment,
-                lazy: lazyState.map { ($0, inputs.position, inputs.size) }
+                lazy: lazyState.map { ($0, inputs.position, inputs.size, inputs.viewPhase) }
             )
         }
         if inputs.requestsLayoutComputer, let childComputer {

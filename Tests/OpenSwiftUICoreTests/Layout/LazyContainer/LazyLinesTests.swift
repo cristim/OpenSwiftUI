@@ -92,10 +92,10 @@ struct LazyLinesTests {
         // Two of three columns are no line yet, so that nothing is measured.
         let first = perLine == 1 ? 2 : 0
         state.placed(lines: lines(count: 20, measured: 0 ..< first), childrenPerLine: perLine, isReversed: false)
-        #expect(state.update(visible: 0 ..< 500, length: 1000))
+        #expect(LazyContainerState.update([.init(state: state, visible: 0 ..< 500, length: 1000)]))
         #expect(state.inSight.isEmpty)
         // The same request again, before the views are there.
-        #expect(!state.update(visible: 0 ..< 500, length: 1000))
+        #expect(!LazyContainerState.update([.init(state: state, visible: 0 ..< 500, length: 1000)]))
         #expect(state.inSight.isEmpty)
         var placed = LazyLines()
         placed.update(count: 20, spacing: 10, measured: measured(0 ..< 2).merging(measured(2 ..< 12, extent: 400)) { $1 })
@@ -103,7 +103,7 @@ struct LazyLinesTests {
         state.made = Array(0 ..< 12 * perLine)
         var updates = 0
         state.requestUpdate = { updates += 1 }
-        #expect(!state.update(visible: 0 ..< 500, length: 1000))
+        #expect(!LazyContainerState.update([.init(state: state, visible: 0 ..< 500, length: 1000)]))
         #expect(state.inSight == Set(0 ..< 3 * perLine))
         #expect(updates == 1)
     }
@@ -113,7 +113,7 @@ struct LazyLinesTests {
         let state = LazyContainerState(isVertical: true)
         state.listChanged(to: CountedList(number: 5), made: Array(0 ..< 5))
         state.placed(lines: lines(count: 5, measured: 0 ..< 5), childrenPerLine: 1, isReversed: false)
-        _ = state.update(visible: 0 ..< 500, length: 240)
+        _ = LazyContainerState.update([.init(state: state, visible: 0 ..< 500, length: 240)])
         #expect(state.inSight == Set(0 ..< 5))
         let old = ["a", "b", "c", "d", "e"]
         state.listChanged(to: CountedList(number: 6), ids: ["x"] + old, made: old)
@@ -122,6 +122,33 @@ struct LazyLinesTests {
         state.made = Array(0 ..< 6)
         state.listChanged(to: CountedList(number: 7), ids: ["x"] + old + ["y"], made: ["x"] + old)
         #expect(state.inSight == Set(1 ..< 6))
+    }
+
+    /// Six rows of which two are measured, 40 points high, and below them two rows.
+    @Test(arguments: [false, true])
+    func containerBelowWaitsForTheOneAbove(isAboveBeingRemoved: Bool) {
+        let above = LazyContainerState(isVertical: true), below = LazyContainerState(isVertical: true)
+        above.listChanged(to: CountedList(number: 6), made: [0, 1])
+        above.placed(lines: lines(count: 6, measured: 0 ..< 2), childrenPerLine: 1, isReversed: false)
+        below.listChanged(to: CountedList(number: 2), made: [0, 1])
+        below.placed(lines: lines(count: 2, measured: 0 ..< 2), childrenPerLine: 1, isReversed: false)
+        _ = LazyContainerState.update([
+            .init(state: above, visible: 0 ..< 500, length: 290, isBeingRemoved: isAboveBeingRemoved),
+            .init(state: below, visible: -290 ..< 210, length: 90),
+        ])
+        #expect(below.inSight == (isAboveBeingRemoved ? [0, 1] : []))
+        guard !isAboveBeingRemoved else { return }
+        // The other rows turn out 400 points high, which puts the container below out of sight.
+        above.made = Array(0 ..< 6)
+        var placed = LazyLines()
+        placed.update(count: 6, spacing: 10, measured: measured(0 ..< 2).merging(measured(2 ..< 6, extent: 400)) { $1 })
+        above.placed(lines: placed, childrenPerLine: 1, isReversed: false)
+        _ = LazyContainerState.update([
+            .init(state: above, visible: 0 ..< 500, length: 1730),
+            .init(state: below, visible: -1730 ..< -1230, length: 90),
+        ])
+        #expect(above.inSight == [0, 1, 2])
+        #expect(below.inSight.isEmpty)
     }
 
     @Test

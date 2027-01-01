@@ -21,6 +21,8 @@ package final class LazyContainerState {
     private var wanted: Set<Int> = []
     /// What was asked for last, so that children which the list does not have are not asked for again and again.
     private var lastRequest: Set<Int> = []
+    /// The children of the visible lines, as of the last update.
+    private var needed: Set<Int> = []
 
     /// Whether the lines are below each other.
     package let isVertical: Bool
@@ -59,25 +61,53 @@ package final class LazyContainerState {
         self.isReversed = isReversed
     }
 
-    /// Asks for the children of the visible lines. `visible` is relative to the container, `length` is its extent.
-    /// Returns whether any of them do not exist yet.
-    func update(visible: Range<CGFloat>, length: CGFloat) -> Bool {
-        guard made != nil else { return false }
-        let visible = isReversed ? length - visible.upperBound ..< length - visible.lowerBound : visible
-        let window = children(ofLines: lines.window(visible: visible))
-        // The first line tells the ideal size across.
-        let needed = window.union(children(ofLines: 0 ..< 1))
-        let isMissing = request(needed)
+    /// A container and the visible part of the main axis, relative to it. `length` is its extent.
+    package struct Placement {
+        package var state: LazyContainerState
+        package var visible: Range<CGFloat>
+        package var length: CGFloat
+        package var isBeingRemoved = false
+    }
+
+    /// Asks the containers for the children of their visible lines and, once none of them misses any, puts those in
+    /// sight. The rows of one can move another, so each waits for all. Those being removed are left out, as their
+    /// children may never be made. Returns whether anything new was asked for.
+    package static func update(_ placements: [Placement]) -> Bool {
+        let placements = placements.filter { !$0.isBeingRemoved }
+        var isMissing = false
+        for placement in placements {
+            isMissing = placement.state.requestChildren(visible: placement.visible, length: placement.length) || isMissing
+        }
         // Lines not made yet have estimated places, by which views that are never visible would be in sight. The layout
         // that follows their making measures them, and comes here again.
-        guard needed.isSubset(of: made ?? []) else { return isMissing }
+        guard placements.allSatisfy({ $0.state.needed.isSubset(of: $0.state.made ?? []) }) else { return isMissing }
+        for placement in placements {
+            placement.state.updateInSight(visible: placement.visible, length: placement.length)
+        }
+        return isMissing
+    }
+
+    private func requestChildren(visible: Range<CGFloat>, length: CGFloat) -> Bool {
+        needed = []
+        guard made != nil else { return false }
+        let window = children(ofLines: lines.window(visible: oriented(visible, length: length)))
+        // The first line tells the ideal size across.
+        needed = window.union(children(ofLines: 0 ..< 1))
+        return request(needed)
+    }
+
+    private func updateInSight(visible: Range<CGFloat>, length: CGFloat) {
+        guard made != nil else { return }
         let previous = inSight
         // A container that is out of sight as a whole leaves its children as they were, as on macOS.
-        let seen = lines.linesInSight(visible)
+        let seen = lines.linesInSight(oriented(visible, length: length))
         if !seen.isEmpty { inSight = children(ofLines: seen) }
         // Going away and coming back changes no size, so it must not ask for another layout.
         if inSight != previous { requestUpdate?() }
-        return isMissing
+    }
+
+    private func oriented(_ visible: Range<CGFloat>, length: CGFloat) -> Range<CGFloat> {
+        isReversed ? length - visible.upperBound ..< length - visible.lowerBound : visible
     }
 
     /// Asks for the line of the child that `id` identifies. Returns whether there is one that does not exist yet.

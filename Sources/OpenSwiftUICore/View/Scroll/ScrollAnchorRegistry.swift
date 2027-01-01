@@ -34,6 +34,7 @@ package struct ScrollAnchorContainer {
         var state: WeakAttribute<LazyContainerState>
         var position: WeakAttribute<ViewOrigin>
         var size: WeakAttribute<ViewSize>
+        var phase: WeakAttribute<ViewPhase>
     }
 }
 
@@ -43,7 +44,7 @@ extension ViewGraph {
         geometries: Attribute<[ViewGeometry]>,
         transform: Attribute<ViewTransform>,
         environment: Attribute<EnvironmentValues>,
-        lazy: (state: Attribute<LazyContainerState>, position: Attribute<ViewOrigin>, size: Attribute<ViewSize>)? = nil
+        lazy: (state: Attribute<LazyContainerState>, position: Attribute<ViewOrigin>, size: Attribute<ViewSize>, phase: Attribute<ViewPhase>)? = nil
     ) {
         // Pruning only after the list doubles keeps registration linear.
         if scrollAnchorContainers.count > 2 * liveScrollAnchorContainerCount {
@@ -59,7 +60,8 @@ extension ViewGraph {
                 .init(
                     state: WeakAttribute(lazy.state),
                     position: WeakAttribute(lazy.position),
-                    size: WeakAttribute(lazy.size)
+                    size: WeakAttribute(lazy.size),
+                    phase: WeakAttribute(lazy.phase)
                 )
             }
         ))
@@ -74,7 +76,7 @@ extension ViewGraph {
     @MainActor
     package func updateLazyContainers(visible: CGRect) -> Bool {
         Update.ensure {
-            var isMissing = false
+            var placements: [LazyContainerState.Placement] = []
             for container in scrollAnchorContainers {
                 guard let lazy = container.lazy,
                       let state = lazy.state.attribute?.value,
@@ -85,12 +87,16 @@ extension ViewGraph {
                       let transform = container.transform.attribute?.value
                 else { continue }
                 let frame = contentRect(CGRect(origin: .zero, size: size.value), at: position, transform: transform)
-                let isUpdated = state.isVertical
-                    ? state.update(visible: visible.minY - frame.minY ..< visible.maxY - frame.minY, length: frame.height)
-                    : state.update(visible: visible.minX - frame.minX ..< visible.maxX - frame.minX, length: frame.width)
-                isMissing = isUpdated || isMissing
+                placements.append(.init(
+                    state: state,
+                    visible: state.isVertical
+                        ? visible.minY - frame.minY ..< visible.maxY - frame.minY
+                        : visible.minX - frame.minX ..< visible.maxX - frame.minX,
+                    length: state.isVertical ? frame.height : frame.width,
+                    isBeingRemoved: lazy.phase.attribute?.value.isBeingRemoved == true
+                ))
             }
-            return isMissing
+            return LazyContainerState.update(placements)
         }
     }
 
