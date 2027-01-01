@@ -180,7 +180,16 @@ private struct AppKitSearchField: NSViewRepresentable {
         context.coordinator.text = $text
         let placeholder = prompt?.resolveString(in: context.environment) ?? ""
         if view.placeholderString != placeholder { view.placeholderString = placeholder }
-        if view.stringValue != text { view.stringValue = text }
+        if view.currentEditor() == nil {
+            if view.stringValue != text { view.stringValue = text }
+        } else {
+            // While the user types, `text` can be older than the field, as the toolbar is refreshed
+            // after the binding has changed again. Outside the update the binding has the latest value.
+            let text = $text
+            DispatchQueue.main.async { [weak view] in
+                view?.showWhileEditing(text.wrappedValue)
+            }
+        }
     }
 
     static func dismantleNSView(_ view: NSSearchField, coordinator: Coordinator) {
@@ -206,6 +215,18 @@ private struct AppKitSearchField: NSViewRepresentable {
             guard let field = notification.object as? NSSearchField, text.wrappedValue != field.stringValue else { return }
             text.wrappedValue = field.stringValue
         }
+    }
+}
+
+private extension NSSearchField {
+    /// Writes `value` unless an input method is composing, keeping the caret's distance from the end.
+    func showWhileEditing(_ value: String) {
+        guard stringValue != value, (currentEditor() as? NSTextView)?.hasMarkedText() != true else { return }
+        // Read as NSText, whose selectedRange is a property in Darling's headers too.
+        let fromEnd = currentEditor().map { $0.string.utf16.count - $0.selectedRange.location - $0.selectedRange.length }
+        stringValue = value
+        guard let fromEnd, let editor = currentEditor() else { return }
+        editor.selectedRange = NSRange(location: max(0, value.utf16.count - fromEnd), length: 0)
     }
 }
 
