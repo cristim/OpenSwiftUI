@@ -498,11 +498,13 @@ package enum NamedImage {
 
     #if !OPENSWIFTUI_LINK_COREUI && OPENSWIFTUI_DARLING && os(macOS) && canImport(AppKit)
     /// What the image that AppKit finds for a name in a bundle depends on: an asset catalog can have another image
-    /// for the dark appearance, and `NSImage` draws the one for the current appearance.
+    /// for the dark appearance, and `NSImage` draws the one for the current appearance. The scale of the display
+    /// decides between an image and its "@2x" one, and how many pixels a vector image gets.
     fileprivate struct AppKitKey: Hashable {
         var name: String
         var location: Image.Location
         var appearance: NSAppearance.Name
+        var displayScale: CGFloat
     }
 
     fileprivate struct AppKitInfo {
@@ -1818,7 +1820,8 @@ extension Image.NamedImageProvider {
         let key = NamedImage.AppKitKey(
             name: name,
             location: location,
-            appearance: NSAppearance.currentDrawing().name
+            appearance: NSAppearance.currentDrawing().name,
+            displayScale: context.environment.displayScale
         )
         // Finding the image reads the catalog, and drawing a vector image parses it.
         let info = NamedImage.sharedCache[key, {
@@ -1826,7 +1829,10 @@ extension Image.NamedImageProvider {
                 return nil
             }
             var rect = CGRect(origin: .zero, size: nsImage.size)
-            guard let cgImage = nsImage.cgImage(forProposedRect: &rect, context: nil, hints: nil) else {
+            // A bitmap that has fewer pixels than the display is not enlarged here.
+            let transform = NSAffineTransform()
+            transform.scale(by: min(nsImage.recommendedLayerContentsScale(key.displayScale), key.displayScale))
+            guard let cgImage = nsImage.cgImage(forProposedRect: &rect, context: nil, hints: [.ctm: transform]) else {
                 return nil
             }
             return NamedImage.AppKitInfo(
