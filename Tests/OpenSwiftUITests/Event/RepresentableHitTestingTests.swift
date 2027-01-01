@@ -57,6 +57,29 @@ private struct HitTestImageRepresentable: NSViewRepresentable {
     func updateNSView(_ nsView: NSImageView, context: Context) {}
 }
 
+/// Takes the release from the queue in its own loop, as a control, a menu or a modal session does.
+private final class HitTestLoopView: NSView {
+    var mode = RunLoop.Mode.eventTracking
+
+    override func mouseDown(with event: NSEvent) {
+        _ = NSApplication.shared.nextEvent(
+            matching: .leftMouseUp, until: Date(timeIntervalSinceNow: 1), inMode: mode, dequeue: true
+        )
+    }
+}
+
+private struct HitTestLoopRepresentable: NSViewRepresentable {
+    let mode: RunLoop.Mode
+
+    func makeNSView(context: Context) -> HitTestLoopView {
+        let view = HitTestLoopView()
+        view.mode = mode
+        return view
+    }
+
+    func updateNSView(_ nsView: HitTestLoopView, context: Context) {}
+}
+
 private struct HitTestRoot<Content: View>: View {
     var content: Content
 
@@ -122,7 +145,125 @@ private func clickRecognizer(of host: NSView, in window: NSWindow, at point: CGP
 }
 
 @MainActor
+private func mouseEvent(
+    _ type: NSEvent.EventType, at point: CGPoint, of host: NSView, in window: NSWindow, clickCount: Int = 1
+) throws -> NSEvent {
+    try #require(NSEvent.mouseEvent(
+        with: type, location: host.convert(point, to: nil), modifierFlags: [],
+        timestamp: Double(DispatchTime.now().uptimeNanoseconds) / 1e9, windowNumber: window.windowNumber,
+        context: nil, eventNumber: 0, clickCount: clickCount, pressure: 1
+    ))
+}
+
+@MainActor
+private func send(
+    _ type: NSEvent.EventType, to host: NSView, in window: NSWindow, at point: CGPoint, clickCount: Int = 1
+) throws {
+    window.sendEvent(try mouseEvent(type, at: point, of: host, in: window, clickCount: clickCount))
+    RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+}
+
+@MainActor
+private func sendClick(to host: NSView, in window: NSWindow, at point: CGPoint, clickCount: Int = 1) throws {
+    try send(.leftMouseDown, to: host, in: window, at: point, clickCount: clickCount)
+    try send(.leftMouseUp, to: host, in: window, at: point, clickCount: clickCount)
+}
+
+/// Clicks a view that takes the release from the queue, so it is put there first.
+@MainActor
+private func sendLostClick(to host: NSView, in window: NSWindow, at point: CGPoint) throws {
+    NSApplication.shared.postEvent(try mouseEvent(.leftMouseUp, at: point, of: host, in: window), atStart: true)
+    try send(.leftMouseDown, to: host, in: window, at: point)
+}
+
+/// A card with `view` on its left half and nothing but its background on the right.
+private struct HitTestCard<Content: View>: View {
+    var view: Content
+
+    var body: some View {
+        HStack(spacing: 0) {
+            view.frame(width: 40, height: 40)
+            Color.clear.frame(width: 40, height: 40)
+        }
+        .background(Color.red)
+    }
+}
+
+@MainActor
 struct RepresentableHitTestingTests {
+    @Test(.disabled(if: attributeGraphVendor == .oag), .tags(.aigc))
+    func clickAfterALostReleaseFiresTheTapOnce() throws {
+        try Semantics.v5.test {
+            @MainActor func check(_ view: some View) throws {
+                let taps = TapCounter()
+                let content = HitTestCard(view: view).onTapGesture { taps.count += 1 }
+                try withHitTestHost(content) { window, host in
+                    for click in 1 ... 2 {
+                        try sendLostClick(to: host, in: window, at: CGPoint(x: 20, y: 20))
+                        #expect(taps.count == click - 1)
+                        try sendClick(to: host, in: window, at: CGPoint(x: 60, y: 20))
+                        #expect(taps.count == click)
+                    }
+                }
+            }
+            try check(HitTestButtonRepresentable())
+            try check(HitTestLoopRepresentable(mode: .eventTracking))
+            try check(HitTestLoopRepresentable(mode: .modalPanel))
+        }
+    }
+
+    @Test(.disabled(if: attributeGraphVendor == .oag), .tags(.aigc))
+    func doubleTapCountsAfreshAfterALostRelease() throws {
+        try Semantics.v5.test {
+            let taps = TapCounter()
+            let content = HitTestCard(view: HitTestButtonRepresentable())
+                .onTapGesture(count: 2) { taps.count += 1 }
+            try withHitTestHost(content) { window, host in
+                try sendLostClick(to: host, in: window, at: CGPoint(x: 20, y: 20))
+                try sendClick(to: host, in: window, at: CGPoint(x: 60, y: 20))
+                #expect(taps.count == 0)
+                try sendClick(to: host, in: window, at: CGPoint(x: 60, y: 20), clickCount: 2)
+                #expect(taps.count == 1)
+            }
+        }
+    }
+
+    @Test(.disabled(if: attributeGraphVendor == .oag), .tags(.aigc))
+    func secondButtonDoesNotGiveUpTheOpenPress() throws {
+        try Semantics.v5.test {
+            let content = Color.red.frame(width: 80, height: 40)
+                .gesture(DragGesture(minimumDistance: 0))
+            try withHitTestHost(content) { window, host in
+                let recognizer = try #require(host.gestureRecognizers.first as? AppKitGestureRecognizer)
+                try send(.leftMouseDown, to: host, in: window, at: CGPoint(x: 20, y: 20))
+                try send(.leftMouseDragged, to: host, in: window, at: CGPoint(x: 40, y: 20))
+                let state = recognizer.state
+                try send(.rightMouseDown, to: host, in: window, at: CGPoint(x: 40, y: 20))
+                try send(.rightMouseUp, to: host, in: window, at: CGPoint(x: 40, y: 20))
+                #expect(recognizer.state == state)
+                try send(.leftMouseUp, to: host, in: window, at: CGPoint(x: 40, y: 20))
+            }
+        }
+    }
+
+    @Test(.disabled(if: attributeGraphVendor == .oag), .tags(.aigc))
+    func lostReleaseInOneWindowLeavesTheOtherAlone() throws {
+        try Semantics.v5.test {
+            let first = TapCounter()
+            let second = TapCounter()
+            let content = HitTestCard(view: HitTestButtonRepresentable())
+            try withHitTestHost(content.onTapGesture { first.count += 1 }) { window, host in
+                try sendLostClick(to: host, in: window, at: CGPoint(x: 20, y: 20))
+                try withHitTestHost(content.onTapGesture { second.count += 1 }) { other, otherHost in
+                    try sendClick(to: otherHost, in: other, at: CGPoint(x: 60, y: 20))
+                    #expect(second.count == 1)
+                }
+                try sendClick(to: host, in: window, at: CGPoint(x: 60, y: 20))
+                #expect(first.count == 1)
+            }
+        }
+    }
+
     @Test(.disabled(if: attributeGraphVendor == .oag), .tags(.aigc))
     func tapOnOffsetRepresentable() throws {
         try Semantics.v6.test {
