@@ -15,8 +15,8 @@ public import OpenSwiftUICore
 extension Gesture {
     /// Requires modifier keys to be held for the gesture to be recognized.
     ///
-    /// The keys have to stay held until the gesture ends. Other keys may be
-    /// held as well.
+    /// The keys have to be held when the press begins. Releasing them later
+    /// doesn't end the gesture. Other keys may be held as well.
     ///
     ///     Rectangle()
     ///         .gesture(TapGesture().modifiers(.command).onEnded { extendSelection() })
@@ -50,9 +50,13 @@ public struct _ModifiersGesture<Content>: PrimitiveGesture, PubliclyPrimitiveGes
 
     package var internalBody: some Gesture<Content.Value> {
         let required = requiredModifiers
-        return content.eventFilter(forType: MouseEvent.self) { event in
-            event.modifiers.isSuperset(of: required)
+        var filtered = content.eventFilter(forType: MouseEvent.self) { event in
+            // Only a press is refused: a sequence hands a running press over without one, and macOS lets that pass.
+            event.phase != .began || event.modifiers.isSuperset(of: required)
         }
+        // Once accepted, later presses of the same gesture pass too.
+        filtered.modifier.judgesFirstMouseEventOnly = true
+        return filtered
     }
 
     public typealias Body = Never
