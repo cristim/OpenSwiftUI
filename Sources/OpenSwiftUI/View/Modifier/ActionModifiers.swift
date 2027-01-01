@@ -4,8 +4,8 @@
 public import OpenSwiftUICore
 
 // These modifiers take views that describe actions (menu items, a selection action, an accessibility
-// representation). Each is a stub: the content is recorded in the preferences of the view hierarchy, where a
-// consumer can read it, and nothing is presented or exposed by it yet.
+// representation). Except for the context menu on macOS, each is a stub: the content is recorded in the
+// preferences of the view hierarchy, where a consumer can read it, and nothing is presented or exposed by it yet.
 
 /// What a view hierarchy has recorded through the modifiers in this file.
 struct ActionContentKey: HostPreferenceKey {
@@ -32,12 +32,16 @@ struct ActionContentKey: HostPreferenceKey {
 extension View {
     /// Adds a context menu to the view, made of the views in `menuItems`.
     ///
-    /// Stub: the menu items are recorded in the view hierarchy's preferences and no menu is shown; how a
-    /// hosted hierarchy turns menu item views into a native menu is not established.
+    /// On macOS a right click or a Control click on the view shows the menu; of nested menus, the innermost one
+    /// that is enabled and has items. Elsewhere this is a stub that only records the items.
     nonisolated public func contextMenu<MenuItems>(
         @ViewBuilder menuItems: () -> MenuItems
     ) -> some View where MenuItems: View {
+        #if os(macOS)
+        modifier(ContextMenuItemsModifier(menuItems: AnyView(menuItems())))
+        #else
         preference(key: ActionContentKey.self, value: [.init(kind: .contextMenu, content: AnyView(menuItems()))])
+        #endif
     }
 
     /// Registers the action that is performed with the selection of a table or list when the user activates

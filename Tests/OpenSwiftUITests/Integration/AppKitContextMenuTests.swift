@@ -47,6 +47,19 @@ private func menu(at point: CGPoint, of viewport: NSScrollView) throws -> NSMenu
     return viewport.menu(for: event)
 }
 
+/// The menu a right click at a point of the host gives: the view hit there is asked first, then those around it.
+@MainActor
+private func menuTitles(at point: CGPoint, in host: NSView) throws -> [String]? {
+    let location = host.convert(point, to: nil)
+    let event = try #require(NSEvent.mouseEvent(
+        with: .rightMouseDown, location: location, modifierFlags: [], timestamp: 0,
+        windowNumber: host.window?.windowNumber ?? 0, context: nil, eventNumber: 1, clickCount: 1, pressure: 1
+    ))
+    // Nothing is hit where nothing is drawn.
+    guard let hit = host.window?.contentView?.hitTest(location) else { return nil }
+    return sequence(first: hit, next: \.superview).lazy.compactMap { $0.menu(for: event) }.first { _ in true }?.items.map(\.title)
+}
+
 /// A plain or modified left click at a point of the scroll view's document.
 @MainActor
 private func click(
@@ -222,5 +235,114 @@ struct AppKitContextMenuTests {
             }
         }
     }
+
+    // The column of two 50 point views is centered in the host: they are at y 25 to 75 and 75 to 125.
+    @Test
+    func theInnermostViewWithItemsGivesTheMenu() throws {
+        let views = VStack(spacing: 0) {
+            Color.red.frame(width: 100, height: 50).contextMenu { Button("inner") {} }
+            Color.blue.frame(width: 100, height: 50).contextMenu { EmptyView() }
+        }
+        .contextMenu { Button("outer") {} }
+        try withHost(views) { _, host in
+            #expect(try menuTitles(at: CGPoint(x: 100, y: 50), in: host) == ["inner"])
+            #expect(try menuTitles(at: CGPoint(x: 100, y: 100), in: host) == ["outer"])
+            #expect(try menuTitles(at: CGPoint(x: 10, y: 10), in: host) == nil)
+        }
+    }
+
+    @Test
+    func thereIsNoMenuForAnEmptyOrDisabledOne() throws {
+        let empty = AnyView(Color.red.contextMenu { EmptyView() })
+        let disabled = AnyView(Color.red.contextMenu { Button("No") {} }.disabled(true))
+        for view in [empty, disabled] {
+            try withHost(view) { _, host in
+                #expect(try menuTitles(at: CGPoint(x: 100, y: 75), in: host) == nil)
+            }
+        }
+    }
+
+    @Test
+    func theItemsAreThoseAtTheTimeOfTheClick() throws {
+        _ = NSApplication.shared
+        func view(_ title: String) -> some View {
+            Color.red.frame(width: size.width, height: size.height).contextMenu { Button(title) {} }
+        }
+        let window = NSWindow(contentRect: CGRect(origin: .zero, size: size), styleMask: [.borderless],
+                              backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let host = NSHostingView(rootView: view("before"))
+        host.frame = CGRect(origin: .zero, size: size)
+        window.contentView = host
+        host.layoutSubtreeIfNeeded()
+        #expect(try menuTitles(at: CGPoint(x: 100, y: 75), in: host) == ["before"])
+        host.rootView = view("after")
+        host.layoutSubtreeIfNeeded()
+        #expect(try menuTitles(at: CGPoint(x: 100, y: 75), in: host) == ["after"])
+    }
+
+    @Test
+    func aRowsOwnMenuComesBeforeTheListsMenu() throws {
+        guard #available(macOS 13.0, *) else { return }
+        let list = List(selection: Binding<Set<Int>>.constant([])) {
+            ForEach(0 ..< 2, id: \.self) { row in
+                if row == 0 {
+                    Color.red.frame(height: 22).contextMenu { Button("row") {} }
+                } else {
+                    Color.blue.frame(height: 22)
+                }
+            }
+        }
+        .contextMenu(forSelectionType: Int.self) { ids in Button(title(ids)) {} }
+        try withHost(list) { _, host in
+            let document = try #require(try listViewport(in: host).contentView.subviews.first)
+            let first = document.convert(CGPoint(x: 100, y: 15), to: host)
+            let second = document.convert(CGPoint(x: 100, y: 45), to: host)
+            #expect(try menuTitles(at: first, in: host) == ["row"])
+            #expect(try menuTitles(at: second, in: host) == ["1"])
+        }
+    }
+
+    #if OPENSWIFTUI_DARLING
+    @Test(.disabled(if: attributeGraphVendor == .oag))
+    func aControlClickIsNoTapOnAViewWithAMenu() throws {
+        guard #available(macOS 13.0, *) else { return }
+        try Semantics.v6.test {
+            var taps = 0
+            let tappable = Color.red.frame(height: size.height).onTapGesture { taps += 1 }
+            // The gestures of a scroll view's content are in a host of their own, inside the view with the menu.
+            let plain = AnyView(tappable.contextMenu { Button("item") {} })
+            let scrolled = AnyView(ScrollView { tappable }.contextMenu { Button("item") {} })
+            for (view, isScrolled) in [(plain, false), (scrolled, true)] {
+                try withHost(view) { _, host in
+                    let content = isScrolled
+                        ? try #require(try listViewport(in: host).contentView.subviews.first?.subviews.first)
+                        : host
+                    let recognizer = try #require(content.gestureRecognizers.first as? AppKitGestureRecognizer)
+                    func press(_ modifiers: NSEvent.ModifierFlags, at time: TimeInterval) throws {
+                        let events = try [NSEvent.EventType.leftMouseDown, .leftMouseUp].map { type in
+                            try #require(NSEvent.mouseEvent(
+                                with: type, location: host.convert(CGPoint(x: 100, y: 75), to: nil),
+                                modifierFlags: modifiers, timestamp: time,
+                                windowNumber: host.window?.windowNumber ?? 0, context: nil,
+                                eventNumber: 1, clickCount: 1, pressure: 1
+                            ))
+                        }
+                        Update.perform {
+                            recognizer.mouseDown(with: events[0])
+                            recognizer.mouseUp(with: events[1])
+                        }
+                    }
+                    taps = 0
+                    try press(.control, at: 10)
+                    #expect(taps == 0)
+                    try press([], at: 20)
+                    #expect(taps == 1)
+                }
+            }
+        }
+    }
+    #endif
 }
 #endif

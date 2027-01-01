@@ -120,6 +120,10 @@ open class NSHostingView<Content>: NSView, NSUserInterfaceValidations, XcodeView
         }
     }
 
+    private var observedProposal: _ProposedSize?
+    private var lastSizeChangeFrame = 0.0
+    private var sizeChangeTimer: Timer?
+
     /// The options for how the hosting view creates and updates constraints
     /// based on the size of its OpenSwiftUI content.
     ///
@@ -229,6 +233,8 @@ open class NSHostingView<Content>: NSView, NSUserInterfaceValidations, XcodeView
     private var geometryChangeRegistrationPhase: HostingViewGeometryRegistrationPhase = .unregistered
 
     private var geometryChangeObserver: Any?
+
+    private let contextMenu = PresentedContextMenu()
 
     private lazy var eventBindingSource = BindingSource(hostingView: self)
 
@@ -908,6 +914,51 @@ open class NSHostingView<Content>: NSView, NSUserInterfaceValidations, XcodeView
         }
     }
 
+    /// Tells the representable that this view is part of when the answer to `proposal`, the last one asked for, changes.
+    ///
+    /// With the `intrinsicContentSize` option every update invalidates the intrinsic size, so nothing is observed then.
+    func observeSizeThatFits(_ proposal: _ProposedSize) {
+        guard !sizingOptions.contains(.intrinsicContentSize), proposal != observedProposal else { return }
+        observedProposal = proposal
+        updateViewGraph { graph in
+            graph.sizeThatFitsObservers.addObserver(for: proposal) { [weak self] _, _ in
+                self?.sizeThatFitsDidChange()
+            }
+            // Takes the answer just given as the size to compare with, not the one of the next update.
+            _ = graph.sizeThatFitsObservers.needsUpdate(graph: graph)
+        }
+    }
+
+    // Once for each 1/60 s. When the representable's own view is animated too, each of the two gives the other one a layout,
+    // which moves its clock and so changes its size again. A second change waits for the next frame of the content, which
+    // tells the size it has then, or for the middle of that frame when there is none.
+    private func sizeThatFitsDidChange() {
+        let time = CACurrentMediaTime() * 60.0
+        guard time.rounded(.down) == lastSizeChangeFrame else {
+            tellRepresentableOfSizeChange()
+            return
+        }
+        guard sizeChangeTimer == nil else { return }
+        sizeChangeTimer = withDelay((lastSizeChangeFrame + 1.5 - time) / 60.0) { [weak self] in
+            self?.tellRepresentableOfSizeChange()
+        }
+    }
+
+    // The representable may have put this view into views of its own.
+    private func tellRepresentableOfSizeChange() {
+        sizeChangeTimer?.invalidate()
+        sizeChangeTimer = nil
+        lastSizeChangeFrame = (CACurrentMediaTime() * 60.0).rounded(.down)
+        var view = superview
+        while let next = view {
+            if let host = next as? _NSConstraintBasedLayoutHostingView {
+                host._intrinsicContentSizeInvalidated(forChildView: self)
+                return
+            }
+            view = next.superview
+        }
+    }
+
     func setRootView(_ view: Content, transaction: Transaction) {
         _rootView = view
         viewGraph.asyncTransaction(transaction) { [weak self] in
@@ -987,13 +1038,25 @@ open class NSHostingView<Content>: NSView, NSUserInterfaceValidations, XcodeView
         foreignSubviews.remove(subview)
     }
 
+    // A click that no view inside takes comes up to here.
+    @preconcurrency
+    @MainActor
+    override dynamic open func menu(for event: NSEvent) -> NSMenu? {
+        contextMenu.menu(for: event, in: self) ?? super.menu(for: event)
+    }
+
     // The gesture recognizer sees a press before this does. A press that SwiftUI content took must
     // not go on up: the window's frame view would start a window drag with it.
     override dynamic open func mouseDown(with nsEvent: NSEvent) {
         #if OPENSWIFTUI_DARLING
-        // Cocotron does not ask for the context menu on a Control click; the superviews do.
+        // Cocotron does not ask for the context menu on a Control click; this and the superviews do.
         if nsEvent.modifierFlags.contains(.control) {
-            return super.mouseDown(with: nsEvent)
+            if let menu = menu(for: nsEvent) {
+                NSMenu.popUpContextMenu(menu, with: nsEvent, for: self)
+            } else {
+                super.mouseDown(with: nsEvent)
+            }
+            return
         }
         #endif
         guard eventBridge.recognizer.takenMouseDown !== nsEvent else {
