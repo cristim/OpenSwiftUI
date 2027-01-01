@@ -50,10 +50,12 @@ public struct _ModifiersGesture<Content>: PrimitiveGesture, PubliclyPrimitiveGes
 
     package var internalBody: some Gesture<Content.Value> {
         let required = requiredModifiers
-        return content.eventFilter(forType: MouseEvent.self) { event in
-            // Only the press is judged; its drag and release follow it.
-            event.phase != .began || event.modifiers.isSuperset(of: required)
+        var filtered = content.eventFilter(forType: MouseEvent.self) { event in
+            event.modifiers.isSuperset(of: required)
         }
+        // The press, or the event with which a sequence hands a running press over.
+        filtered.modifier.judgesFirstMouseEventOnly = true
+        return filtered
     }
 
     public typealias Body = Never

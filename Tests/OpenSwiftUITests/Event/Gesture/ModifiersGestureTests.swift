@@ -82,6 +82,68 @@ struct ModifiersGestureTests {
         }
     }
 
+    @Test
+    func theNextPressIsJudgedAnew() {
+        withFixture { fixture in
+            fixture.send(.began, modifiers: .command)
+            #expect(fixture.phase.isActive)
+            fixture.events.value = [:]
+            fixture.resetSeed.value = 1
+            #expect(!fixture.phase.isFailed)
+            fixture.send(.began, modifiers: [])
+            #expect(fixture.phase.isFailed)
+        }
+    }
+
+    // The drag takes over a running press, and is judged by the first event it gets.
+    @Test(arguments: [
+        // The flags of the long press, of the drag and of the release.
+        ([NSEvent.ModifierFlags.command, .command, .command], 2),
+        ([[], .command, .command], 2),
+        ([.command, .command, []], 2),
+        ([.command, [], []], 0),
+        ([.command, [], .command], 0),
+    ])
+    func aModifiedDragAfterALongPressNeedsTheKeyAtTheHandover(flags: [NSEvent.ModifierFlags], count: Int) throws {
+        try Semantics.v6.test {
+            var ended = 0
+            let gesture = LongPressGesture(minimumDuration: 0.1)
+                .sequenced(before: DragGesture(minimumDistance: 0).modifiers(.command))
+                .onEnded { _ in ended += 1 }
+            let host = try Host(Color.red.gesture(gesture))
+            defer { host.close() }
+            for _ in 0 ..< 2 {
+                try host.send(.leftMouseDown, flags[0])
+                host.wait(0.3)
+                try host.send(.leftMouseDragged, flags[1], x: 55)
+                try host.send(.leftMouseUp, flags[2], x: 55)
+                host.wait(0.1)
+                host.reset()
+            }
+            #expect(ended == count)
+        }
+    }
+
+    @Test(arguments: [
+        // The flags of the first and of the second click.
+        ([NSEvent.ModifierFlags.command, []], 1),
+        ([[], .command], 0),
+    ])
+    func aModifiedDoubleTapNeedsTheKeyAtTheFirstClick(flags: [NSEvent.ModifierFlags], count: Int) throws {
+        try Semantics.v6.test {
+            var ended = 0
+            let gesture = TapGesture(count: 2).modifiers(.command).onEnded { ended += 1 }
+            let host = try Host(Color.red.gesture(gesture))
+            defer { host.close() }
+            for (index, flags) in flags.enumerated() {
+                try host.send(.leftMouseDown, flags, clickCount: index + 1)
+                try host.send(.leftMouseUp, flags, clickCount: index + 1)
+            }
+            host.wait(0.1)
+            #expect(ended == count)
+        }
+    }
+
     // Updates without events, such as the timer's, must not bring a failed gesture back.
     @Test
     func theFailureLastsUntilTheGestureIsReset() {

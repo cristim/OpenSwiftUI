@@ -12,6 +12,7 @@ import OpenAttributeGraphShims
 
 package struct EventFilter<Value>: GestureModifier {
     package var predicate: (any EventType) -> Bool
+    package var judgesFirstMouseEventOnly = false
 
     package init(predicate: @escaping (any EventType) -> Bool) {
         self.predicate = predicate
@@ -70,6 +71,7 @@ private struct EventFilterEvents<BodyValue>: ResettableGestureRule {
     @Attribute var events: [EventID: any EventType]
     @Attribute var resetSeed: UInt32
     var lastResetSeed: UInt32 = .zero
+    var isAccepted = false
 
     typealias Value = FilteredEvents
 
@@ -78,14 +80,21 @@ private struct EventFilterEvents<BodyValue>: ResettableGestureRule {
         value.failed ? .failed : .possible(nil)
     }
 
+    mutating func resetPhase() {
+        isAccepted = false
+    }
+
     mutating func updateValue() {
         guard resetIfNeeded() else {
             return
         }
-        let filtered = events.optimisticFilter { event in
+        let filtered = isAccepted ? events : events.optimisticFilter { event in
             modifier.predicate(event.value)
         }
         let failed = filtered.count != events.count
+        if modifier.judgesFirstMouseEventOnly, !failed, events.values.contains(where: { $0 is MouseEvent }) {
+            isAccepted = true
+        }
         value = FilteredEvents(events: filtered, failed: failed)
     }
 }
