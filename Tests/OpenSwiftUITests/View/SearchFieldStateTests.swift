@@ -21,6 +21,7 @@ struct SearchFieldStateTests {
         var passesIsPresented = false
         var isPresented = false
         var presentationWrites: [Bool] = []
+        var textWhenUnpresented: String?
         var isFocused = false
         var dismiss: DismissSearchAction?
         var setFocused: ((Bool) -> Void)?
@@ -55,6 +56,7 @@ struct SearchFieldStateTests {
                 Reader(search: search).searchable(text: text, isPresented: Binding(get: { search.isPresented }, set: {
                     search.isPresented = $0
                     search.presentationWrites.append($0)
+                    if !$0 { search.textWhenUnpresented = search.text }
                 }))
             } else {
                 Reader(search: search).searchable(text: text)
@@ -104,6 +106,67 @@ struct SearchFieldStateTests {
         defer { window.contentView = nil }
         #expect(requests.outer != nil)
         #expect(requests.nested == nil)
+    }
+
+    private struct ItemWhileSearching: View {
+        @Environment(\.isSearching) private var isSearching
+
+        var body: some View {
+            Color.clear.toolbar {
+                if isSearching {
+                    ToolbarItem(id: "while-searching") { Color.red.frame(width: 20, height: 20) }
+                }
+            }
+        }
+    }
+
+    private struct SearchingWindow: View {
+        let search: Search
+        @State private var isPresented = false
+
+        var body: some View {
+            ItemWhileSearching().searchable(text: .constant(""), isPresented: Binding(get: { isPresented }, set: {
+                isPresented = $0
+                search.presentationWrites.append($0)
+            }))
+        }
+    }
+
+    // The window's own toolbar: the new item makes a new one, which takes the field out and puts it back.
+    @Test
+    func aToolbarItemThatAppearsWithTheSearchKeepsIt() throws {
+        let search = Search()
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 500, height: 200),
+            styleMask: [.titled], backing: .buffered, defer: false
+        )
+        window.isReleasedWhenClosed = false
+        let host = NSHostingView(rootView: SearchingWindow(search: search))
+        host.sceneBridgingOptions = [.toolbars]
+        window.contentView = host
+        window.makeKeyAndOrderFront(nil)
+        defer { window.close() }
+        func wait() {
+            for _ in 0 ..< 3 {
+                RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.05))
+                host.layoutSubtreeIfNeeded()
+            }
+        }
+        func searchField(in view: NSView) -> NSSearchField? {
+            (view as? NSSearchField) ?? view.subviews.lazy.compactMap { searchField(in: $0) }.first
+        }
+        func toolbarField() -> NSSearchField? {
+            window.toolbar?.items.lazy.compactMap { $0.view.flatMap { searchField(in: $0) } }.first
+        }
+        wait()
+        let field = try #require(toolbarField())
+        #expect(window.toolbar?.items.count == 1)
+        window.makeFirstResponder(field)
+        wait()
+        #expect(window.toolbar?.items.count == 2)
+        #expect(toolbarField() === field)
+        #expect(search.presentationWrites == [true])
+        #expect(field.currentEditor() != nil)
     }
 
     /// The searchable view and its field, each in a window: `refresh` hands the field the latest toolbar item.
@@ -218,7 +281,7 @@ struct SearchFieldStateTests {
 
     @Test
     func leavingTheFieldWithTextKeepsTheSearch() throws {
-        try withSearchField { search, field, window, refresh in
+        try withSearchField(passesIsPresented: true) { search, field, window, refresh in
             window.makeFirstResponder(field)
             type("ab", into: field)
             try refresh()
@@ -227,6 +290,23 @@ struct SearchFieldStateTests {
             #expect(search.isSearching)
             #expect(search.text == "ab")
             #expect(field.stringValue == "ab")
+            #expect(search.presentationWrites == [true])
+        }
+    }
+
+    // As on macOS 26.7.3.
+    @Test
+    func escapeWithTextUnsetsIsPresentedBeforeTheText() throws {
+        try withSearchField(passesIsPresented: true) { search, field, window, refresh in
+            window.makeFirstResponder(field)
+            type("ab", into: field)
+            try refresh()
+            let editor = try #require(field.currentEditor() as? NSTextView)
+            editor.doCommand(by: #selector(NSResponder.cancelOperation(_:)))
+            try refresh()
+            #expect(search.presentationWrites == [true, false])
+            #expect(search.textWhenUnpresented == "ab")
+            #expect(search.text == "")
         }
     }
 

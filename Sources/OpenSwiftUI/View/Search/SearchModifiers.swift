@@ -254,6 +254,7 @@ private struct AppKitSearchField: NSViewRepresentable {
 
         @objc func controlTextDidChange(_ notification: Notification) {
             guard let field = notification.object as? NSSearchField, text.wrappedValue != field.stringValue else { return }
+            if field.stringValue.isEmpty { (field as? ActivatingSearchField)?.noteEmptied() }
             text.wrappedValue = field.stringValue
         }
 
@@ -267,20 +268,35 @@ private struct AppKitSearchField: NSViewRepresentable {
             // Later, as editing can end during a view graph update, and the focus can come back at once.
             DispatchQueue.main.async { [weak self, weak field] in
                 guard let self, let field, field.window != nil, field.currentEditor() == nil,
-                      text.wrappedValue.isEmpty, isPresented?.wrappedValue == true
+                      isPresented?.wrappedValue == true
                 else { return }
-                isPresented?.wrappedValue = false
+                if field.leftWindow {
+                    // The move ended the editing, not the person.
+                    field.resumeEditing()
+                } else if text.wrappedValue.isEmpty {
+                    isPresented?.wrappedValue = false
+                }
             }
         }
 
+        // Before Escape empties the field: `isPresented` is unset first, as on macOS 26.7.3.
+        @objc(control:textView:doCommandBySelector:)
+        func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+            if selector == #selector(NSResponder.cancelOperation(_:)),
+               (control as? NSSearchField)?.stringValue.isEmpty == false, isPresented?.wrappedValue == true {
+                isPresented?.wrappedValue = false
+            }
+            return false
+        }
+
         @objc func submit(_ field: NSSearchField) {
+            // The cancel button and Escape empty the field and send the action. Only emptying a text ends the
+            // search: the magnifier, Return and Escape in an empty field are not measured and end nothing here.
+            let emptied = field.stringValue.isEmpty
+                && (!text.wrappedValue.isEmpty || (field as? ActivatingSearchField)?.justEmptied == true)
             if text.wrappedValue != field.stringValue { text.wrappedValue = field.stringValue }
-            // The cancel button and Escape empty the field and send the action too, as Return
-            // in an empty field does. Not measured on macOS: Return or Escape in an empty field, the magnifier click.
             guard !field.stringValue.isEmpty else {
-                let event = NSApplication.shared.currentEvent
-                let isReturn = event?.type == .keyDown && ["\r", "\u{3}"].contains(event?.charactersIgnoringModifiers)
-                if !isReturn, isPresented?.wrappedValue == true { isPresented?.wrappedValue = false }
+                if emptied, isPresented?.wrappedValue == true { isPresented?.wrappedValue = false }
                 return
             }
             onSubmit?()
@@ -314,9 +330,31 @@ private final class ActivatingSearchField: NSSearchField {
     // One request for each change: a field that only moves to another window leaves the focus alone.
     private var focusChangePending = false
     private(set) var endedByReturn = false
+    // Since the editing last ended: Darling ends the editing of a view that a toolbar update moves, before the
+    // view hears of the move.
+    private(set) var leftWindow = false
+    // Until the next turn, for an action that follows the change which emptied the field.
+    private(set) var justEmptied = false
+
+    func noteEmptied() {
+        justEmptied = true
+        DispatchQueue.main.async { [weak self] in self?.justEmptied = false }
+    }
+
+    func resumeEditing() {
+        window?.makeFirstResponder(self)
+        // Focus selects the whole text, which the next letter would replace.
+        currentEditor()?.selectedRange = NSRange(location: stringValue.utf16.count, length: 0)
+    }
+
+    override func viewWillMove(toWindow newWindow: NSWindow?) {
+        super.viewWillMove(toWindow: newWindow)
+        if newWindow == nil { leftWindow = true }
+    }
 
     // Read from the editor's notification: Darling's control does not pass the movement on to the delegate.
     override func textDidEndEditing(_ notification: Notification) {
+        leftWindow = false
         endedByReturn = notification.userInfo?["NSTextMovement"] as? Int == NSTextMovement.return.rawValue
         super.textDidEndEditing(notification)
     }
