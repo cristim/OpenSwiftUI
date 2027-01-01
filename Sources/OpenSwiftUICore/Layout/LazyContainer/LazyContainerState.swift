@@ -8,8 +8,8 @@ package final class LazyContainerState {
     package var requestUpdate: (() -> Void)?
     /// The indices of the children that exist, or `nil` if all do.
     package internal(set) var made: [Int]?
-    /// The children in sight; the others are away. `nil` if all count as in sight, as before anything is placed.
-    package private(set) var inSight: Set<Int>?
+    /// The children in sight; the others are away. None is before the container has been seen.
+    package private(set) var inSight: Set<Int> = []
     package private(set) var childCount = 0
     /// Where the lines are, as last placed.
     package private(set) var lines = LazyLines()
@@ -54,17 +54,11 @@ package final class LazyContainerState {
     func update(visible: Range<CGFloat>, length: CGFloat) -> Bool {
         guard made != nil else { return false }
         let visible = isReversed ? length - visible.upperBound ..< length - visible.lowerBound : visible
-        let made = lines.window(visible: visible)
-        let window = children(ofLines: made)
+        let window = children(ofLines: lines.window(visible: visible))
         let previous = inSight
-        // The line made ahead is away until it touches the visible part.
-        let isAhead = made.last.map { lines.start(of: $0) >= visible.upperBound } ?? false
-        // Not a range: negative spacing can make the total extent negative.
-        let isInSight = !visible.isEmpty && visible.upperBound > 0 && visible.lowerBound < lines.totalExtent
-        // Out of sight, the window is only there to size the container: it brings no child back.
-        inSight = isInSight
-            ? children(ofLines: isAhead ? made.dropLast() : made)
-            : previous?.intersection(window)
+        // A container that is out of sight as a whole leaves its children as they were, as on macOS.
+        let seen = lines.linesInSight(visible)
+        if !seen.isEmpty { inSight = children(ofLines: seen) }
         // The first line tells the ideal size across.
         let isMissing = request(window.union(children(ofLines: 0 ..< 1)))
         // Going away and coming back changes no size, so it must not ask for another layout.

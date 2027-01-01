@@ -14,7 +14,7 @@ package struct LazyViewList: ViewList {
     package let isAway: [Bool]
 
     /// Views that the base list only makes together with others bring these along.
-    package init(base: any ViewList, list: Attribute<any ViewList>?, indices wanted: some Sequence<Int>, inSight: Set<Int>?) {
+    package init(base: any ViewList, list: Attribute<any ViewList>?, indices wanted: some Sequence<Int>, inSight: Set<Int>) {
         var sublists: [Sublist] = []
         var indices: [Int] = []
         var isAway: [Bool] = []
@@ -26,7 +26,7 @@ package struct LazyViewList: ViewList {
                 sublist.start = 0
                 sublists.append(sublist)
                 indices.append(contentsOf: first ..< first + sublist.count)
-                isAway.append(inSight.map { inSight in !(first ..< first + sublist.count).contains(where: inSight.contains) } ?? false)
+                isAway.append(!(first ..< first + sublist.count).contains(where: inSight.contains))
                 return false
             }
         }

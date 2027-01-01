@@ -21,10 +21,11 @@ private final class Record {
     var started: [Int] = []
     var cancelled: [Int] = []
 
-    /// The cells that left and came since the last call. Those that leave are told first; among each the order is open.
-    func takeChanges() -> Changes {
+    /// The cells that left and came since the last call. After scrolling, those that leave are told first; among each
+    /// the order is open, and so it is between them after the list has changed.
+    func takeChanges(leavingFirst: Bool = true) -> Changes {
         defer { events = [] }
-        #expect(events.drop { !$0.appears }.allSatisfy(\.appears))
+        #expect(!leavingFirst || events.drop { !$0.appears }.allSatisfy(\.appears))
         return Changes(
             gone: events.filter { !$0.appears }.map(\.index).sorted(),
             came: events.filter(\.appears).map(\.index).sorted()
@@ -196,6 +197,7 @@ struct LazyContainerTests {
             }
         })
         #expect(record.takeMade() == Array(0 ..< 6))
+        #expect(record.takeChanges() == Changes())
     }
 
     @Test
@@ -377,7 +379,7 @@ struct LazyContainerTests {
         record.events = []
         content.ids.removeFirst(10)
         window.settle()
-        #expect(record.takeChanges() == Changes(gone: Array(40 ..< 50), came: Array(50 ..< 60)))
+        #expect(record.takeChanges(leavingFirst: false) == Changes(gone: Array(40 ..< 50), came: Array(50 ..< 60)))
         content.isShown = false
         window.settle()
         #expect(record.takeChanges() == Changes(gone: Array(50 ..< 60)))
@@ -405,6 +407,77 @@ struct LazyContainerTests {
         #expect(record.takeChanges() == Changes(gone: Array(0 ..< 8), came: Array(40 ..< 48)))
     }
 
+    /// The outer container brings back the grid, not the cells that the grid itself holds away.
+    @Test
+    func nestedContainerKeepsItsCellsAway() throws {
+        let record = Record()
+        let window = try Window(ScrollView(showsIndicators: false) {
+            LazyVStack(spacing: 0) {
+                ForEach(0 ..< 20) { section in
+                    LazyVGrid(columns: columns(3), spacing: 10) {
+                        ForEach(section * 100 ..< section * 100 + 30) { Cell(index: $0, record: record) }
+                    }
+                }
+            }
+        })
+        window.scroll(y: 450)
+        window.scroll(y: 2000)
+        record.events = []
+        window.scroll(y: 450)
+        #expect(record.events.filter { $0.appears && $0.index < 100 }.map(\.index).sorted() == [27, 28, 29])
+    }
+
+    @Test
+    func rowsOfContainerThatLeavesAsAWholeStayUp() throws {
+        let record = Record()
+        let window = try Window(ScrollView(showsIndicators: false) {
+            VStack(spacing: 0) {
+                LazyVStack(spacing: 10) { ForEach(0 ..< 2) { Cell(index: $0, record: record) } }
+                Color.blue.frame(height: 3000)
+            }
+        })
+        #expect(record.takeChanges() == Changes(came: [0, 1]))
+        window.scroll(y: 2000)
+        window.scroll()
+        #expect(record.takeChanges() == Changes())
+    }
+
+    @Test
+    func rowsHigherThanTheViewport() throws {
+        let record = Record()
+        _ = try Window(ScrollView(showsIndicators: false) {
+            LazyVStack(spacing: 0) { ForEach(0 ..< 10) { Cell(index: $0, record: record, height: 600) } }
+        })
+        #expect(record.takeChanges() == Changes(came: [0]))
+    }
+
+    /// Such rows are the usual way to load more at an end.
+    @Test
+    func rowsWithoutHeightAtBothEnds() throws {
+        let record = Record()
+        func marker(_ index: Int) -> some View {
+            Color.clear.frame(height: 0)
+                .onAppear { record.events.append((true, index)) }
+                .onDisappear { record.events.append((false, index)) }
+        }
+        let window = try Window(ScrollView(showsIndicators: false) {
+            LazyVStack(spacing: 0) {
+                marker(-1)
+                ForEach(0 ..< 100) { Cell(index: $0, record: record) }
+                marker(1000)
+            }
+        })
+        // The other rows have estimated places at first, so only the markers are looked at.
+        func changes(of index: Int) -> [Bool] {
+            record.events.filter { $0.index == index }.map(\.appears)
+        }
+        #expect(changes(of: -1) == [true])
+        window.scroll(y: 3500)
+        window.scroll(y: 3500)
+        #expect(changes(of: -1) == [true, false])
+        #expect(changes(of: 1000).last == true)
+    }
+
     @Test
     func taskOfRowThatScrollsAwayIsCancelledAndStartedAgain() async throws {
         let record = Record()
@@ -424,7 +497,7 @@ struct LazyContainerTests {
         #expect(record.started.sorted() == Array(0 ..< 10))
     }
 
-    /// A change of what is in sight takes no layout of its own, or such rows would never come to rest.
+    /// A change of what is in sight must not keep the scroll view laying out, or such rows would never come to rest.
     @Test
     func rowsThatGrowOnAppearingComeToRest() throws {
         struct Growing: View {
@@ -447,9 +520,12 @@ struct LazyContainerTests {
         let window = try Window(ScrollView(showsIndicators: false) {
             LazyVStack(spacing: 10) { ForEach(0 ..< 268) { Growing(index: $0, record: record) } }
         })
-        for offset: CGFloat in [0, 100, 2000, 0] {
+        for offset: CGFloat in [100, 2000, 0] {
+            record.events = []
             window.scroll(y: offset)
             window.settle()
+            // Rows have left, and so have shrunk.
+            #expect(record.events.contains { !$0.appears })
             record.events = []
             window.settle()
             #expect(record.events.isEmpty)

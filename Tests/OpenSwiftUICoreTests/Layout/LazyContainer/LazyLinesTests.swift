@@ -46,6 +46,26 @@ struct LazyLinesTests {
         #expect(lines.window(visible: -300 ..< 200) == 0 ..< 5)
     }
 
+    @Test(arguments: [
+        (0, 0 ..< 10), (1, 0 ..< 11), (40, 1 ..< 11), (60, 1 ..< 12), (-300, 0 ..< 4), (-500, 0 ..< 0), (5000, 0 ..< 0),
+    ] as [(CGFloat, Range<Int>)])
+    func linesOnScreen(offset: CGFloat, seen: Range<Int>) {
+        var lines = lines(count: 90, measured: 0 ..< 2)
+        _ = lines.window(visible: offset ..< offset + 500)
+        let result = lines.linesInSight(offset ..< offset + 500)
+        #expect(seen.isEmpty ? result.isEmpty : result == seen)
+    }
+
+    /// Lines without extent at both ends: on the top edge, and on the bottom edge only at the end of the content.
+    @Test
+    func linesWithoutExtentOnTheEdges() {
+        var lines = LazyLines()
+        let empty = LazyLines.Measurement(extent: 0, gap: nil)
+        lines.update(count: 5, spacing: 0, measured: measured(1 ..< 4).merging([0: empty, 4: empty]) { $1 })
+        #expect(lines.linesInSight(0 ..< 80) == 0 ..< 3)
+        #expect(lines.linesInSight(40 ..< 120) == 2 ..< 5)
+    }
+
     @Test
     func visibleLinesStayInPlace() {
         var lines = lines(count: 100, measured: 0 ..< 19)

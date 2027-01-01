@@ -109,6 +109,17 @@ package struct LazyLines {
         return first ..< max(first, min(count, end + 1))
     }
 
+    /// The lines on screen: those that overlap the visible part. A line without extent counts also on the top edge of
+    /// that part, and at the end of the content on its bottom edge.
+    package func linesInSight(_ visible: Range<CGFloat>) -> Range<Int> {
+        guard !visible.isEmpty else { return 0 ..< 0 }
+        let first = firstLine { starts[$0] >= visible.lowerBound || starts[$0] + lines[$0].extent > visible.lowerBound }
+        let end = firstLine {
+            starts[$0] > visible.upperBound || starts[$0] == visible.upperBound && starts[$0] < totalExtent
+        }
+        return first ..< max(first, end)
+    }
+
     /// The lines are in order, so each condition holds from some line on.
     private func firstLine(where isPast: (Int) -> Bool) -> Int {
         var low = 0, high = count

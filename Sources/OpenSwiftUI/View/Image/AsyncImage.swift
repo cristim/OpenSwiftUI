@@ -292,9 +292,11 @@ public struct AsyncImage<Content>: View where Content : View {
             } catch {
                 result = TaskResult(error: error)
             }
-            // A load that was cut off reports nothing.
-            guard !Task.isCancelled else { return }
-            updateTaskResult(result, config: config)
+            // Loads are cut off and started on the main actor. Checked there, a cut off one writes nothing.
+            await MainActor.run {
+                guard !Task.isCancelled else { return }
+                updateTaskResult(result, config: config)
+            }
         }
         updateTask(task, url: newURL)
     }

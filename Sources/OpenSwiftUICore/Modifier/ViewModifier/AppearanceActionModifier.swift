@@ -107,9 +107,11 @@ package struct AppearanceEffect: StatefulRule, RemovableAttribute {
     var resetSeed: UInt32
     var node: AnyOptionalAttribute
     // Set by willRemove and cleared by didReinsert: while the view is removed (it stays in the graph for the duration of
-    // its removal transition, or out of sight in a lazy container) the effect does not appear, even if an input of it
-    // is re-evaluated or it was never evaluated.
+    // its removal transition) the effect does not appear again, even if an input of it is re-evaluated.
     var isRemoved: Bool
+    // The items of lazy containers that hold the view out of sight. Apart from isRemoved, so that reinserting an outer
+    // item does not bring back what an inner container holds away.
+    var awayOwners: Set<ObjectIdentifier> = []
 
     package init(modifier: Attribute<_AppearanceActionModifier>, phase: Attribute<ViewPhase>) {
         self._modifier = modifier
@@ -151,7 +153,7 @@ package struct AppearanceEffect: StatefulRule, RemovableAttribute {
         if node.attribute == nil {
             node.attribute = .current
         }
-        guard !isRemoved else { return }
+        guard !isRemoved, awayOwners.isEmpty else { return }
         let latestResetSeed = phase.resetSeed
         if resetSeed != latestResetSeed {
             resetSeed = latestResetSeed
@@ -164,6 +166,9 @@ package struct AppearanceEffect: StatefulRule, RemovableAttribute {
     package static func willRemove(attribute: AnyAttribute) {
         let appearancePointer = UnsafeMutableRawPointer(mutating: attribute.info.body)
             .assumingMemoryBound(to: AppearanceEffect.self)
+        guard appearancePointer.pointee.lastValue != nil else {
+            return
+        }
         appearancePointer.pointee.isRemoved = true
         appearancePointer.pointee.disappeared()
     }
@@ -172,12 +177,36 @@ package struct AppearanceEffect: StatefulRule, RemovableAttribute {
         let appearancePointer = UnsafeMutableRawPointer(mutating: attribute.info.body)
             .assumingMemoryBound(to: AppearanceEffect.self)
         appearancePointer.pointee.isRemoved = false
-        guard let nodeAttribute = appearancePointer.pointee.node.attribute else {
-            return
+        appearancePointer.pointee.setNeedsUpdate()
+    }
+
+    fileprivate static func setAway(_ isAway: Bool, by owner: ObjectIdentifier, attribute: AnyAttribute) {
+        let appearancePointer = UnsafeMutableRawPointer(mutating: attribute.info.body)
+            .assumingMemoryBound(to: AppearanceEffect.self)
+        if isAway {
+            appearancePointer.pointee.awayOwners.insert(owner)
+            appearancePointer.pointee.disappeared()
+        } else if appearancePointer.pointee.awayOwners.remove(owner) != nil {
+            appearancePointer.pointee.setNeedsUpdate()
         }
+    }
+
+    private func setNeedsUpdate() {
+        guard let nodeAttribute = node.attribute else { return }
         nodeAttribute.invalidateValue()
         let context = nodeAttribute.graph.graphHost()
         context.graphInvalidation(from: nil)
+    }
+}
+
+extension Subgraph {
+    /// Tells the appearance effects below that `owner` holds them out of sight, or no longer does. An effect that was
+    /// never evaluated is told too, and then does not appear.
+    package func setAppearanceAway(_ isAway: Bool, by owner: ObjectIdentifier) {
+        forEach(.removable) { attribute in
+            guard attribute._bodyType is AppearanceEffect.Type else { return }
+            AppearanceEffect.setAway(isAway, by: owner, attribute: attribute)
+        }
     }
 }
 
