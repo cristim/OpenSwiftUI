@@ -271,9 +271,9 @@ private final class ScrollViewport<Content: View>: NSScrollView, ScrollAnchorVie
         documentView = document
         #endif
         host.viewport = self
-        // Darling's header declares the name as a string.
+        // Darling's header declares the name as a string. Swift 6.3.3 aborts there on Notification.Name in a variable.
         #if OPENSWIFTUI_DARLING
-        let didLiveScroll = Notification.Name(NSScrollView.didLiveScrollNotification)
+        let didLiveScroll = NSNotification.Name(rawValue: NSScrollView.didLiveScrollNotification)
         #else
         let didLiveScroll = NSScrollView.didLiveScrollNotification
         #endif
