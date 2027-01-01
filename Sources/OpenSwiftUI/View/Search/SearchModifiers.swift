@@ -152,7 +152,8 @@ nonisolated struct SearchableTextModifier: ViewModifier {
         #if os(macOS)
         // Read here, so that a change by the app updates the field.
         let isActive = isPresented?.wrappedValue ?? false
-        return content.toolbar {
+        // Only the content: a change to the item's environment would rebuild the field while the user types.
+        return content.modifier(SearchStateModifier(text: text, isPresented: isPresented)).toolbar {
             // isPresented tells whether searching is active; the field is there either way.
             // The id keeps the field's host, and so the field, when other toolbar items come and go.
             ToolbarItem(id: "openswiftui.search", placement: .automatic, showsByDefault: true) {
