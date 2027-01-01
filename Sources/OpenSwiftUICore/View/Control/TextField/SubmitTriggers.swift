@@ -18,7 +18,17 @@ private struct SubmitActionKey: EnvironmentKey {
     static var defaultValue: SubmitAction? { nil }
 }
 
+private struct SearchSubmitActionKey: EnvironmentKey {
+    static var defaultValue: (() -> Void)? { nil }
+}
+
 extension EnvironmentValues {
+    /// Kept apart from `submitAction`, so that an action for one kind of field does not hide the other's.
+    package var searchSubmitAction: (() -> Void)? {
+        get { self[SearchSubmitActionKey.self] }
+        set { self[SearchSubmitActionKey.self] = newValue }
+    }
+
     package var submitAction: SubmitAction? {
         get { self[SubmitActionKey.self] }
         set { self[SubmitActionKey.self] = newValue }
@@ -30,6 +40,11 @@ extension View {
         of triggers: SubmitTriggers = .text,
         _ action: @escaping () -> Void
     ) -> some View {
-        environment(\.submitAction, SubmitAction(triggers: triggers, action: action))
+        transformEnvironment(\.submitAction) { value in
+            if triggers.contains(.text) { value = SubmitAction(triggers: triggers, action: action) }
+        }
+        .transformEnvironment(\.searchSubmitAction) { value in
+            if triggers.contains(.search) { value = action }
+        }
     }
 }

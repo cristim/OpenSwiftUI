@@ -133,6 +133,7 @@ nonisolated struct SearchableTextModifier: ViewModifier {
     let isPresented: Binding<Bool>?
     let placement: SearchFieldPlacement
     let prompt: Text?
+    @Environment(\.searchSubmitAction) private var submitAction
 
     init(
         text: Binding<String>,
@@ -153,7 +154,7 @@ nonisolated struct SearchableTextModifier: ViewModifier {
             // isPresented tells whether searching is active; the field is there either way.
             ToolbarItem(placement: .automatic) {
                 // GUESS: a fixed width, as a toolbar item takes the ideal size of its view.
-                AppKitSearchField(text: text, prompt: prompt).frame(width: 180)
+                AppKitSearchField(text: text, prompt: prompt, onSubmit: submitAction).frame(width: 180)
             }
         }
         #else
@@ -166,6 +167,7 @@ nonisolated struct SearchableTextModifier: ViewModifier {
 private struct AppKitSearchField: NSViewRepresentable {
     @Binding var text: String
     let prompt: Text?
+    let onSubmit: (() -> Void)?
 
     func makeNSView(context: Context) -> NSSearchField {
         let view = NSSearchField()
@@ -175,11 +177,19 @@ private struct AppKitSearchField: NSViewRepresentable {
         #else
         view.delegate = context.coordinator
         #endif
+        // The action is sent for Return and for a click on the magnifier, not while the user types
+        // or when the field loses focus.
+        // Return that ends an input method's composition does not get here.
+        view.sendsWholeSearchString = true
+        (view.cell as? NSTextFieldCell)?.sendsActionOnEndEditing = false
+        view.target = context.coordinator
+        view.action = #selector(Coordinator.submit(_:))
         return view
     }
 
     func updateNSView(_ view: NSSearchField, context: Context) {
         context.coordinator.text = $text
+        context.coordinator.onSubmit = onSubmit
         let placeholder = prompt?.resolveString(in: context.environment) ?? ""
         if view.placeholderString != placeholder { view.placeholderString = placeholder }
         if view.currentEditor() == nil {
@@ -195,6 +205,7 @@ private struct AppKitSearchField: NSViewRepresentable {
     }
 
     static func dismantleNSView(_ view: NSSearchField, coordinator: Coordinator) {
+        view.target = nil
         #if OPENSWIFTUI_DARLING
         view.setDelegate(nil)
         #else
@@ -208,6 +219,7 @@ private struct AppKitSearchField: NSViewRepresentable {
 
     final class Coordinator: PlatformViewCoordinator {
         var text: Binding<String>
+        var onSubmit: (() -> Void)?
 
         init(text: Binding<String>) {
             self.text = text
@@ -216,6 +228,13 @@ private struct AppKitSearchField: NSViewRepresentable {
         @objc func controlTextDidChange(_ notification: Notification) {
             guard let field = notification.object as? NSSearchField, text.wrappedValue != field.stringValue else { return }
             text.wrappedValue = field.stringValue
+        }
+
+        @objc func submit(_ field: NSSearchField) {
+            if text.wrappedValue != field.stringValue { text.wrappedValue = field.stringValue }
+            // The cancel button empties the field and sends the action too.
+            guard !field.stringValue.isEmpty else { return }
+            onSubmit?()
         }
     }
 }

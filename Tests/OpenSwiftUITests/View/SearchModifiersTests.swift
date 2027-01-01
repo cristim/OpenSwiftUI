@@ -158,6 +158,67 @@ struct SearchModifiersTests {
         #expect(box.tokens.map(\.id) == ["serif"])
     }
 
+    @Test(.disabled(if: attributeGraphVendor == .oag))
+    func returnInTheSearchFieldRunsOnlyTheSearchAction() throws {
+        var searches = 0
+        var others = 0
+        func submit(_ view: some View) throws {
+            let (window, _, field) = try hostedSearchField(try toolbarView(of: view))
+            defer { window.contentView = nil }
+            field.stringValue = "query"
+            window.makeFirstResponder(field)
+            let editor = try #require(field.currentEditor() as? NSTextView)
+            editor.insertNewline(nil)
+        }
+        let base = Color.red.searchable(text: .constant(""), prompt: "Find")
+        try submit(base.onSubmit(of: .search) { searches += 1 }.onSubmit { others += 1 })
+        #expect(searches == 1)
+        try submit(base.onSubmit { others += 1 }.onSubmit(of: .search) { searches += 1 })
+        #expect(searches == 2)
+        try submit(base.onSubmit { others += 1 })
+        #expect(searches == 2)
+        #expect(others == 0)
+    }
+
+    @Test(.disabled(if: attributeGraphVendor == .oag))
+    func submitHasTheTextAndLosingFocusDoesNotSubmit() throws {
+        final class Box {
+            var text = ""
+            var submitted: [String] = []
+        }
+        let box = Box()
+        let view = Color.red
+            .searchable(text: Binding(get: { box.text }, set: { box.text = $0 }), prompt: "Find")
+            .onSubmit(of: .search) { box.submitted.append(box.text) }
+        let (window, _, field) = try hostedSearchField(try toolbarView(of: view))
+        defer { window.contentView = nil }
+
+        window.makeFirstResponder(field)
+        field.stringValue = "query"
+        window.makeFirstResponder(nil)
+        #expect(box.submitted == [])
+
+        // No change notification here, so the binding gets the text from the action.
+        field.stringValue = "serif"
+        _ = field.sendAction(field.action, to: field.target)
+        #expect(box.submitted == ["serif"])
+
+        field.stringValue = ""
+        _ = field.sendAction(field.action, to: field.target)
+        #expect(box.text == "")
+        #expect(box.submitted == ["serif"])
+    }
+
+    private func toolbarView(of view: some View) throws -> AnyView {
+        let host = NSHostingView(rootView: view)
+        let items = Update.ensure {
+            host.viewGraph.addPreference(ToolbarPreferenceKey.self)
+            host.updateGraph()
+            return host.viewGraph.preferenceValues()[ToolbarPreferenceKey.self].value
+        }
+        return AnyView(try #require(items.first).element.view)
+    }
+
     private func hostedSearchField<Content: View>(
         _ view: Content
     ) throws -> (NSWindow, NSHostingView<Content>, NSSearchField) {
