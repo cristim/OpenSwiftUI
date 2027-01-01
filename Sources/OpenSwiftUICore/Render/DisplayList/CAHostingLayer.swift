@@ -10,6 +10,20 @@
 public import Foundation
 @_spiOnly public import QuartzCore
 
+// MARK: - EnvironmentValues + isHostedByCALayer
+
+private struct IsHostedByCALayerKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    /// A CAHostingLayer has no platform view hosts, so a view that needs one has to draw itself instead.
+    package var isHostedByCALayer: Bool {
+        get { self[IsHostedByCALayerKey.self] }
+        set { self[IsHostedByCALayerKey.self] = newValue }
+    }
+}
+
 // MARK: - CAHostingLayer
 
 @_spi(ForUIKitOnly)
@@ -121,7 +135,7 @@ public class CAHostingLayer<Content>: CALayer where Content: View {
             let oldValue = super.bounds
             super.bounds = newValue
             if oldValue.size != newValue.size {
-                invalidateProperties(.size, mayDeferUpdate: false)
+                invalidateProperties([.size, .containerSize], mayDeferUpdate: false)
             }
         }
     }
@@ -274,6 +288,7 @@ extension CAHostingLayer: ViewRendererHost {
     package func updateEnvironment() {
         var environment = environment
         environment.displayScale = contentsScale
+        environment.isHostedByCALayer = true
         environmentOverride.map {
             environment.plist.override(with: $0.plist)
         }
@@ -325,7 +340,7 @@ extension CAHostingLayer: ViewRendererHost {
     }
 
     package func updateContainerSize() {
-        _openSwiftUIEmptyStub()
+        viewGraph.setContainerSize(.fixed(bounds.size))
     }
 
     package func updateFocusStore() {
