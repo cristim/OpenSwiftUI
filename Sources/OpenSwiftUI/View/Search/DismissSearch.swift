@@ -33,8 +33,9 @@ final class PresentedSearch {
 
     func dismiss() {
         // Writing an unchanged value would still run the setter of an app's own binding.
-        if !text.wrappedValue.isEmpty { text.wrappedValue = "" }
+        // `isPresented` first, as on macOS 26.7.3.
         if isPresented.wrappedValue { isPresented.wrappedValue = false }
+        if !text.wrappedValue.isEmpty { text.wrappedValue = "" }
     }
 }
 

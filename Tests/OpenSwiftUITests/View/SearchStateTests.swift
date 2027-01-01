@@ -20,7 +20,7 @@ struct SearchStateTests {
         var isPresented: Bool
         var isSearching: Bool?
         var dismiss: DismissSearchAction?
-        var writes = 0
+        var written: [String] = []
 
         init(text: String = "", isPresented: Bool = false) {
             self.text = text
@@ -30,14 +30,14 @@ struct SearchStateTests {
         var textBinding: Binding<String> {
             Binding(get: { self.text }, set: {
                 self.text = $0
-                self.writes += 1
+                self.written.append("text")
             })
         }
 
         var isPresentedBinding: Binding<Bool> {
             Binding(get: { self.isPresented }, set: {
                 self.isPresented = $0
-                self.writes += 1
+                self.written.append("isPresented")
             })
         }
 
@@ -118,6 +118,7 @@ struct SearchStateTests {
         try #require(search.dismiss)()
         #expect(search.text == "")
         #expect(search.isPresented == false)
+        #expect(search.written == ["isPresented", "text"])
     }
 
     @Test
@@ -134,7 +135,7 @@ struct SearchStateTests {
         let search = Search()
         host(Reader(search: search).modifier(search.modifier))
         try #require(search.dismiss)()
-        #expect(search.writes == 0)
+        #expect(search.written.isEmpty)
     }
 
     @Test
