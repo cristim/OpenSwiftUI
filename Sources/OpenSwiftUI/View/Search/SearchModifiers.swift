@@ -210,6 +210,7 @@ private struct AppKitSearchField: NSViewRepresentable {
         let presented = isPresented
         context.coordinator.isPresented = presented
         view.onClick = { if !presented.wrappedValue { presented.wrappedValue = true } }
+        view.isStillPresented = { presented.wrappedValue }
         view.isActive = isActive
         view.focus.configure(focusRequest)
         context.coordinator.text = $text
@@ -231,6 +232,7 @@ private struct AppKitSearchField: NSViewRepresentable {
     static func dismantleNSView(_ view: ActivatingSearchField, coordinator: Coordinator) {
         view.target = nil
         view.onClick = nil
+        view.isStillPresented = nil
         view.focus.configure(nil)
         #if OPENSWIFTUI_DARLING
         view.setDelegate(nil)
@@ -260,7 +262,7 @@ private struct AppKitSearchField: NSViewRepresentable {
 
         // Not the field's `resignFirstResponder`: its editor is the first responder while the user types.
         @objc func controlTextDidEndEditing(_ notification: Notification) {
-            guard let field = notification.object as? ActivatingSearchField else { return }
+            guard let field = notification.object as? ActivatingSearchField, !field.movesToNewToolbar else { return }
             field.focus.reportFocus(false)
             // Leaving the empty field ends the search, measured on macOS 26.7.3; with text it goes on. macOS keeps
             // the editor after Return, so Darling's end of editing then does not count (empty field: not measured).
@@ -268,14 +270,9 @@ private struct AppKitSearchField: NSViewRepresentable {
             // Later, as editing can end during a view graph update, and the focus can come back at once.
             DispatchQueue.main.async { [weak self, weak field] in
                 guard let self, let field, field.window != nil, field.currentEditor() == nil,
-                      isPresented?.wrappedValue == true
+                      text.wrappedValue.isEmpty, isPresented?.wrappedValue == true
                 else { return }
-                if field.leftWindow {
-                    // The move ended the editing, not the person.
-                    field.resumeEditing()
-                } else if text.wrappedValue.isEmpty {
-                    isPresented?.wrappedValue = false
-                }
+                isPresented?.wrappedValue = false
             }
         }
 
@@ -330,9 +327,9 @@ private final class ActivatingSearchField: NSSearchField {
     // One request for each change: a field that only moves to another window leaves the focus alone.
     private var focusChangePending = false
     private(set) var endedByReturn = false
-    // Since the editing last ended: Darling ends the editing of a view that a toolbar update moves, before the
-    // view hears of the move.
-    private(set) var leftWindow = false
+    // While a new toolbar takes the field: an end of editing then is not the person's.
+    private(set) var movesToNewToolbar = false
+    var isStillPresented: (() -> Bool)?
     // Until the next turn, for an action that follows the change which emptied the field.
     private(set) var justEmptied = false
 
@@ -341,20 +338,24 @@ private final class ActivatingSearchField: NSSearchField {
         DispatchQueue.main.async { [weak self] in self?.justEmptied = false }
     }
 
-    func resumeEditing() {
-        window?.makeFirstResponder(self)
-        // Focus selects the whole text, which the next letter would replace.
-        currentEditor()?.selectedRange = NSRange(location: stringValue.utf16.count, length: 0)
-    }
-
-    override func viewWillMove(toWindow newWindow: NSWindow?) {
-        super.viewWillMove(toWindow: newWindow)
-        if newWindow == nil { leftWindow = true }
+    func keepFocusThroughNewToolbar() -> () -> Void {
+        movesToNewToolbar = true
+        let selection = currentEditor()?.selectedRange
+        return { [weak self] in
+            guard let self else { return }
+            movesToNewToolbar = false
+            if let window, window.firstResponder === window, isStillPresented?() == true {
+                window.makeFirstResponder(self)
+                // Focus selects the whole text, which the next letter would replace.
+                if let selection { currentEditor()?.selectedRange = selection }
+            } else if currentEditor() == nil {
+                focus.reportFocus(false)
+            }
+        }
     }
 
     // Read from the editor's notification: Darling's control does not pass the movement on to the delegate.
     override func textDidEndEditing(_ notification: Notification) {
-        leftWindow = false
         endedByReturn = notification.userInfo?["NSTextMovement"] as? Int == NSTextMovement.return.rawValue
         super.textDidEndEditing(notification)
     }
@@ -396,6 +397,9 @@ private final class ActivatingSearchField: NSSearchField {
         super.mouseDown(with: event)
     }
 }
+
+// In an extension: in the declaration it would isolate the whole class where NSView is not isolated.
+extension ActivatingSearchField: ToolbarFocusKeeping {}
 
 #if !OPENSWIFTUI_DARLING
 extension AppKitSearchField.Coordinator: NSSearchFieldDelegate {}

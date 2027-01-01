@@ -22,6 +22,7 @@ struct SearchFieldStateTests {
         var isPresented = false
         var presentationWrites: [Bool] = []
         var textWhenUnpresented: String?
+        var focusStates: [Bool] = []
         var isFocused = false
         var dismiss: DismissSearchAction?
         var setFocused: ((Bool) -> Void)?
@@ -109,6 +110,7 @@ struct SearchFieldStateTests {
     }
 
     private struct ItemWhileSearching: View {
+        let showsExtraItem: Bool
         @Environment(\.isSearching) private var isSearching
 
         var body: some View {
@@ -116,34 +118,49 @@ struct SearchFieldStateTests {
                 if isSearching {
                     ToolbarItem(id: "while-searching") { Color.red.frame(width: 20, height: 20) }
                 }
+                if showsExtraItem {
+                    ToolbarItem(id: "extra") { Color.blue.frame(width: 20, height: 20) }
+                }
             }
         }
     }
 
     private struct SearchingWindow: View {
         let search: Search
+        var showsExtraItem = false
+        @State private var text = ""
         @State private var isPresented = false
+        @FocusState private var isFocused: Bool
 
         var body: some View {
-            ItemWhileSearching().searchable(text: .constant(""), isPresented: Binding(get: { isPresented }, set: {
+            if search.focusStates.last != isFocused { search.focusStates.append(isFocused) }
+            let presented = Binding(get: { isPresented }, set: {
                 isPresented = $0
                 search.presentationWrites.append($0)
-            }))
+            })
+            return ItemWhileSearching(showsExtraItem: showsExtraItem)
+                .searchable(text: $text, isPresented: presented)
+                .searchFocused($isFocused)
         }
     }
 
-    // The window's own toolbar: the new item makes a new one, which takes the field out and puts it back.
-    @Test
-    func aToolbarItemThatAppearsWithTheSearchKeepsIt() throws {
+    /// A field in the window's own toolbar, and another text field in the window. Another set of items makes a new
+    /// toolbar, which takes the search field out and puts it back.
+    private func withToolbarSearchField(
+        _ body: (Search, NSSearchField, NSWindow, NSTextField, () -> Void, () -> Void) throws -> Void
+    ) throws {
         let search = Search()
-        let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 500, height: 200),
-            styleMask: [.titled], backing: .buffered, defer: false
-        )
+        let frame = NSRect(x: 0, y: 0, width: 500, height: 200)
+        let window = NSWindow(contentRect: frame, styleMask: [.titled], backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
+        let container = NSView(frame: frame)
         let host = NSHostingView(rootView: SearchingWindow(search: search))
         host.sceneBridgingOptions = [.toolbars]
-        window.contentView = host
+        host.frame = frame
+        let other = NSTextField(frame: NSRect(x: 0, y: 0, width: 100, height: 20))
+        container.addSubview(host)
+        container.addSubview(other)
+        window.contentView = container
         window.makeKeyAndOrderFront(nil)
         defer { window.close() }
         func wait() {
@@ -155,18 +172,59 @@ struct SearchFieldStateTests {
         func searchField(in view: NSView) -> NSSearchField? {
             (view as? NSSearchField) ?? view.subviews.lazy.compactMap { searchField(in: $0) }.first
         }
-        func toolbarField() -> NSSearchField? {
-            window.toolbar?.items.lazy.compactMap { $0.view.flatMap { searchField(in: $0) } }.first
+        wait()
+        let field = try #require(window.toolbar?.items.lazy.compactMap {
+            $0.view.flatMap { searchField(in: $0) }
+        }.first)
+        try body(search, field, window, other, {
+            host.rootView = SearchingWindow(search: search, showsExtraItem: true)
+        }, wait)
+    }
+
+    @Test
+    func aToolbarItemThatAppearsWithTheSearchKeepsIt() throws {
+        try withToolbarSearchField { search, field, window, _, _, wait in
+            #expect(window.toolbar?.items.count == 1)
+            window.makeFirstResponder(field)
+            wait()
+            #expect(window.toolbar?.items.count == 2)
+            #expect(field.window === window)
+            #expect(search.presentationWrites == [true])
+            #expect(field.currentEditor() != nil)
         }
-        wait()
-        let field = try #require(toolbarField())
-        #expect(window.toolbar?.items.count == 1)
-        window.makeFirstResponder(field)
-        wait()
-        #expect(window.toolbar?.items.count == 2)
-        #expect(toolbarField() === field)
-        #expect(search.presentationWrites == [true])
-        #expect(field.currentEditor() != nil)
+    }
+
+    @Test
+    func aNewToolbarKeepsTheCaretAndTheFocusState() throws {
+        try withToolbarSearchField { search, field, window, _, showExtraItem, wait in
+            window.makeFirstResponder(field)
+            wait()
+            type("abc", into: field)
+            field.currentEditor()?.selectedRange = NSRange(location: 1, length: 0)
+            wait()
+            showExtraItem()
+            wait()
+            #expect(window.toolbar?.items.count == 3)
+            #expect(search.focusStates == [false, true])
+            type("X", into: field)
+            #expect(field.stringValue == "aXbc")
+        }
+    }
+
+    @Test
+    func aNewToolbarLeavesTheFocusWhereItWent() throws {
+        try withToolbarSearchField { _, field, window, other, showExtraItem, wait in
+            window.makeFirstResponder(field)
+            wait()
+            type("ab", into: field)
+            wait()
+            window.makeFirstResponder(other)
+            showExtraItem()
+            wait()
+            #expect(window.toolbar?.items.count == 3)
+            #expect(other.currentEditor() != nil)
+            #expect(field.currentEditor() == nil)
+        }
     }
 
     /// The searchable view and its field, each in a window: `refresh` hands the field the latest toolbar item.

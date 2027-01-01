@@ -8,6 +8,13 @@ import OpenSwiftUICore
 private func appKitFalse<T: ExpressibleByBooleanLiteral>() -> T { false }
 private func appKitFalse<T: FixedWidthInteger>() -> T { 0 }
 
+/// A view in a toolbar item that keeps its focus when the item moves to a new toolbar.
+@MainActor
+protocol ToolbarFocusKeeping: NSView {
+    /// Called while the view still has the focus. The result gives it back once the new toolbar is set.
+    func keepFocusThroughNewToolbar() -> () -> Void
+}
+
 @MainActor
 class AppKitToolbarDelegateBase: NSObject {
     var identifiers: [NSToolbarItem.Identifier] = []
@@ -86,7 +93,7 @@ final class AppKitToolbarBridge: AppKitToolbarDelegateBase, @preconcurrency NSTo
         } else {
             originalToolbar = window.toolbar
         }
-        keepHosts(of: Set(newIdentifiers))
+        let focusRestores = keepHosts(of: Set(newIdentifiers))
         nativeItems.removeAll()
         preferredItemSizes.removeAll()
         identifiers = newIdentifiers
@@ -98,6 +105,7 @@ final class AppKitToolbarBridge: AppKitToolbarDelegateBase, @preconcurrency NSTo
         self.window = window
         self.toolbar = toolbar
         window.toolbar = toolbar
+        DispatchQueue.main.async { focusRestores.forEach { $0() } }
     }
 
     func detach() {
@@ -160,15 +168,35 @@ final class AppKitToolbarBridge: AppKitToolbarDelegateBase, @preconcurrency NSTo
     // A new toolbar needs new items. The views of those with an id that stay
     // move to them, with their state. An unnamed item is known by its position
     // only, so its view may be another item's.
-    private func keepHosts(of remaining: Set<NSToolbarItem.Identifier>) {
+    private func keepHosts(of remaining: Set<NSToolbarItem.Identifier>) -> [() -> Void] {
         let named = remaining.filter { $0.rawValue.hasPrefix(Self.namedPrefix) }
         survivingHosts = survivingHosts.filter { named.contains($0.key) }
+        var focusRestores: [() -> Void] = []
         for (identifier, item) in nativeItems where named.contains(identifier) {
             if let host = item.view as? NSHostingView<AnyView> {
+                // Before the view leaves the window: Darling ends its editing then.
+                if let view = Self.focusKeeper(in: host) {
+                    focusRestores.append(view.keepFocusThroughNewToolbar())
+                }
                 survivingHosts[identifier] = host
                 item.view = nil
             }
         }
+        return focusRestores
+    }
+
+    private static func focusKeeper(in host: NSView) -> ToolbarFocusKeeping? {
+        var responder: AnyObject? = host.window?.firstResponder
+        // The focus of a text field is in the window's editor, whose delegate is the field.
+        if let editor = responder as? NSText {
+            #if OPENSWIFTUI_DARLING
+            responder = editor.delegate() as AnyObject?
+            #else
+            responder = editor.delegate
+            #endif
+        }
+        guard let view = responder as? ToolbarFocusKeeping, view.isDescendant(of: host) else { return nil }
+        return view
     }
 
     #if !OPENSWIFTUI_DARLING

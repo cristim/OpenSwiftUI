@@ -260,7 +260,7 @@ struct SearchModifiersTests {
         wait()
         #expect(field.currentEditor() == nil)
 
-        // An empty field sends the action too, and that alone ends nothing (the magnifier: not measured).
+        // Not measured on macOS: the action of an empty field alone ends nothing here.
         isPresented = true
         _ = field.sendAction(field.action, to: field.target)
         #expect(isPresented)
