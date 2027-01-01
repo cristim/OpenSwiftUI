@@ -14,7 +14,7 @@ public struct SearchUnavailableContent {
         let text: String?
 
         var title: String {
-            text.map { "Nothing found for “\($0)”" } ?? "Nothing found"
+            if let text, !text.isEmpty { "Nothing found for “\(text)”" } else { "Nothing found" }
         }
 
         @MainActor
