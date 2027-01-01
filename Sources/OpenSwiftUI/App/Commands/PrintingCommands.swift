@@ -35,8 +35,9 @@ public struct PrintingCommands: Commands {
                 shortcut: KeyboardShortcut("p", modifiers: [.command, .shift]),
                 action: .send(Selector(("runPageLayout:")))
             )
-            // GUESS: `print:`. The first responder answers it, so the focused
-            // view alone is printed; a document may expect `printDocument:`.
+            // GUESS: `print:`. The first responder answers it: a focused view
+            // prints itself alone, the window itself prints all of it. A
+            // document may expect `printDocument:`.
             StandardMenuItem(
                 title: "Print\u{2026}",
                 shortcut: KeyboardShortcut("p"),
