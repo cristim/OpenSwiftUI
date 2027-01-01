@@ -58,36 +58,7 @@ class NSViewResponder: PlatformViewResponderBase {
     /// Whether the view under the point handles the mouse itself, so that a
     /// gesture around it must leave the click alone.
     func keepsMouseEvents(globalPoint: CGPoint) -> Bool {
-        var view = platformViewHitTest(globalPoint: globalPoint, cacheKey: nil)
-        while let current = view, current !== hostView {
-            // A nested hosting view has its own gestures.
-            if current is HostingViewProtocol || current is NSText {
-                return true
-            }
-            if current.gestureRecognizers.contains(where: \.isEnabled) {
-                return true
-            }
-            // Plain images and labels are controls that do nothing with a click.
-            if let field = current as? NSTextField {
-                if field.isEditable || field.isSelectable || overridesMouseDown(field, NSTextField.self) {
-                    return true
-                }
-            } else if let image = current as? NSImageView {
-                if image.isEditable || image.action != nil || overridesMouseDown(image, NSImageView.self) {
-                    return true
-                }
-            } else if current is NSControl || overridesMouseDown(current, NSView.self) {
-                return true
-            }
-            view = current.superview
-        }
-        return false
-    }
-
-    private func overridesMouseDown(_ view: NSView, _ base: NSView.Type) -> Bool {
-        let selector = #selector(NSResponder.mouseDown(with:))
-        return class_getMethodImplementation(type(of: view), selector)
-            != class_getMethodImplementation(base, selector)
+        platformViewHitTest(globalPoint: globalPoint, cacheKey: nil)?.handlesMouse(upTo: hostView) ?? false
     }
 
     override func containsGlobalPoints(
@@ -123,6 +94,48 @@ class NSViewResponder: PlatformViewResponderBase {
 
     var focusRingView: (NSView & FocusRingDelegate)? {
         _openSwiftUIUnimplementedFailure()
+    }
+}
+
+extension NSView {
+    /// Whether this view, or one above it and below `ancestor`, handles the mouse itself.
+    func handlesMouse(upTo ancestor: NSView?) -> Bool {
+        var view: NSView? = self
+        while let current = view, current !== ancestor {
+            if current is NSText {
+                return true
+            }
+            // A nested hosting view has its own gestures. Without unified hit
+            // testing, the ones around it get the press too.
+            if current is HostingViewProtocol {
+                return UnifiedHitTestingFeature.isEnabled
+            }
+            if current.gestureRecognizers.contains(where: \.isEnabled) {
+                return true
+            }
+            // Plain images and labels are controls that do nothing with a click.
+            if let control = current as? NSControl, !control.isEnabled {
+                // A disabled control leaves the press to those around it.
+            } else if let field = current as? NSTextField {
+                if field.isEditable || field.isSelectable || field.overridesMouseDown(of: NSTextField.self) {
+                    return true
+                }
+            } else if let image = current as? NSImageView {
+                if image.isEditable || image.action != nil || image.overridesMouseDown(of: NSImageView.self) {
+                    return true
+                }
+            } else if current is NSControl || current.overridesMouseDown(of: NSView.self) {
+                return true
+            }
+            view = current.superview
+        }
+        return false
+    }
+
+    private func overridesMouseDown(of base: NSView.Type) -> Bool {
+        let selector = #selector(NSResponder.mouseDown(with:))
+        return class_getMethodImplementation(type(of: self), selector)
+            != class_getMethodImplementation(base, selector)
     }
 }
 

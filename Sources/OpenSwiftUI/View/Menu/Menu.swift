@@ -324,6 +324,7 @@ final class MenuAnchorView: NSView {
     @MainActor
     override func mouseDown(with event: NSEvent) {
         guard currentEnvironment.isEnabled else {
+            super.mouseDown(with: event)
             return
         }
         // The loops of this method and of the menu take the release from the gestures, which saw the press.

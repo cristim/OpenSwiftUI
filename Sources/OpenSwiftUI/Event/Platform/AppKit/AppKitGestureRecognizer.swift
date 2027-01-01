@@ -28,7 +28,10 @@ class AppKitGestureRecognizer: NSGestureRecognizer {
     /// The last primary press, if SwiftUI content took it.
     private(set) var takenMouseDown: NSEvent?
 
-    /// Whether the release of the last primary press taken has not come yet.
+    /// The last primary press, while a platform view owns it.
+    private var heldMouseDown: NSEvent?
+
+    /// Whether the release of the last press taken has not come yet.
     private var pressIsOpen = false
 
     init(eventBridge: EventBindingBridge) {
@@ -90,6 +93,7 @@ class AppKitGestureRecognizer: NSGestureRecognizer {
         lastState = nil
         lastInheritedPhase = nil
         platformViewOwnsMouse = false
+        heldMouseDown = nil
         pressIsOpen = false
     }
 
@@ -121,22 +125,41 @@ class AppKitGestureRecognizer: NSGestureRecognizer {
         let point = globalLocation(of: event)
         return Update.perform {
             let hit = host.responderForHitTesting?.hitTest(globalPoint: point, radius: 1)
-            return (hit, (hit as? NSViewResponder)?.keepsMouseEvents(globalPoint: point) ?? false)
+            if UnifiedHitTestingFeature.isEnabled {
+                return (hit, (hit as? NSViewResponder)?.keepsMouseEvents(globalPoint: point) ?? false)
+            }
+            // Platform views have no responder then, so AppKit is asked what is under the press.
+            guard let view else { return (hit, false) }
+            let location = view.superview?.convert(event.locationInWindow, from: nil) ?? event.locationInWindow
+            return (hit, view.hitTest(location)?.handlesMouse(upTo: view) ?? false)
         }
     }
 
     override func mouseDown(with event: NSEvent) {
-        // A tracking loop took the release, so that press is given up without ending it.
+        // Something else took the release, so that press is given up without ending it.
         if pressIsOpen {
             Self.forgetPress(in: [self])
         }
         // Binding a gesture latches the mouse to the hosting view, and a drag or
         // release without its press must not bind one either.
         let hit = hitResponder(for: event)
+        heldMouseDown = hit.isPlatformView ? event : nil
         platformViewOwnsMouse = hit.isPlatformView
         guard !platformViewOwnsMouse else { return }
+        takePress(event, hit.responder)
+    }
+
+    /// Takes a press that the platform view owning it passed on to the hosting view.
+    func takeHeldPress(_ event: NSEvent) {
+        guard heldMouseDown === event else { return }
+        heldMouseDown = nil
+        platformViewOwnsMouse = false
+        takePress(event, hitResponder(for: event).responder)
+    }
+
+    private func takePress(_ event: NSEvent, _ responder: ResponderNode?) {
         // Before the gestures, whose actions may move the focus on.
-        hit.responder?.focusForClick()
+        responder?.focusForClick()
         pressIsOpen = true
         let isTaken = sendMouseEvent(event, phase: .began, button: .primary)
         takenMouseDown = isTaken ? event : nil
@@ -151,6 +174,7 @@ class AppKitGestureRecognizer: NSGestureRecognizer {
     }
 
     override func mouseUp(with event: NSEvent) {
+        heldMouseDown = nil
         pressIsOpen = false
         let owned = platformViewOwnsMouse
         platformViewOwnsMouse = false
