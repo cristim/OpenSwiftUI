@@ -12,6 +12,7 @@ import OpenAttributeGraphShims
 
 package struct EventFilter<Value>: GestureModifier {
     package var predicate: (any EventType) -> Bool
+    package var judgesFirstMouseEventOnly = false
 
     package init(predicate: @escaping (any EventType) -> Bool) {
         self.predicate = predicate
@@ -24,7 +25,8 @@ package struct EventFilter<Value>: GestureModifier {
     ) -> _GestureOutputs<Value> {
         let filteredEvents = Attribute(EventFilterEvents(
             modifier: modifier.value,
-            events: inputs.events
+            events: inputs.events,
+            resetSeed: inputs.resetSeed
         ))
         var newInputs = inputs
         newInputs.events = filteredEvents[offset: { .of(&$0.events) }]
@@ -64,20 +66,36 @@ private struct FilteredEvents {
 
 // MARK: - EventFilterEvents
 
-private struct EventFilterEvents<BodyValue>: Rule {
+private struct EventFilterEvents<BodyValue>: ResettableGestureRule {
     @Attribute var modifier: EventFilter<BodyValue>
     @Attribute var events: [EventID: any EventType]
+    @Attribute var resetSeed: UInt32
+    var lastResetSeed: UInt32 = .zero
+    var isAccepted = false
 
     typealias Value = FilteredEvents
 
-    var value: FilteredEvents {
-        let filtered = events.optimisticFilter { event in
+    // A failure is terminal: it lasts until the gesture is reset, also through updates without events.
+    var phaseValue: GesturePhase<Void> {
+        value.failed ? .failed : .possible(nil)
+    }
+
+    mutating func resetPhase() {
+        isAccepted = false
+    }
+
+    mutating func updateValue() {
+        guard resetIfNeeded() else {
+            return
+        }
+        let filtered = isAccepted ? events : events.optimisticFilter { event in
             modifier.predicate(event.value)
         }
-        return FilteredEvents(
-            events: filtered,
-            failed: filtered.count != events.count
-        )
+        let failed = filtered.count != events.count
+        if modifier.judgesFirstMouseEventOnly, !failed, events.values.contains(where: { $0 is MouseEvent }) {
+            isAccepted = true
+        }
+        value = FilteredEvents(events: filtered, failed: failed)
     }
 }
 
