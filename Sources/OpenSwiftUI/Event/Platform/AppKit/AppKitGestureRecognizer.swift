@@ -131,7 +131,9 @@ class AppKitGestureRecognizer: NSGestureRecognizer {
             // Platform views have no responder then, so AppKit is asked what is under the press.
             guard let view else { return (hit, false) }
             let location = view.superview?.convert(event.locationInWindow, from: nil) ?? event.locationInWindow
-            return (hit, view.hitTest(location)?.handlesMouse(upTo: view) ?? false)
+            guard let target = view.hitTest(location), target.handlesMouse(upTo: view) else { return (hit, false) }
+            // Drawn views are transparent to AppKit, so what is above the one found has to be looked for.
+            return (hit, !target.isCovered(at: event.locationInWindow, below: view))
         }
     }
 

@@ -990,8 +990,15 @@ open class NSHostingView<Content>: NSView, NSUserInterfaceValidations, XcodeView
     // The gesture recognizer sees a press before this does. A press that SwiftUI content took must
     // not go on up: the window's frame view would start a window drag with it.
     override dynamic open func mouseDown(with nsEvent: NSEvent) {
-        // A platform view that owned the press and passed it on leaves it to the gestures.
-        eventBridge.recognizer.takeHeldPress(nsEvent)
+        // A platform view that owned the press and passed it on leaves it to the gestures, also to those of the
+        // hosting views around this one, which super may not reach. The last to take it, this one, gets the release.
+        // Not when the gestures here have it already: one around must not then take the release from them.
+        if eventBridge.recognizer.takenMouseDown !== nsEvent {
+            let recognizers = sequence(first: self as NSView, next: \.superview).flatMap(\.gestureRecognizers)
+            for recognizer in recognizers.reversed() {
+                (recognizer as? AppKitGestureRecognizer)?.takeHeldPress(nsEvent)
+            }
+        }
         #if OPENSWIFTUI_DARLING
         // Cocotron does not ask for the context menu on a Control click; the superviews do.
         if nsEvent.modifierFlags.contains(.control) {
