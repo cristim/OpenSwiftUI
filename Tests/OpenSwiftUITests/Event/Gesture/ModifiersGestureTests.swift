@@ -116,9 +116,9 @@ struct ModifiersGestureTests {
             func tap(_ modifiers: EventModifiers, _ result: Click) -> AnyGesture<Void> {
                 switch order {
                 case .modifiersThenEnded:
-                    AnyGesture(TapGesture().modifiers(modifiers).onEnded { log.append(result) }.map { _ in })
+                    AnyGesture(TapGesture().modifiers(modifiers).onEnded { log.append(result) })
                 case .endedThenModifiers:
-                    AnyGesture(TapGesture().onEnded { log.append(result) }.modifiers(modifiers).map { _ in })
+                    AnyGesture(TapGesture().onEnded { log.append(result) }.modifiers(modifiers))
                 }
             }
             let gesture = TapGesture(count: 2).onEnded { log.append(.double) }
@@ -137,6 +137,7 @@ struct ModifiersGestureTests {
                 }
                 // Past the double tap's deadline.
                 host.wait(0.8)
+                host.reset()
             }
             #expect(log == [click, click])
         }
@@ -144,21 +145,23 @@ struct ModifiersGestureTests {
 
     @Test(arguments: Order.allCases, [
         // The flags of the press, the drag and the release.
-        ([NSEvent.ModifierFlags.command, .command, .command], true),
-        ([[], [], []], false),
-        ([.command, [], []], false),
-        // Pressed again before the release: the drag stays failed.
-        ([.command, [], .command], false),
+        ([NSEvent.ModifierFlags.command, .command, .command], Click.command),
+        ([[], [], []], .plain),
+        ([.command, [], []], .plain),
+        // Pressed again before the release: the modified drag stays failed.
+        ([.command, [], .command], .plain),
     ])
-    func aModifiedDragNeedsTheKeyUntilTheEnd(order: Order, drag: ([NSEvent.ModifierFlags], Bool)) throws {
-        let (flags, ends) = drag
+    func aModifiedDragNeedsTheKeyUntilTheEnd(order: Order, drag: ([NSEvent.ModifierFlags], Click)) throws {
+        let (flags, result) = drag
         try Semantics.v6.test {
-            var ended = 0
+            var log: [Click] = []
             let base = DragGesture(minimumDistance: 0)
-            let gesture = switch order {
-            case .modifiersThenEnded: AnyGesture(base.modifiers(.command).onEnded { _ in ended += 1 }.map { _ in })
-            case .endedThenModifiers: AnyGesture(base.onEnded { _ in ended += 1 }.modifiers(.command).map { _ in })
+            let modified = switch order {
+            case .modifiersThenEnded: AnyGesture(base.modifiers(.command).onEnded { _ in log.append(.command) })
+            case .endedThenModifiers: AnyGesture(base.onEnded { _ in log.append(.command) }.modifiers(.command))
             }
+            // The plain drag behind it keeps the press alive when the modified one fails.
+            let gesture = modified.exclusively(before: base.onEnded { _ in log.append(.plain) })
             let host = try Host(Color.red.gesture(gesture))
             defer { host.close() }
             // Twice, for the reset in between.
@@ -167,8 +170,9 @@ struct ModifiersGestureTests {
                 try host.send(.leftMouseDragged, flags[1], x: 60)
                 try host.send(.leftMouseUp, flags[2], x: 70)
                 host.wait(0.1)
+                host.reset()
             }
-            #expect(ended == (ends ? 2 : 0))
+            #expect(log == [result, result])
         }
     }
 
@@ -212,6 +216,10 @@ private struct Host<Content: View> {
             default: recognizer.mouseUp(with: event)
             }
         }
+    }
+
+    func reset() {
+        Update.perform { recognizer.reset() }
     }
 
     func wait(_ seconds: TimeInterval) {
