@@ -15,6 +15,8 @@ import Testing
 private final class MarkerView: NSView {
     var clicks = 0
 
+    override var acceptsFirstResponder: Bool { true }
+
     override func mouseDown(with event: NSEvent) {
         clicks += 1
     }
@@ -81,6 +83,35 @@ private struct ButtonRoot: View {
     }
 }
 
+/// A view below the top of the window, so that it is not at the origin of its container.
+private struct OffsetRoot: View {
+    var allowsHitTesting: Bool
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Color.red.frame(width: 120, height: 30)
+            MarkerRepresentable(name: "offset")
+                .frame(width: 120, height: 50)
+                .allowsHitTesting(allowsHitTesting)
+        }
+    }
+}
+
+private struct SwiftUIButtonRoot: View {
+    var allowsHitTesting: Bool
+    var action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Color.blue.frame(width: 120, height: 80)
+        }
+        .buttonStyle(.plain)
+        .overlay {
+            MarkerRepresentable(name: "overlay").allowsHitTesting(allowsHitTesting)
+        }
+    }
+}
+
 @MainActor
 private func descendants<V: NSView>(_ type: V.Type, of view: NSView) -> [V] {
     view.subviews.flatMap { subview in
@@ -122,6 +153,24 @@ private func centerHit(_ host: NSView) -> NSView? {
     host.hitTest(host.convert(CGPoint(x: 60, y: 40), to: host.superview))
 }
 
+/// Sends a click to the gesture recognizer only, so that no view starts a tracking loop.
+@MainActor
+private func clickRecognizer(of host: NSView, in window: NSWindow) throws {
+    let recognizer = try #require(host.gestureRecognizers.first as? AppKitGestureRecognizer)
+    let location = host.convert(CGPoint(x: 60, y: 40), to: nil)
+    let events = try [NSEvent.EventType.leftMouseDown, .leftMouseUp].enumerated().map { index, type in
+        try #require(NSEvent.mouseEvent(
+            with: type, location: location, modifierFlags: [], timestamp: 1 + Double(index) / 10,
+            windowNumber: window.windowNumber, context: nil, eventNumber: index + 1, clickCount: 1,
+            pressure: index == 0 ? 1 : 0
+        ))
+    }
+    Update.perform {
+        recognizer.mouseDown(with: events[0])
+        recognizer.mouseUp(with: events[1])
+    }
+}
+
 @MainActor
 struct AllowsHitTestingPlatformViewTests {
     @Test(.disabled(if: attributeGraphVendor == .oag), .tags(.aigc), arguments: Overlay.allCases)
@@ -130,6 +179,7 @@ struct AllowsHitTestingPlatformViewTests {
             try withWindow(ScrollRoot(overlay: overlay, allowsHitTesting: true)) { _, host in
                 let content = try #require(marker("content", in: host))
                 let overlayView = marker("overlay", in: host)
+                let overlaySuperview = overlayView?.superview
                 for allows in [true, false, true, false] {
                     host.rootView = ScrollRoot(overlay: overlay, allowsHitTesting: allows)
                     layout(host)
@@ -141,10 +191,69 @@ struct AllowsHitTestingPlatformViewTests {
                     } else if overlay != .color {
                         #expect(hit === overlayView)
                     }
-                    // The change moves the platform views, but keeps them.
+                    // The change keeps the platform views, and leaves them where they are in the view tree.
                     #expect(marker("content", in: host) === content)
                     #expect(marker("overlay", in: host) === overlayView)
+                    #expect(overlayView?.superview === overlaySuperview)
                 }
+            }
+        }
+    }
+
+    @Test(.disabled(if: attributeGraphVendor == .oag), .tags(.aigc), arguments: [false, true])
+    func wheelScrollsOnlyBelowADisabledOverlay(allowsHitTesting: Bool) throws {
+        try Semantics.v6.test {
+            try withWindow(ScrollRoot(overlay: .platformView, allowsHitTesting: allowsHitTesting)) { _, host in
+                let scrollView = try #require(descendants(NSScrollView.self, of: host).first)
+                let before = scrollView.contentView.bounds.origin.y
+                let wheel = try #require(CGEvent(
+                    scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: -40, wheel2: 0, wheel3: 0
+                ))
+                try #require(centerHit(host)).scrollWheel(with: try #require(NSEvent(cgEvent: wheel)))
+                layout(host)
+                #expect((scrollView.contentView.bounds.origin.y != before) == !allowsHitTesting)
+            }
+        }
+    }
+
+    @Test(.disabled(if: attributeGraphVendor == .oag), .tags(.aigc))
+    func disabledContentStaysInPlace() throws {
+        try Semantics.v6.test {
+            try withWindow(OffsetRoot(allowsHitTesting: true)) { _, host in
+                let view = try #require(marker("offset", in: host))
+                let frame = view.convert(view.bounds, to: host)
+                for allows in [false, true, false] {
+                    host.rootView = OffsetRoot(allowsHitTesting: allows)
+                    layout(host)
+                    #expect(view.convert(view.bounds, to: host) == frame)
+                }
+            }
+        }
+    }
+
+    @Test(.disabled(if: attributeGraphVendor == .oag), .tags(.aigc))
+    func toggleKeepsTheFocus() throws {
+        try Semantics.v6.test {
+            try withWindow(ButtonRoot(allowsHitTesting: true)) { window, host in
+                let view = try #require(marker("overlay", in: host))
+                #expect(window.makeFirstResponder(view))
+                for allows in [false, true] {
+                    host.rootView = ButtonRoot(allowsHitTesting: allows)
+                    layout(host)
+                    #expect(window.firstResponder === view)
+                }
+            }
+        }
+    }
+
+    @Test(.disabled(if: attributeGraphVendor == .oag), .tags(.aigc), arguments: [(false, 1), (true, 0)])
+    func clickReachesTheSwiftUIButtonBelow(allowsHitTesting: Bool, expected: Int) throws {
+        try Semantics.v6.test {
+            var count = 0
+            let content = SwiftUIButtonRoot(allowsHitTesting: allowsHitTesting) { count += 1 }
+            try withWindow(content) { window, host in
+                try clickRecognizer(of: host, in: window)
+                #expect(count == expected)
             }
         }
     }
