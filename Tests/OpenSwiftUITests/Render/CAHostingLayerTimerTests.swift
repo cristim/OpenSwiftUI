@@ -21,8 +21,8 @@ struct CAHostingLayerTimerTests {
     @Test
     func layoutMovesTheTimeWithTheClock() {
         let layer = CAHostingLayer(rootView: Color.red)
-        layer.layoutSublayers()
         let start = CACurrentMediaTime()
+        layer.layoutSublayers()
         let before = layer.currentTimestamp.seconds
 
         layer.requestUpdate(after: 1.0)
