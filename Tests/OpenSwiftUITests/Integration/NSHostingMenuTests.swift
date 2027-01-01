@@ -157,6 +157,18 @@ struct NSHostingMenuTests {
         #expect(menu.items.map(\.title) == ["Count 2"])
     }
 
+    // What a copy takes without retaining it goes away with the copy.
+    @Test
+    func droppingACopyKeepsTheDelegate() {
+        _ = NSApplication.shared
+        let menu = NSHostingMenu(rootView: Button("Once") {})
+        weak var delegate: (any NSMenuDelegate)?
+        autoreleasepool { delegate = menu.delegate }
+        #expect(delegate != nil)
+        autoreleasepool { _ = menu.copy() }
+        #expect(delegate != nil)
+    }
+
     @Test
     func theMenuIsReleased() {
         _ = NSApplication.shared
