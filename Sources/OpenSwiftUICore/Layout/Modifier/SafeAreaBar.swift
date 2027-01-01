@@ -31,4 +31,10 @@ extension View {
     ) -> some View {
         safeAreaInset(edge: edge, alignment: alignment, spacing: spacing, content: content)
     }
+
+    // GUESS: `bottomBar` is not documented. Only its name and type are known, from an app that imports it.
+    // We take it to be `safeAreaBar` at the bottom edge.
+    nonisolated public func bottomBar(@ViewBuilder content: () -> some View) -> some View {
+        safeAreaBar(edge: .bottom, content: content)
+    }
 }
