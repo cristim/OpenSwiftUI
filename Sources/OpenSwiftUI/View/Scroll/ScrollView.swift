@@ -107,6 +107,8 @@ private struct ScrollBackgroundContainer<Content: View>: View {
                 .fixedSize(horizontal: axes.contains(.horizontal), vertical: axes.contains(.vertical))
                 .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: start)
                 .clipped()
+                // Clipping alone leaves the content beyond the edges open to taps.
+                .contentShape(Rectangle())
         } else {
             AppKitScrollView(content: content, axes: axes, showsIndicators: showsIndicators)
         }
