@@ -105,7 +105,7 @@ struct SidebarCommandsTests {
         #expect(item.action == Selector(("toggleSidebar:")))
         #expect(item.target == nil)
         #expect(item.keyEquivalent == "s")
-        #expect(item.keyEquivalentModifierMask == [.command, .option])
+        #expect(item.shortcutModifiers == [.command, .option])
         withExtendedLifetime(menus) {}
     }
 
