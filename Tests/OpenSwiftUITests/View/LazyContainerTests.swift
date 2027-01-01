@@ -333,22 +333,25 @@ struct LazyContainerTests {
         let window = try Window(ScrollView(showsIndicators: false) {
             LazyVStack(spacing: 10) { ForEach(0 ..< 268) { Cell(index: $0, record: record) } }
         })
-        #expect(record.takeChanges() == Changes(came: Array(0 ..< 11)))
-        _ = record.takeMade()
+        // The line made ahead has not appeared.
+        #expect(record.takeMade() == Array(0 ..< 11))
+        #expect(record.takeChanges() == Changes(came: Array(0 ..< 10)))
+        window.scroll(y: 1)
+        #expect(record.takeChanges() == Changes(came: [10]))
         window.scroll(y: 60)
-        #expect(record.takeChanges() == Changes(gone: [0], came: [11, 12]))
+        #expect(record.takeChanges() == Changes(gone: [0], came: [11]))
         window.scroll(y: 2000)
-        #expect(record.takeChanges() == Changes(gone: Array(1 ..< 13), came: Array(40 ..< 51)))
+        #expect(record.takeChanges() == Changes(gone: Array(1 ..< 12), came: Array(40 ..< 50)))
         _ = record.takeMade()
         window.scroll()
-        #expect(record.takeChanges() == Changes(gone: Array(40 ..< 51), came: Array(0 ..< 11)))
+        #expect(record.takeChanges() == Changes(gone: Array(40 ..< 50), came: Array(0 ..< 10)))
         #expect(record.takeMade() == [])
         #expect(record.states.values.allSatisfy { $0.count == 1 })
         #expect(record.objects.values.allSatisfy { $0.count == 1 })
         window.resize(height: 300)
-        #expect(record.takeChanges() == Changes(gone: Array(7 ..< 11)))
+        #expect(record.takeChanges() == Changes(gone: Array(6 ..< 10)))
         window.resize(height: 500)
-        #expect(record.takeChanges() == Changes(came: Array(7 ..< 11)))
+        #expect(record.takeChanges() == Changes(came: Array(6 ..< 10)))
     }
 
     @Test
@@ -374,10 +377,10 @@ struct LazyContainerTests {
         record.events = []
         content.ids.removeFirst(10)
         window.settle()
-        #expect(record.takeChanges() == Changes(gone: Array(40 ..< 50), came: Array(51 ..< 61)))
+        #expect(record.takeChanges() == Changes(gone: Array(40 ..< 50), came: Array(50 ..< 60)))
         content.isShown = false
         window.settle()
-        #expect(record.takeChanges() == Changes(gone: Array(50 ..< 61)))
+        #expect(record.takeChanges() == Changes(gone: Array(50 ..< 60)))
     }
 
     @Test
@@ -388,7 +391,7 @@ struct LazyContainerTests {
         })
         record.events = []
         window.scroll(y: 2000)
-        #expect(record.takeChanges() == Changes(gone: Array(0 ..< 33), came: Array(120 ..< 153)))
+        #expect(record.takeChanges() == Changes(gone: Array(0 ..< 30), came: Array(120 ..< 150)))
     }
 
     @Test
@@ -399,7 +402,7 @@ struct LazyContainerTests {
         })
         record.events = []
         window.scroll(x: 2000)
-        #expect(record.takeChanges() == Changes(gone: Array(0 ..< 9), came: Array(40 ..< 49)))
+        #expect(record.takeChanges() == Changes(gone: Array(0 ..< 8), came: Array(40 ..< 48)))
     }
 
     @Test
@@ -411,14 +414,14 @@ struct LazyContainerTests {
             }
         })
         try await settleScrollViews()
-        #expect(record.started.sorted() == Array(0 ..< 11))
+        #expect(record.started.sorted() == Array(0 ..< 10))
         window.scroll(y: 2000)
         try await settleScrollViews()
-        #expect(record.cancelled.sorted() == Array(0 ..< 11))
+        #expect(record.cancelled.sorted() == Array(0 ..< 10))
         record.started = []
         window.scroll()
         try await settleScrollViews()
-        #expect(record.started.sorted() == Array(0 ..< 11))
+        #expect(record.started.sorted() == Array(0 ..< 10))
     }
 
     /// A change of what is in sight takes no layout of its own, or such rows would never come to rest.
