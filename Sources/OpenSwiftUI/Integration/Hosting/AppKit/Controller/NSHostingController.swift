@@ -194,6 +194,7 @@ open class NSHostingController<Content>: NSViewController where Content: View {
         let hostView = host
         let proposedSize = _ProposedSize(size)
         let result = hostView.sizeThatFits(proposedSize)
+        hostView.observeSizeThatFits(proposedSize)
         return result
     }
     

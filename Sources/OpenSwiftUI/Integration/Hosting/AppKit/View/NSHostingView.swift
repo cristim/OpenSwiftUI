@@ -120,6 +120,10 @@ open class NSHostingView<Content>: NSView, NSUserInterfaceValidations, XcodeView
         }
     }
 
+    private var observedProposal: _ProposedSize?
+    private var lastSizeChangeFrame = 0.0
+    private var sizeChangeTimer: Timer?
+
     /// The options for how the hosting view creates and updates constraints
     /// based on the size of its OpenSwiftUI content.
     ///
@@ -905,6 +909,51 @@ open class NSHostingView<Content>: NSView, NSUserInterfaceValidations, XcodeView
         }
         if didRunDeferredRender && !isSettingFrameSize && sizingOptions.contains(.intrinsicContentSize) {
             invalidateIntrinsicContentSize()
+        }
+    }
+
+    /// Tells the representable that this view is part of when the answer to `proposal`, the last one asked for, changes.
+    ///
+    /// With the `intrinsicContentSize` option every update invalidates the intrinsic size, so nothing is observed then.
+    func observeSizeThatFits(_ proposal: _ProposedSize) {
+        guard !sizingOptions.contains(.intrinsicContentSize), proposal != observedProposal else { return }
+        observedProposal = proposal
+        updateViewGraph { graph in
+            graph.sizeThatFitsObservers.addObserver(for: proposal) { [weak self] _, _ in
+                self?.sizeThatFitsDidChange()
+            }
+            // Takes the answer just given as the size to compare with, not the one of the next update.
+            _ = graph.sizeThatFitsObservers.needsUpdate(graph: graph)
+        }
+    }
+
+    // Once for each 1/60 s. When the representable's own view is animated too, each of the two gives the other one a layout,
+    // which moves its clock and so changes its size again. A second change waits for the next frame of the content, which
+    // tells the size it has then, or for the middle of that frame when there is none.
+    private func sizeThatFitsDidChange() {
+        let time = CACurrentMediaTime() * 60.0
+        guard time.rounded(.down) == lastSizeChangeFrame else {
+            tellRepresentableOfSizeChange()
+            return
+        }
+        guard sizeChangeTimer == nil else { return }
+        sizeChangeTimer = withDelay((lastSizeChangeFrame + 1.5 - time) / 60.0) { [weak self] in
+            self?.tellRepresentableOfSizeChange()
+        }
+    }
+
+    // The representable may have put this view into views of its own.
+    private func tellRepresentableOfSizeChange() {
+        sizeChangeTimer?.invalidate()
+        sizeChangeTimer = nil
+        lastSizeChangeFrame = (CACurrentMediaTime() * 60.0).rounded(.down)
+        var view = superview
+        while let next = view {
+            if let host = next as? _NSConstraintBasedLayoutHostingView {
+                host._intrinsicContentSizeInvalidated(forChildView: self)
+                return
+            }
+            view = next.superview
         }
     }
 
