@@ -22,6 +22,59 @@ extension EnvironmentValues {
         get { self[IsHostedByCALayerKey.self] }
         set { self[IsHostedByCALayerKey.self] = newValue }
     }
+
+    package var layerScrollRegistry: LayerScrollRegistry? {
+        get { self[LayerScrollRegistryKey.self] }
+        set { self[LayerScrollRegistryKey.self] = newValue }
+    }
+}
+
+private struct LayerScrollRegistryKey: EnvironmentKey {
+    static let defaultValue: LayerScrollRegistry? = nil
+}
+
+/// Tracks scroll viewports inside a `CAHostingLayer` so host scroll events can route to the innermost viewport.
+package final class LayerScrollRegistry: @unchecked Sendable {
+    private struct Target {
+        var frame: CGRect
+        var scroll: (CGSize) -> Bool
+    }
+
+    private let lock = NSLock()
+    private var targets: [ObjectIdentifier: Target] = [:]
+
+    package init() {}
+
+    package func update(id: ObjectIdentifier, frame: CGRect, scroll: @escaping (CGSize) -> Bool) {
+        lock.lock()
+        targets[id] = Target(frame: frame, scroll: scroll)
+        lock.unlock()
+    }
+
+    package func remove(id: ObjectIdentifier) {
+        lock.lock()
+        targets.removeValue(forKey: id)
+        lock.unlock()
+    }
+
+    package func scroll(by delta: CGSize, at point: CGPoint) -> Bool {
+        guard delta.width.isFinite, delta.height.isFinite,
+              point.x.isFinite, point.y.isFinite,
+              delta.width != 0 || delta.height != 0 else {
+            return false
+        }
+        lock.lock()
+        let hits = targets.values
+            .filter { $0.frame.contains(point) }
+            .sorted { ($0.frame.width * $0.frame.height) < ($1.frame.width * $1.frame.height) }
+        lock.unlock()
+        for target in hits {
+            if target.scroll(delta) {
+                return true
+            }
+        }
+        return false
+    }
 }
 
 // MARK: - CAHostingLayer
@@ -80,6 +133,8 @@ public class CAHostingLayer<Content>: CALayer where Content: View {
     private var isUpdating: Bool = false
 
     private var needsDeferredUpdate: Bool = false
+
+    private let scrollRegistry = LayerScrollRegistry()
 
     final package let focusedResponder: ResponderNode? = nil
 
@@ -245,6 +300,12 @@ public class CAHostingLayer<Content>: CALayer where Content: View {
         }
     }
 
+    /// Scrolls the innermost scroll view containing `point` (in layer coordinates) by content translation `delta`
+    /// (negative `delta.height` scrolls down to reveal lower content). Returns `true` if a scroll view consumed it.
+    public func scroll(by delta: CGSize, at point: CGPoint) -> Bool {
+        scrollRegistry.scroll(by: delta, at: point)
+    }
+
     package func didBind(to newBinding: EventBinding, id: EventID) {
         _openSwiftUIEmptyStub()
     }
@@ -301,6 +362,7 @@ extension CAHostingLayer: ViewRendererHost {
         var environment = environment
         environment.displayScale = contentsScale
         environment.isHostedByCALayer = true
+        environment.layerScrollRegistry = scrollRegistry
         environmentOverride.map {
             environment.plist.override(with: $0.plist)
         }

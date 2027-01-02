@@ -108,6 +108,95 @@ struct CAHostingLayerScrollViewTests {
         #expect(red > 1000)
     }
 
+    @Test
+    func scrollMovesContentAndClamps() {
+        let root = ScrollView {
+            VStack(spacing: 0) {
+                Color.red.frame(width: 100, height: 100)
+                Color.blue.frame(width: 100, height: 100)
+                Color.green.frame(width: 100, height: 100)
+            }
+        }
+        let layer = CAHostingLayer(rootView: root)
+        layer.frame = CGRect(x: 0, y: 0, width: 100, height: 100)
+        layer._renderForTest(interval: 0)
+
+        let center = CGPoint(x: 50, y: 50)
+        let rgbAtCenter: () -> (UInt8, UInt8, UInt8) = {
+            let context = CGContext(
+                data: nil,
+                width: 100,
+                height: 100,
+                bitsPerComponent: 8,
+                bytesPerRow: 100 * 4,
+                space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+            )!
+            layer.render(in: context)
+            let bytes = context.data!.assumingMemoryBound(to: UInt8.self)
+            let idx = (50 * 100 + 50) * 4
+            return (bytes[idx], bytes[idx + 1], bytes[idx + 2])
+        }
+
+        let initial = rgbAtCenter()
+        #expect(initial.0 > 200 && initial.2 < 100)
+
+        // Scroll outside viewport does not consume.
+        #expect(layer.scroll(by: CGSize(width: 0, height: -50), at: CGPoint(x: 150, y: 50)) == false)
+        // Scroll down 100pt reveals blue row.
+        #expect(layer.scroll(by: CGSize(width: 0, height: -100), at: center) == true)
+        layer._renderForTest(interval: 0.016)
+        let scrolled = rgbAtCenter()
+        #expect(scrolled.2 > 200 && scrolled.0 < 100)
+
+        // Scroll down past end clamps to green row; further scroll returns false.
+        #expect(layer.scroll(by: CGSize(width: 0, height: -500), at: center) == true)
+        layer._renderForTest(interval: 0.016)
+        let bottom = rgbAtCenter()
+        #expect(bottom.1 > 150 && bottom.0 < 100)
+        // Non-finite deltas or points are rejected without mutating the offset.
+        #expect(layer.scroll(by: CGSize(width: 0, height: .nan), at: center) == false)
+        #expect(layer.scroll(by: CGSize(width: 0, height: .infinity), at: center) == false)
+        #expect(layer.scroll(by: CGSize(width: 0, height: -50), at: CGPoint(x: .nan, y: 50)) == false)
+        #expect(layer.scroll(by: CGSize(width: 0, height: -50), at: center) == false)
+    }
+
+    @Test
+    func scrollDisabledIgnoresScroll() {
+        let root = ScrollView {
+            Color.red.frame(width: 100, height: 300)
+        }
+        .scrollDisabled(true)
+        let layer = CAHostingLayer(rootView: root)
+        layer.frame = CGRect(x: 0, y: 0, width: 100, height: 100)
+        layer._renderForTest(interval: 0)
+
+        #expect(layer.scroll(by: CGSize(width: 0, height: -100), at: CGPoint(x: 50, y: 50)) == false)
+    }
+
+    @Test
+    func scrollMovesTapHitArea() {
+        var topTaps = 0
+        var bottomTaps = 0
+        let root = ScrollView {
+            VStack(spacing: 0) {
+                Color.red.frame(width: 100, height: 100).onTapGesture { topTaps += 1 }
+                Color.blue.frame(width: 100, height: 100).onTapGesture { bottomTaps += 1 }
+            }
+        }
+        let layer = CAHostingLayer(rootView: root)
+        layer.frame = CGRect(x: 0, y: 0, width: 100, height: 100)
+        layer._renderForTest(interval: 0)
+
+        click(layer, at: CGPoint(x: 50, y: 50))
+        #expect(topTaps == 1 && bottomTaps == 0)
+
+        #expect(layer.scroll(by: CGSize(width: 0, height: -100), at: CGPoint(x: 50, y: 50)) == true)
+        layer._renderForTest(interval: 0.016)
+        click(layer, at: CGPoint(x: 50, y: 50))
+        #expect(topTaps == 1 && bottomTaps == 1)
+    }
+
     private func click<Content: View>(_ layer: CAHostingLayer<Content>, at location: CGPoint) {
         _ = layer.send(event: .mousePressed(button: .primary, location: location, instant: .now))
         _ = layer.send(event: .mouseLifted(button: .primary, location: location, instant: .now))

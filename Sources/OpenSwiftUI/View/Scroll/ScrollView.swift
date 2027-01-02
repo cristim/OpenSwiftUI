@@ -102,23 +102,123 @@ private struct ScrollBackgroundContainer<Content: View>: View {
     @ViewBuilder
     private var viewport: some View {
         if isHostedByCALayer {
-            // Takes the proposed size and shows the start of the content. It does not scroll.
-            VStack { content }
-                .fixedSize(horizontal: axes.contains(.horizontal), vertical: axes.contains(.vertical))
-                .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: start)
-                .clipped()
-                // Clipping alone leaves the content beyond the edges open to taps.
-                .contentShape(Rectangle())
+            LayerScrollViewport(axes: axes, content: content)
         } else {
             AppKitScrollView(content: content, axes: axes, showsIndicators: showsIndicators)
         }
     }
+}
+
+private final class LayerScrollController {
+    weak var registry: LayerScrollRegistry?
+    var axes: Axis.Set = .vertical
+    var allowsScrolling: Bool = true
+    var viewportFrame: CGRect = .zero
+    var viewportSize: CGSize = .zero
+    var contentSize: CGSize = .zero
+    var offset: CGSize = .zero
+    var applyOffset: ((CGSize) -> Void)?
+
+    func clamped(_ candidate: CGSize) -> CGSize {
+        let maxX = axes.contains(.horizontal) ? max(0, contentSize.width - viewportSize.width) : 0
+        let maxY = axes.contains(.vertical) ? max(0, contentSize.height - viewportSize.height) : 0
+        return CGSize(
+            width: min(max(0, candidate.width), maxX),
+            height: min(max(0, candidate.height), maxY)
+        )
+    }
+
+    func reclampIfNeeded() {
+        let next = clamped(offset)
+        guard next != offset else { return }
+        offset = next
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.applyOffset?(self.offset)
+        }
+    }
+
+    func syncRegistration(in registry: LayerScrollRegistry?) {
+        if let old = self.registry, old !== registry {
+            old.remove(id: ObjectIdentifier(self))
+        }
+        self.registry = registry
+        guard let registry else { return }
+        registry.update(id: ObjectIdentifier(self), frame: viewportFrame) { [weak self] delta in
+            guard let self, self.allowsScrolling else { return false }
+            let next = self.clamped(CGSize(
+                width: self.offset.width - delta.width,
+                height: self.offset.height - delta.height
+            ))
+            guard next != self.offset else { return false }
+            self.offset = next
+            self.applyOffset?(next)
+            return true
+        }
+    }
+
+    func unregister() {
+        registry?.remove(id: ObjectIdentifier(self))
+        registry = nil
+        applyOffset = nil
+    }
+
+    deinit {
+        registry?.remove(id: ObjectIdentifier(self))
+    }
+}
+
+@available(OpenSwiftUI_v4_0, *)
+private struct LayerScrollViewport<Content: View>: View {
+    @Environment(\.layerScrollRegistry) private var registry
+    @Environment(\.scrollInputEnabled) private var scrollInputEnabled
+    @State private var offset: CGSize = .zero
+    @State private var controller = LayerScrollController()
+    var axes: Axis.Set
+    var content: Content
 
     private var start: Alignment {
         Alignment(
             horizontal: axes.contains(.horizontal) ? .leading : .center,
             vertical: axes.contains(.vertical) ? .top : .center
         )
+    }
+
+    var body: some View {
+        let activeOffset = controller.clamped(offset)
+        let offsetBinding = $offset
+        VStack { content }
+            .fixedSize(horizontal: axes.contains(.horizontal), vertical: axes.contains(.vertical))
+            .background(
+                GeometryReader { proxy -> Color in
+                    controller.contentSize = proxy.size
+                    controller.reclampIfNeeded()
+                    return Color.clear
+                }
+            )
+            .offset(x: -activeOffset.width, y: -activeOffset.height)
+            .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: start)
+            .background(
+                GeometryReader { proxy -> Color in
+                    controller.axes = axes
+                    controller.allowsScrolling = scrollInputEnabled
+                    controller.viewportSize = proxy.size
+                    controller.viewportFrame = proxy.frame(in: .global)
+                    controller.offset = activeOffset
+                    controller.applyOffset = { newOffset in
+                        offsetBinding.wrappedValue = newOffset
+                    }
+                    controller.syncRegistration(in: registry)
+                    controller.reclampIfNeeded()
+                    return Color.clear
+                }
+            )
+            .clipped()
+            // Clipping alone leaves the content beyond the edges open to taps.
+            .contentShape(Rectangle())
+            .onDisappear {
+                controller.unregister()
+            }
     }
 }
 
