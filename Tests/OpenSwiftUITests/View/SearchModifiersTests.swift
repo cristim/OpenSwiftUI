@@ -212,11 +212,12 @@ struct SearchModifiersTests {
     @Test(.disabled(if: attributeGraphVendor == .oag))
     func isPresentedMovesTheFocusAndFollowsTheUser() throws {
         var isPresented = true
+        var text = ""
         var searches = 0
         func makeView() -> some View {
             Color.red
                 .searchable(
-                    text: .constant(""),
+                    text: Binding(get: { text }, set: { text = $0 }),
                     isPresented: Binding(get: { isPresented }, set: { isPresented = $0 }),
                     prompt: "Find"
                 )
@@ -259,8 +260,14 @@ struct SearchModifiersTests {
         wait()
         #expect(field.currentEditor() == nil)
 
-        // The cancel button leaves the field empty and sends the action.
+        // Not measured on macOS: the action of an empty field alone ends nothing here.
         isPresented = true
+        _ = field.sendAction(field.action, to: field.target)
+        #expect(isPresented)
+
+        // The cancel button leaves the field empty and sends the action.
+        text = "serif"
+        field.stringValue = ""
         _ = field.sendAction(field.action, to: field.target)
         #expect(!isPresented)
         #expect(searches == 0)

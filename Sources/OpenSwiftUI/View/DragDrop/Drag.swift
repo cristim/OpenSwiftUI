@@ -75,7 +75,7 @@ nonisolated private struct DragModifier<Preview: View>: ViewModifier {
 }
 
 @available(OpenSwiftUI_v1_0, *)
-nonisolated private struct DragAnchor: NSViewRepresentable {
+nonisolated private struct DragAnchor: NSViewRepresentable, NonDrawingPlatformView {
     var source: DragSource
 
     init(source: DragSource) {

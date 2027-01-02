@@ -4,7 +4,10 @@
 
 #if os(macOS)
 import AppKit
+import OpenAttributeGraphShims
+@_spi(ForOpenSwiftUIOnly)
 @testable import OpenSwiftUI
+@_spi(ForOpenSwiftUIOnly)
 import OpenSwiftUICore
 import OpenSwiftUITestsSupport
 import Testing
@@ -42,7 +45,7 @@ struct ToolbarItemTests {
             })
         }
 
-        private func show(_ items: [ToolbarElement]) {
+        func show(_ items: [ToolbarElement]) {
             seed += 1
             bridge.update(
                 items.map { ToolbarPreferenceKey.Item(element: $0, environment: EnvironmentValues()) },
@@ -98,6 +101,65 @@ struct ToolbarItemTests {
         fixture.showUnnamed(2)
         #expect(try fixture.view(at: 0) !== host)
         #expect(try fixture.view(at: 1) !== host)
+    }
+
+    // As on macOS: a Spacer or a view without a size counts, an EmptyView does not.
+    @Test
+    func anItemShowsOnlyTheFirstViewOfItsContent() throws {
+        func size(@ViewBuilder _ content: () -> some View) throws -> CGSize {
+            let fixture = Fixture()
+            fixture.show(toolbarElements(ToolbarItem(content: content)))
+            return try fixture.view(at: 0).frame.size
+        }
+        let first = Color.red.frame(width: 20, height: 20)
+        let second = Color.blue.frame(width: 30, height: 30)
+        let expected = CGSize(width: 20, height: 20)
+        #expect(try size { first; second } == expected)
+        #expect(try size { first; Spacer() } == expected)
+        #expect(try size { EmptyView(); first; second } == expected)
+        #expect(try size { ForEach(0 ..< 2, id: \.self) { _ in first } } == expected)
+        #expect(try size { Color.red.frame(width: 0, height: 0); second } == .zero)
+    }
+
+    // The size is that of our one row. macOS makes an item for each view.
+    @Test(.disabled(if: attributeGraphVendor == .oag))
+    func plainToolbarViewsAllStayVisible() throws {
+        let root = Color.gray.toolbar {
+            Color.red.frame(width: 20, height: 20)
+            Color.blue.frame(width: 30, height: 30)
+        }
+        let host = NSHostingView(rootView: root)
+        let items = Update.ensure {
+            host.viewGraph.addPreference(ToolbarPreferenceKey.self)
+            host.updateGraph()
+            return host.viewGraph.preferenceValues()[ToolbarPreferenceKey.self].value
+        }
+        let fixture = Fixture()
+        fixture.show(items.map(\.element))
+        #expect(fixture.bridge.identifiers.count == 1)
+        #expect(try fixture.view(at: 0).frame.size == CGSize(width: 58, height: 30))
+    }
+
+    // As on macOS. A radio group keeps its label there.
+    @Test
+    func aToolbarNeverShowsTheLabelOfASegmentedPicker() {
+        _ = NSApplication.shared
+        func size(_ label: some View, _ style: some PickerStyle, inToolbar: Bool = true) -> CGSize {
+            let picker = Picker(selection: .constant(0)) {
+                Text("a").tag(0)
+                Text("b").tag(1)
+            } label: {
+                label
+            }
+            .pickerStyle(style)
+            let view = inToolbar ? AnyView(picker.styleContext(.toolbar)) : AnyView(picker)
+            return NSHostingView(rootView: view.fixedSize()).idealSize()
+        }
+        let bare = size(EmptyView(), .segmented)
+        #expect(size(Text("A longer label"), .segmented) == bare)
+        #expect(size(Text(""), .segmented) == bare)
+        #expect(size(Text("A longer label"), .segmented, inToolbar: false).height > bare.height)
+        #expect(size(Text("A longer label"), .radioGroup).height > size(EmptyView(), .radioGroup).height)
     }
 
     @Test

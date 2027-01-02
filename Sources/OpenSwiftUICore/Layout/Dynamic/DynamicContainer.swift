@@ -91,6 +91,9 @@ package struct DynamicContainer {
 
         fileprivate var resetSeed: UInt32 = .zero
 
+        /// Whether the appearance effects have been told that the item is out of sight.
+        fileprivate var isAway = false
+
         final package fileprivate(set) var phase: TransitionPhase?
 
         package init(
@@ -601,6 +604,7 @@ struct DynamicContainerInfo<Adapter>: StatefulRule, AsyncAttribute, ObservedAttr
             }
             target &+= 1
         }
+        updateAway(upTo: target)
         for index in (target ..< count).reversed() {
             let phase = info.items[index].phase
             guard !tryRemovingItem(at: index, disableTransitions: disableTransitions) else {
@@ -619,6 +623,16 @@ struct DynamicContainerInfo<Adapter>: StatefulRule, AsyncAttribute, ObservedAttr
             }
         }
         return (changed, hasDepth)
+    }
+
+    /// Tells the items that went out of sight or came back. Their subgraphs and their state stay as they are.
+    private func updateAway(upTo count: Int) {
+        for index in 0 ..< count {
+            let item = info.items[index].for(Adapter.self)
+            guard item.isAway != item.item.isAway else { continue }
+            item.isAway = item.item.isAway
+            item.subgraph.setAppearanceAway(item.isAway, by: ObjectIdentifier(item))
+        }
     }
 
     mutating func tryRemovingItem(

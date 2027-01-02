@@ -292,7 +292,11 @@ public struct AsyncImage<Content>: View where Content : View {
             } catch {
                 result = TaskResult(error: error)
             }
-            updateTaskResult(result, config: config)
+            // Loads are cut off and started on the main actor. Checked there, a cut off one writes nothing.
+            await MainActor.run {
+                guard !Task.isCancelled else { return }
+                updateTaskResult(result, config: config)
+            }
         }
         updateTask(task, url: newURL)
     }
@@ -302,10 +306,11 @@ public struct AsyncImage<Content>: View where Content : View {
     /// Cancels any in-progress loading operations to prevent memory leaks
     /// and unnecessary work when the view is no longer visible.
     private func onDisappear() {
-        if let task = loadingState.task {
-            task.cancel()
-        }
+        guard let task = loadingState.task else { return }
+        task.cancel()
         loadingState.task = nil
+        // So that the next appear loads it.
+        loadingState.url = nil
     }
     
     /// Resets the loading state.
@@ -527,6 +532,7 @@ extension CGImageSource {
 ///   - config: Configuration for updating the UI.
 private func updateTaskResult(_ result: TaskResult, config: TaskConfig) {
     #if canImport(CoreGraphics)
+    config.loadingState.task = nil
     if let cgImage = result.cgImage {
         withTransaction(config.transaction) {
             let image = Image(decorative: cgImage, scale: config.scale, orientation: result.orientation ?? .up)

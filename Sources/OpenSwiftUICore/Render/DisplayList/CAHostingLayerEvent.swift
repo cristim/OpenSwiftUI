@@ -47,6 +47,15 @@ public struct CAHostingLayerEvent {
             self.referenceInstant = referenceInstant
             self.mouseTracker = MouseTracker()
         }
+
+        /// Forgets the pressed buttons, and says whether there were any.
+        mutating func forgetMousePresses() -> Bool {
+            defer {
+                mouseTracker.current = [:]
+                mouseTracker.buttons = []
+            }
+            return !mouseTracker.current.isEmpty
+        }
     }
 
     // MARK: - Factory Methods

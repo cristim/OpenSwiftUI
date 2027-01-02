@@ -9,7 +9,7 @@ public import OpenSwiftUICore
 /// See <https://developer.apple.com/documentation/swiftui/lazyvstack>.
 ///
 /// In a scroll view it creates its child views as they become visible, and keeps them.
-/// Unlike Apple's, it does not send `onDisappear` when they scroll away.
+/// A child that scrolls away gets `onDisappear`, and `onAppear` when it comes back; its state stays.
 @available(OpenSwiftUI_v2_0, *)
 public struct LazyVStack<Content: View>: View {
     private let alignment: HorizontalAlignment
@@ -55,7 +55,7 @@ extension LazyVStack: Sendable {}
 /// See <https://developer.apple.com/documentation/swiftui/lazyhstack>.
 ///
 /// In a scroll view it creates its child views as they become visible, and keeps them.
-/// Unlike Apple's, it does not send `onDisappear` when they scroll away.
+/// A child that scrolls away gets `onDisappear`, and `onAppear` when it comes back; its state stays.
 @available(OpenSwiftUI_v2_0, *)
 public struct LazyHStack<Content: View>: View {
     private let alignment: VerticalAlignment

@@ -10,6 +10,20 @@
 public import Foundation
 @_spiOnly public import QuartzCore
 
+// MARK: - EnvironmentValues + isHostedByCALayer
+
+private struct IsHostedByCALayerKey: EnvironmentKey {
+    static let defaultValue = false
+}
+
+extension EnvironmentValues {
+    /// A CAHostingLayer has no platform view hosts, so a view that needs one has to draw itself instead.
+    package var isHostedByCALayer: Bool {
+        get { self[IsHostedByCALayerKey.self] }
+        set { self[IsHostedByCALayerKey.self] = newValue }
+    }
+}
+
 // MARK: - CAHostingLayer
 
 @_spi(ForUIKitOnly)
@@ -54,6 +68,8 @@ public class CAHostingLayer<Content>: CALayer where Content: View {
     }
 
     private var canAdvanceTimeAutomatically: Bool = true
+
+    private var lastUpdateTime = CACurrentMediaTime()
 
     private var allowFrameChanges: Bool = true
 
@@ -119,7 +135,7 @@ public class CAHostingLayer<Content>: CALayer where Content: View {
             let oldValue = super.bounds
             super.bounds = newValue
             if oldValue.size != newValue.size {
-                invalidateProperties(.size, mayDeferUpdate: false)
+                invalidateProperties([.size, .containerSize], mayDeferUpdate: false)
             }
         }
     }
@@ -146,16 +162,16 @@ public class CAHostingLayer<Content>: CALayer where Content: View {
         super.layoutSublayers()
         guard canAdvanceTimeAutomatically else { return }
         Update.locked {
-            let startTime = CACurrentMediaTime()
+            // The time moves with the clock, whatever asked for this layout.
+            let time = CACurrentMediaTime()
+            currentTimestamp.seconds += time - lastUpdateTime
+            lastUpdateTime = time
             isUpdating = true
             render(interval: 0, updateDisplayList: true, targetTimestamp: nil)
             isUpdating = false
             if needsDeferredUpdate {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.0 / 60.0) { [weak self] in
-                    guard let self else { return }
-                    let elapsed = CACurrentMediaTime() - startTime
-                    currentTimestamp.seconds += elapsed
-                    setNeedsLayout()
+                    self?.setNeedsLayout()
                 }
                 needsDeferredUpdate = false
             }
@@ -217,6 +233,18 @@ public class CAHostingLayer<Content>: CALayer where Content: View {
         return !allDispatchedIDs.isEmpty
     }
 
+    /// Gives up the presses of all mouse buttons: gestures and their state start over, and no `onEnded` or action
+    /// runs for a press.
+    /// Called from inside an action, the teardown is queued, so a press sent in the same action is lost too.
+    // OpenSwiftUI's own: SwiftUI is not known to have it. Teardown, not a `.failed` event: failing an inner gesture
+    // lets an outer one that waits for it succeed.
+    public func cancelMousePresses() {
+        guard eventContext.forgetMousePresses() else { return }
+        Update.ensure {
+            eventBindingManager.reset()
+        }
+    }
+
     package func didBind(to newBinding: EventBinding, id: EventID) {
         _openSwiftUIEmptyStub()
     }
@@ -272,6 +300,7 @@ extension CAHostingLayer: ViewRendererHost {
     package func updateEnvironment() {
         var environment = environment
         environment.displayScale = contentsScale
+        environment.isHostedByCALayer = true
         environmentOverride.map {
             environment.plist.override(with: $0.plist)
         }
@@ -323,7 +352,7 @@ extension CAHostingLayer: ViewRendererHost {
     }
 
     package func updateContainerSize() {
-        _openSwiftUIEmptyStub()
+        viewGraph.setContainerSize(.fixed(bounds.size))
     }
 
     package func updateFocusStore() {

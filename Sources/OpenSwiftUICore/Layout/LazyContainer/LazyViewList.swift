@@ -10,11 +10,14 @@ package struct LazyViewList: ViewList {
     private let sublists: [Sublist]
     /// The indices in the base list of the views of this one, in order.
     package let indices: [Int]
+    /// Whether each sublist has no view in sight.
+    package let isAway: [Bool]
 
     /// Views that the base list only makes together with others bring these along.
-    package init(base: any ViewList, list: Attribute<any ViewList>?, indices wanted: some Sequence<Int>) {
+    package init(base: any ViewList, list: Attribute<any ViewList>?, indices wanted: some Sequence<Int>, inSight: Set<Int>) {
         var sublists: [Sublist] = []
         var indices: [Int] = []
+        var isAway: [Bool] = []
         for index in Set(wanted).sorted() where index > (indices.last ?? -1) {
             var start = index
             base.applySublists(from: &start, list: list) { sublist in
@@ -23,12 +26,14 @@ package struct LazyViewList: ViewList {
                 sublist.start = 0
                 sublists.append(sublist)
                 indices.append(contentsOf: first ..< first + sublist.count)
+                isAway.append(!(first ..< first + sublist.count).contains(where: inSight.contains))
                 return false
             }
         }
         self.base = base
         self.sublists = sublists
         self.indices = indices
+        self.isAway = isAway
     }
 
     package var viewIdentities: [ID.Canonical] {
@@ -111,7 +116,7 @@ private struct LazyViewListFilter<L: LazyLayout>: StatefulRule, AsyncAttribute {
     @Attribute var layout: L
     @Attribute var base: any ViewList
     /// The views made so far. They stay, so that they keep their state when they scroll away and come back.
-    var made: Set<ViewList.ID.Canonical> = []
+    var made: [ViewList.ID.Canonical] = []
 
     init(layout: Attribute<L>, base: Attribute<any ViewList>) {
         self._layout = layout
@@ -130,11 +135,10 @@ private struct LazyViewListFilter<L: LazyLayout>: StatefulRule, AsyncAttribute {
         }
         if isChanged || !hasValue {
             // Two ForEach with the same data have the same identities here; that only makes some views early.
-            let indices = made.isEmpty ? [] : list.allViewIDs.enumerated().filter { made.contains($0.element.canonicalID) }.map(\.offset)
-            state.listChanged(to: list, made: indices)
+            state.listChanged(to: list, ids: made.isEmpty ? [] : list.allViewIDs.map(\.canonicalID), made: made)
         }
-        let lazy = LazyViewList(base: list, list: $base, indices: state.childrenToMake)
-        made = Set(lazy.viewIdentities)
+        let lazy = LazyViewList(base: list, list: $base, indices: state.childrenToMake, inSight: state.inSight)
+        made = lazy.viewIdentities
         state.made = lazy.indices
         value = lazy
     }

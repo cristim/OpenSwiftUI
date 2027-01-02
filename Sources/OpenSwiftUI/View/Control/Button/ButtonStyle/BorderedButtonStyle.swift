@@ -106,7 +106,7 @@ struct BorderedButtonSurface<Label: View>: View, UnaryView {
 }
 
 #if os(macOS)
-private struct GroupedButtonAction: NSViewRepresentable {
+private struct GroupedButtonAction: NSViewRepresentable, NonDrawingPlatformView {
     var action: () -> Void
 
     func makeNSView(context: Context) -> NSButton {

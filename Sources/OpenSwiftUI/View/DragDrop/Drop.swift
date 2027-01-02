@@ -168,7 +168,7 @@ private enum DropHandler {
     case delegate(any DropDelegate)
 }
 
-private struct DropHost: NSViewRepresentable {
+private struct DropHost: NSViewRepresentable, NonDrawingPlatformView {
     var contentTypes: [UTType]
     var handler: DropHandler
 

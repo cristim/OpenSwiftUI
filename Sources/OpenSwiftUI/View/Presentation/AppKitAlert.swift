@@ -326,7 +326,7 @@ struct AlertActionPreference<Label: View>: View {
 }
 
 @available(OpenSwiftUI_v1_0, *)
-private struct AlertHost<Actions: View>: NSViewRepresentable {
+private struct AlertHost<Actions: View>: NSViewRepresentable, NonDrawingPlatformView {
     var isPresented: Binding<Bool>
     var itemID: AnyHashable? = nil
     var title: Text?

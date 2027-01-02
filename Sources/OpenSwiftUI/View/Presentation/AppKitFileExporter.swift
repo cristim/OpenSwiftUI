@@ -44,7 +44,7 @@ struct FileExportRequest {
 }
 
 @available(OpenSwiftUI_v2_0, *)
-private struct FileExporterHost: NSViewRepresentable {
+private struct FileExporterHost: NSViewRepresentable, NonDrawingPlatformView {
     var request: FileExportRequest
 
     func makeNSView(context: Context) -> FileExporterAnchorView {

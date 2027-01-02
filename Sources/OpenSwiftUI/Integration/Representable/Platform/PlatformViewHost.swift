@@ -512,6 +512,9 @@ extension PlatformViewHost: HitTestingLeafPlatformView {
 
     #if os(macOS)
     func hitTest(_ point: PlatformPoint, cacheKey: UInt32?) -> PlatformView? {
+        if !UnifiedHitTestingFeature.isEnabled, recursiveIgnoreHitTest {
+            return nil
+        }
         if ResponderBasedHitTesting.isEnabled {
             return defaultHitTest(point, radius: 1, cacheKey: cacheKey) {
                 super.hitTest(point)
@@ -524,7 +527,9 @@ extension PlatformViewHost: HitTestingLeafPlatformView {
             let result = super.hitTest(point)
             return result === self ? nil : result
         } else {
-            return super.hitTest(point)
+            // A view that declines the hit stays declined: the host is not a target itself.
+            let result = super.hitTest(point)
+            return result === self ? nil : result
         }
     }
     #endif

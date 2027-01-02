@@ -12,6 +12,7 @@ struct DynamicViewListItem: DynamicContainerItem {
     var elements: ViewList.Elements
     var traits: ViewTraitCollection
     var list: Attribute<any ViewList>?
+    var isAway = false
 
     var count: Int {
         elements.count

@@ -39,7 +39,7 @@ extension View {
 
 /// Shows a cursor while the pointer is over its bounds. It takes no clicks.
 @available(OpenSwiftUI_v1_0, *)
-struct CursorArea: NSViewRepresentable {
+struct CursorArea: NSViewRepresentable, NonDrawingPlatformView {
     let cursor: NSCursor?
 
     func makeNSView(context: Context) -> CursorView {

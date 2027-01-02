@@ -125,7 +125,7 @@ struct ListKeyboard<Value: Hashable>: ViewModifier {
     }
 }
 
-private struct ListKeyResponder: NSViewRepresentable {
+private struct ListKeyResponder: NSViewRepresentable, NonDrawingPlatformView {
     var didMake: (NSView) -> Void
     var focus: (Bool) -> Void
     var delete: (() -> Bool)?
