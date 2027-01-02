@@ -8,6 +8,7 @@
 
 #if canImport(QuartzCore)
 public import Foundation
+import ObjectiveC
 @_spiOnly public import QuartzCore
 
 // MARK: - EnvironmentValues + isHostedByCALayer
@@ -32,6 +33,9 @@ extension EnvironmentValues {
 private struct LayerScrollRegistryKey: EnvironmentKey {
     static let defaultValue: LayerScrollRegistry? = nil
 }
+
+private nonisolated(unsafe) var layerScrollRegistryAssociationKey: UInt8 = 0
+private let layerScrollRegistryAssociationLock = NSLock()
 
 /// Tracks scroll viewports inside a `CAHostingLayer` so host scroll events can route to the innermost viewport.
 package final class LayerScrollRegistry: @unchecked Sendable {
@@ -134,9 +138,18 @@ public class CAHostingLayer<Content>: CALayer where Content: View {
 
     private var needsDeferredUpdate: Bool = false
 
-    private let scrollRegistry = LayerScrollRegistry()
-
     final package let focusedResponder: ResponderNode? = nil
+
+    private var scrollRegistry: LayerScrollRegistry {
+        layerScrollRegistryAssociationLock.lock()
+        defer { layerScrollRegistryAssociationLock.unlock() }
+        if let existing = objc_getAssociatedObject(self, &layerScrollRegistryAssociationKey) as? LayerScrollRegistry {
+            return existing
+        }
+        let created = LayerScrollRegistry()
+        objc_setAssociatedObject(self, &layerScrollRegistryAssociationKey, created, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+        return created
+    }
 
     public init(rootView: Content, environment: EnvironmentValues = .init()) {
         self.rootView = rootView
