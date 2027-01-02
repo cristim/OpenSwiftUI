@@ -66,7 +66,81 @@ private struct HoverTrackingModifier: ViewModifier {
 
     func body(content: Content) -> some View {
         content.background {
+            HoverTrackingHost(callback: callback)
+        }
+    }
+}
+
+@available(OpenSwiftUI_v1_0, *)
+private struct HoverTrackingHost: View {
+    @Environment(\.isHostedByCALayer) private var isHostedByCALayer
+    let callback: (Bool) -> Void
+
+    var body: some View {
+        if isHostedByCALayer {
+            LayerHoverRegion(callback: callback)
+        } else {
             HoverTracker(callback: callback)
+        }
+    }
+}
+
+@available(OpenSwiftUI_v1_0, *)
+private final class LayerHoverRegionController {
+    weak var registry: LayerHoverRegistry?
+    var frame: CGRect = .zero
+    var callback: ((Bool) -> Void)?
+    var isActive: Bool = true
+
+    func sync(in registry: LayerHoverRegistry?, frame: CGRect, callback: @escaping (Bool) -> Void) {
+        if let old = self.registry, old !== registry {
+            old.remove(id: ObjectIdentifier(self))
+        }
+        self.registry = registry
+        self.frame = frame
+        self.callback = callback
+        guard isActive else { return }
+        register()
+    }
+
+    func setActive(_ active: Bool) {
+        guard isActive != active else { return }
+        isActive = active
+        if active {
+            register()
+        } else {
+            registry?.remove(id: ObjectIdentifier(self))
+        }
+    }
+
+    private func register() {
+        guard let registry else { return }
+        registry.update(id: ObjectIdentifier(self), frame: frame, isContinuous: false) { [weak self] point, _ in
+            self?.callback?(point != nil)
+        }
+    }
+
+    deinit {
+        registry?.remove(id: ObjectIdentifier(self))
+    }
+}
+
+@available(OpenSwiftUI_v1_0, *)
+private struct LayerHoverRegion: View {
+    @Environment(\.layerHoverRegistry) private var registry
+    @State private var controller = LayerHoverRegionController()
+    let callback: (Bool) -> Void
+
+    var body: some View {
+        GeometryReader { proxy -> Color in
+            controller.sync(in: registry, frame: proxy.frame(in: .global), callback: callback)
+            return Color.clear
+        }
+        .onAppear {
+            controller.setActive(true)
+        }
+        .onDisappear {
+            controller.setActive(false)
         }
     }
 }

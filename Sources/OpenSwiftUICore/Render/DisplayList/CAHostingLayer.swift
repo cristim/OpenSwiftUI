@@ -8,6 +8,7 @@
 
 #if canImport(QuartzCore)
 public import Foundation
+import ObjectiveC
 @_spiOnly public import QuartzCore
 
 // MARK: - EnvironmentValues + isHostedByCALayer
@@ -16,11 +17,115 @@ private struct IsHostedByCALayerKey: EnvironmentKey {
     static let defaultValue = false
 }
 
+private struct LayerHoverRegistryKey: EnvironmentKey {
+    static let defaultValue: LayerHoverRegistry? = nil
+}
+
 extension EnvironmentValues {
     /// A CAHostingLayer has no platform view hosts, so a view that needs one has to draw itself instead.
     package var isHostedByCALayer: Bool {
         get { self[IsHostedByCALayerKey.self] }
         set { self[IsHostedByCALayerKey.self] = newValue }
+    }
+
+    package var layerHoverRegistry: LayerHoverRegistry? {
+        get { self[LayerHoverRegistryKey.self] }
+        set { self[LayerHoverRegistryKey.self] = newValue }
+    }
+}
+
+private nonisolated(unsafe) var layerHoverRegistryAssociationKey: UInt8 = 0
+private let layerHoverRegistryAssociationLock = NSLock()
+
+/// Tracks hover regions inside a `CAHostingLayer` so host pointer moves and exits can drive
+/// `onHover` and `onContinuousHover` without AppKit tracking areas.
+package final class LayerHoverRegistry: @unchecked Sendable {
+    private struct Target {
+        var order: UInt64
+        var frame: CGRect
+        var isContinuous: Bool
+        var isHovered: Bool = false
+        var update: (CGPoint?, CGRect) -> Void
+    }
+
+    private let lock = NSLock()
+    private var nextOrder: UInt64 = 0
+    private var generation: UInt64 = 0
+    private var targets: [ObjectIdentifier: Target] = [:]
+
+    package init() {}
+
+    package func update(
+        id: ObjectIdentifier,
+        frame: CGRect,
+        isContinuous: Bool,
+        update: @escaping (CGPoint?, CGRect) -> Void
+    ) {
+        lock.lock()
+        let existing = targets[id]
+        let order: UInt64
+        if let existing {
+            order = existing.order
+        } else {
+            order = nextOrder
+            nextOrder &+= 1
+        }
+        targets[id] = Target(
+            order: order,
+            frame: frame,
+            isContinuous: isContinuous,
+            isHovered: existing?.isHovered ?? false,
+            update: update
+        )
+        lock.unlock()
+    }
+
+    package func remove(id: ObjectIdentifier) {
+        lock.lock()
+        targets.removeValue(forKey: id)
+        lock.unlock()
+    }
+
+    /// Updates hover state for `point` (in layer coordinates), or exits all regions when `nil`.
+    /// Non-finite points return `false` without changing hover state.
+    /// Returns `true` if any registered region contains `point`.
+    package func hover(at point: CGPoint?) -> Bool {
+        if let point, !point.x.isFinite || !point.y.isFinite {
+            return false
+        }
+        lock.lock()
+        generation &+= 1
+        let runGeneration = generation
+        let orderedIDs = targets
+            .sorted { $0.value.order < $1.value.order }
+            .map { $0.key }
+        let anyHit = point.map { p in targets.values.contains { $0.frame.contains(p) } } ?? false
+        lock.unlock()
+        for id in orderedIDs {
+            var dispatch: (CGPoint?, CGRect, (CGPoint?, CGRect) -> Void)?
+            lock.lock()
+            if generation != runGeneration {
+                lock.unlock()
+                break
+            }
+            if var target = targets[id] {
+                let hit = point.map { target.frame.contains($0) } ?? false
+                if hit {
+                    if target.isContinuous || !target.isHovered {
+                        dispatch = (point, target.frame, target.update)
+                    }
+                } else if target.isHovered {
+                    dispatch = (nil, target.frame, target.update)
+                }
+                target.isHovered = hit
+                targets[id] = target
+            }
+            lock.unlock()
+            if let (eventPoint, frame, callback) = dispatch {
+                callback(eventPoint, frame)
+            }
+        }
+        return anyHit
     }
 }
 
@@ -82,6 +187,17 @@ public class CAHostingLayer<Content>: CALayer where Content: View {
     private var needsDeferredUpdate: Bool = false
 
     final package let focusedResponder: ResponderNode? = nil
+
+    private var hoverRegistry: LayerHoverRegistry {
+        layerHoverRegistryAssociationLock.lock()
+        defer { layerHoverRegistryAssociationLock.unlock() }
+        if let existing = objc_getAssociatedObject(self, &layerHoverRegistryAssociationKey) as? LayerHoverRegistry {
+            return existing
+        }
+        let created = LayerHoverRegistry()
+        objc_setAssociatedObject(self, &layerHoverRegistryAssociationKey, created, .OBJC_ASSOCIATION_RETAIN_NONATOMIC)
+        return created
+    }
 
     public init(rootView: Content, environment: EnvironmentValues = .init()) {
         self.rootView = rootView
@@ -245,6 +361,13 @@ public class CAHostingLayer<Content>: CALayer where Content: View {
         }
     }
 
+    /// Updates hover state for `point` (in layer coordinates), or exits all regions when `nil`.
+    /// Non-finite points return `false` without changing hover state.
+    /// Returns `true` if any hover region contains `point`.
+    public func hover(at point: CGPoint?) -> Bool {
+        hoverRegistry.hover(at: point)
+    }
+
     package func didBind(to newBinding: EventBinding, id: EventID) {
         _openSwiftUIEmptyStub()
     }
@@ -301,6 +424,7 @@ extension CAHostingLayer: ViewRendererHost {
         var environment = environment
         environment.displayScale = contentsScale
         environment.isHostedByCALayer = true
+        environment.layerHoverRegistry = hoverRegistry
         environmentOverride.map {
             environment.plist.override(with: $0.plist)
         }

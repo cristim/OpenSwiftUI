@@ -23,7 +23,7 @@ extension View {
     ) -> some View {
         let space = coordinateSpace.coordinateSpace
         return overlay {
-            ContinuousHoverHost(space: space, action: action)
+            ContinuousHoverPlatformHost(space: space, action: action)
         }
     }
 
@@ -34,7 +34,94 @@ extension View {
         perform action: @escaping (HoverPhase) -> Void
     ) -> some View {
         overlay {
-            ContinuousHoverHost(space: coordinateSpace, action: action)
+            ContinuousHoverPlatformHost(space: coordinateSpace, action: action)
+        }
+    }
+}
+
+@available(OpenSwiftUI_v5_0, *)
+private struct ContinuousHoverPlatformHost: View {
+    @Environment(\.isHostedByCALayer) private var isHostedByCALayer
+    var space: CoordinateSpace
+    var action: (HoverPhase) -> Void
+
+    var body: some View {
+        if isHostedByCALayer {
+            LayerContinuousHoverRegion(space: space, action: action)
+        } else {
+            ContinuousHoverHost(space: space, action: action)
+        }
+    }
+}
+
+@available(OpenSwiftUI_v5_0, *)
+private final class LayerContinuousHoverController {
+    weak var registry: LayerHoverRegistry?
+    var frame: CGRect = .zero
+    var space: CoordinateSpace = .local
+    var action: ((HoverPhase) -> Void)?
+    var isActive: Bool = true
+
+    func sync(in registry: LayerHoverRegistry?, frame: CGRect, space: CoordinateSpace, action: @escaping (HoverPhase) -> Void) {
+        if let old = self.registry, old !== registry {
+            old.remove(id: ObjectIdentifier(self))
+        }
+        self.registry = registry
+        self.frame = frame
+        self.space = space
+        self.action = action
+        guard isActive else { return }
+        register()
+    }
+
+    func setActive(_ active: Bool) {
+        guard isActive != active else { return }
+        isActive = active
+        if active {
+            register()
+        } else {
+            registry?.remove(id: ObjectIdentifier(self))
+        }
+    }
+
+    private func register() {
+        guard let registry else { return }
+        registry.update(id: ObjectIdentifier(self), frame: frame, isContinuous: true) { [weak self] point, currentFrame in
+            guard let self else { return }
+            guard let point else {
+                self.action?(.ended)
+                return
+            }
+            if case .global = self.space {
+                self.action?(.active(point))
+            } else {
+                self.action?(.active(CGPoint(x: point.x - currentFrame.origin.x, y: point.y - currentFrame.origin.y)))
+            }
+        }
+    }
+
+    deinit {
+        registry?.remove(id: ObjectIdentifier(self))
+    }
+}
+
+@available(OpenSwiftUI_v5_0, *)
+private struct LayerContinuousHoverRegion: View {
+    @Environment(\.layerHoverRegistry) private var registry
+    @State private var controller = LayerContinuousHoverController()
+    var space: CoordinateSpace
+    var action: (HoverPhase) -> Void
+
+    var body: some View {
+        GeometryReader { proxy -> Color in
+            controller.sync(in: registry, frame: proxy.frame(in: .global), space: space, action: action)
+            return Color.clear
+        }
+        .onAppear {
+            controller.setActive(true)
+        }
+        .onDisappear {
+            controller.setActive(false)
         }
     }
 }
